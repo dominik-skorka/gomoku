@@ -1,0 +1,69 @@
+name: Claude Security plugin
+
+# Security review of each pull request by the Claude Security plugin (#116).
+# Built from the plugin's guide, v0.13.0:
+# https://github.com/anthropics/claude-plugins-official/blob/d0d514288960e7a78e1a76e4a3ec694416458726/plugins/claude-security/CI.md
+# This repository is public: the review and the job summary are public too.
+# Keep unrelated steps and jobs out of this workflow (the action changes the runner).
+
+on:
+  pull_request:
+    # Scan when a pull request opens, gets commits, leaves draft or changes its base branch.
+    # Keep ready_for_review: drafts pass with no scan, so a draft must be scanned when it is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: claude-security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
+
+jobs:
+  # To block merges, make this job a required status check. First read "Blocking the merge".
+  claude-security:
+    # Keep this: it skips the merge queue, and Dependabot's runs on branches of your repository. Skipped runs pass.
+    if: >-
+      github.event_name != 'merge_group'
+      && (github.actor != 'dependabot[bot]'
+      || github.event.pull_request.head.repo.full_name != github.repository)
+    runs-on: ubuntu-24.04 # Keep this: only GitHub-hosted Linux runners work.
+    timeout-minutes: 240
+    steps:
+      # Keep this step as it is.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: claude-security
+        # Pinned to the v0.13.0 release commit, never a branch: the action runs with sudo.
+        uses: anthropics/claude-plugins-official/plugins/claude-security@d0d514288960e7a78e1a76e4a3ec694416458726
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Suggested fixes are drafted in this job (suggest_patches defaults to true).
+          # The guide's second job ("suggest_patches: later") would hand the report over
+          # as an artifact that anyone can download from a public repository.
+          #
+          # Which findings fail the job. If it is a required check, they block the merge.
+          #   confident-high  CRITICAL or HIGH, of high confidence
+          #   high            any CRITICAL or HIGH (the default)
+          #   medium          any CRITICAL, HIGH or MEDIUM
+          #   any             any finding
+          #   never           no finding
+          # fail_on: medium
+          #
+          # change_scan_effort: high  # Search harder, at a higher cost.
+          # scan_drafts: "true"       # Also scan draft pull requests.
+          # Opus, not the default Fable: the Console workspace's tier has rate limits too
+          # low for Fable with 8 parallel agents (#116).
+          model: opus
+          # fast_mode: "true"         # Faster scans at a higher price. See "Inputs".
+
+      # Keep this step as it is: without it, "Re-run all jobs" posts the comments again.
+      - name: Receipt ${{ steps.claude-security.outputs.receipt }}
+        if: always()
+        run: "true"

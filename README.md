@@ -405,6 +405,26 @@ uv run ruff format .
 uv run pyright
 ```
 
+### Security scan
+
+Every pull request that is not a draft is scanned for vulnerabilities by the
+[Claude Security plugin](https://code.claude.com/docs/en/claude-security)
+(`.github/workflows/claude-security.yml`).  The scan posts its findings as a
+review on the pull request, often with a suggested fix, and the check fails
+on a CRITICAL or HIGH finding.  Pull requests from forks fail the check by
+design: the scan spends the repository's model credential and can run the
+pull request's code.  A scan of the whole repository runs only on demand
+(`.github/workflows/claude-security-scheduled.yml`):
+
+```bash
+gh workflow run claude-security-scheduled.yml
+```
+
+Its report is in the run summary.  The repository is public, so the reviews
+and reports are public too: fix a CRITICAL or HIGH finding before merging
+the pull request that reports it.  A clean scan is not proof that there are
+no vulnerabilities.
+
 ### Project layout
 
 ```

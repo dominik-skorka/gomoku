@@ -1,0 +1,34 @@
+name: Claude Security plugin (scheduled)
+
+# Whole-repository security scan by the Claude Security plugin, on demand only (#116).
+# Built from the plugin's guide, v0.13.0:
+# https://github.com/anthropics/claude-plugins-official/blob/d0d514288960e7a78e1a76e4a3ec694416458726/plugins/claude-security/CI.md
+# This repository is public: the report in the job summary is public too.
+# Start it from the Actions tab, or: gh workflow run claude-security-scheduled.yml
+# A schedule (cron) is left out until the first scan's time and cost are known.
+
+on:
+  workflow_dispatch: # A manual run, on a branch that you choose.
+
+permissions:
+  contents: read
+
+jobs:
+  # Keep this name different from the pull request job's. See "Blocking the merge".
+  claude-security-scheduled:
+    runs-on: ubuntu-24.04 # Keep this: only GitHub-hosted Linux runners work.
+    timeout-minutes: 360
+    steps:
+      # Keep this step as it is.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Pinned to the v0.13.0 release commit, never a branch: the action runs with sudo.
+      - uses: anthropics/claude-plugins-official/plugins/claude-security@d0d514288960e7a78e1a76e4a3ec694416458726
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          scan_effort: low                         # low, medium (the default) or high.
+          model: opus                              # See "Choosing the model".
+          scheduled_fail_on: never                 # Do not fail on findings. See "Inputs".
