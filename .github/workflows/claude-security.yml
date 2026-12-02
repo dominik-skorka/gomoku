@@ -1,6 +1,7 @@
 name: Claude Security plugin
 
-# Security review of each pull request by the Claude Security plugin (#116).
+# Security review of a pull request by the Claude Security plugin, started by adding the
+# `security-scan` label (#116).
 # Built from the plugin's guide, v0.13.0:
 # https://github.com/anthropics/claude-plugins-official/blob/d0d514288960e7a78e1a76e4a3ec694416458726/plugins/claude-security/CI.md
 # This repository is public: the review and the job summary are public too.
@@ -8,9 +9,11 @@ name: Claude Security plugin
 
 on:
   pull_request:
-    # Scan when a pull request opens, gets commits, leaves draft or changes its base branch.
-    # Keep ready_for_review: drafts pass with no scan, so a draft must be scanned when it is marked ready.
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    # Scan only when the `security-scan` label is added, to keep the cost down: pushes, edits
+    # and other labels start no scan. To scan the pull request's latest commit again, remove
+    # the label and add it back. This departs from the guide's sample, which scans on
+    # opened, synchronize, reopened, ready_for_review and edited.
+    types: [labeled]
 
 permissions:
   actions: read
@@ -18,15 +21,19 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: claude-security-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
+  # The label's name is in the group, so adding another label (such as `match`) does not
+  # cancel a running scan, while re-adding `security-scan` replaces it.
+  group: claude-security-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
 
 jobs:
   # To block merges, make this job a required status check. First read "Blocking the merge".
   claude-security:
-    # Keep this: it skips the merge queue, and Dependabot's runs on branches of your repository. Skipped runs pass.
+    # Only the `security-scan` label starts a scan; any other label skips the job.
+    # Keep the rest: it skips the merge queue, and Dependabot's runs on branches of your repository. Skipped runs pass.
     if: >-
-      github.event_name != 'merge_group'
+      github.event.label.name == 'security-scan'
+      && github.event_name != 'merge_group'
       && (github.actor != 'dependabot[bot]'
       || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04 # Keep this: only GitHub-hosted Linux runners work.
@@ -57,7 +64,8 @@ jobs:
           # fail_on: medium
           #
           # change_scan_effort: high  # Search harder, at a higher cost.
-          # scan_drafts: "true"       # Also scan draft pull requests.
+          # The label is an explicit request, so a draft is scanned too.
+          scan_drafts: "true"
           # Opus, not the default Fable: the Console workspace's tier has rate limits too
           # low for Fable with 8 parallel agents (#116).
           model: opus

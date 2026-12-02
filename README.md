@@ -407,13 +407,16 @@ uv run pyright
 
 ### Security scan
 
-Every pull request that is not a draft is scanned for vulnerabilities by the
+Adding the `security-scan` label to a pull request scans its changes for
+vulnerabilities with the
 [Claude Security plugin](https://code.claude.com/docs/en/claude-security)
-(`.github/workflows/claude-security.yml`).  The scan posts its findings as a
-review on the pull request, often with a suggested fix, and the check fails
-on a CRITICAL or HIGH finding.  Pull requests from forks fail the check by
-design: the scan spends the repository's model credential and can run the
-pull request's code.  A scan of the whole repository runs only on demand
+(`.github/workflows/claude-security.yml`; drafts included).  Pushes and
+other labels start no scan, because each scan costs API credit: to scan the
+latest commit again, remove the label and add it back.  The scan posts its
+findings as a review on the pull request, often with a suggested fix, and
+the check fails on a CRITICAL or HIGH finding.  Pull requests from forks
+fail the check by design: the scan spends the repository's model credential
+and can run the pull request's code.  A scan of the whole repository runs only on demand
 (`.github/workflows/claude-security-scheduled.yml`):
 
 ```bash

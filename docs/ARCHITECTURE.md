@@ -30,7 +30,7 @@ gomoku/
 ├── pyproject.toml            ← uv workspace root
 ├── gomoku.toml               ← runtime configuration (TOML)
 ├── .github/workflows/        ← ci.yml (lint + tests), review.yml, match.yml,
-│                               claude-security.yml (PR security scan),
+│                               claude-security.yml (PR security scan, `security-scan` label),
 │                               claude-security-scheduled.yml (on-demand full scan)
 ├── docs/                     ← project-level documentation
 ├── packages/
