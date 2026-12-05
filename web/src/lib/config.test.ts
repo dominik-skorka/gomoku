@@ -45,12 +45,13 @@ describe("parseConfig", () => {
   it("reads idleDefragSeconds: 0 turns the defragmenter off, a bad value is an error", () => {
     expect(parseConfig({ ...good, idleDefragSeconds: 0 })).toMatchObject({ config: { idleDefragSeconds: 0 } });
     expect(parseConfig({ ...good, idleDefragSeconds: 5 })).toMatchObject({ config: { idleDefragSeconds: 5 } });
-    expect(parseConfig({ ...good, idleDefragSeconds: -1 })).toEqual({
-      errors: ["idleDefragSeconds must be a number >= 0"],
+    expect(parseConfig({ ...good, idleDefragSeconds: 86_400 })).toMatchObject({
+      config: { idleDefragSeconds: 86_400 },
     });
-    expect(parseConfig({ ...good, idleDefragSeconds: "30" })).toEqual({
-      errors: ["idleDefragSeconds must be a number >= 0"],
-    });
+    for (const bad of [-1, "30", 86_401, Number.POSITIVE_INFINITY])
+      expect(parseConfig({ ...good, idleDefragSeconds: bad })).toEqual({
+        errors: ["idleDefragSeconds must be a number from 0 to 86400"],
+      });
   });
 });
 

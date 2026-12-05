@@ -49,15 +49,20 @@ export function DefragPanel({ defrag, dispatch }: { defrag: Defrag; dispatch: (a
       <div className="flex flex-col gap-2 p-2 text-xs">
         {status === "stopped" || status === "done" ? (
           <>
-            <p>{status === "stopped" ? t.defragStopped : t.defragDone}</p>
+            {/* Announced, and focus moves to the prompt's first button, as in a dialog. */}
+            <p role="status">{status === "stopped" ? t.defragStopped : t.defragDone}</p>
             <Row>
               {status === "stopped" ? (
                 <>
-                  <W98Button onClick={() => dispatch({ type: "resume" })}>{t.resume}</W98Button>
+                  <W98Button autoFocus onClick={() => dispatch({ type: "resume" })}>
+                    {t.resume}
+                  </W98Button>
                   <W98Button onClick={() => dispatch({ type: "exit" })}>{t.defragExit}</W98Button>
                 </>
               ) : (
-                <W98Button onClick={() => dispatch({ type: "ok" })}>{t.defragOk}</W98Button>
+                <W98Button autoFocus onClick={() => dispatch({ type: "ok" })}>
+                  {t.defragOk}
+                </W98Button>
               )}
             </Row>
           </>
@@ -78,14 +83,11 @@ export function DefragPanel({ defrag, dispatch }: { defrag: Defrag; dispatch: (a
             </div>
             <div className="flex items-center justify-between gap-2">
               <span data-testid="defrag-progress">{t.defragProgress(pct)}</span>
-              {status === "paused" && <span className="text-[#808080]">{t.paused}</span>}
+              {status === "paused" && <span className="font-bold">{t.paused}</span>}
             </div>
             <Row>
               <W98Button onClick={() => dispatch({ type: "stop" })}>{t.defragStop}</W98Button>
-              <W98Button
-                onClick={() => dispatch({ type: status === "paused" ? "resume" : "pause" })}
-                aria-pressed={status === "paused"}
-              >
+              <W98Button onClick={() => dispatch({ type: status === "paused" ? "resume" : "pause" })}>
                 {status === "paused" ? t.resume : t.pause}
               </W98Button>
               <W98Button onClick={() => setLegend((v) => !v)} aria-expanded={legend}>

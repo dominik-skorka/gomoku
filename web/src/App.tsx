@@ -11,7 +11,7 @@ import { NewGameDialog } from "./components/NewGameDialog";
 import { PlayerBar } from "./components/PlayerBar";
 import { ResignDialog } from "./components/ResignDialog";
 import { Button, Card } from "./components/ui";
-import { COLORS, kindAt } from "./defrag/defrag";
+import { COLORS, type DefragAction, kindAt } from "./defrag/defrag";
 import { useDefrag, useIdle } from "./defrag/useDefrag";
 import { levelById } from "./game/levels";
 import { BLACK, type Cell, WHITE } from "./game/rules";
@@ -107,6 +107,18 @@ export function App() {
   const [defrag, dispatchDefrag] = useDefrag();
   useIdle(config.idleDefragSeconds * 1000, !state.started && defrag === null && !dialogOpen && !settingsOpen, () =>
     dispatchDefrag({ type: "start", size: state.settings.size }),
+  );
+  // Exit and OK remove the window with the focused button: hand focus to the
+  // visible New game button (phone and desktop layouts each have one).
+  const defragAction = useCallback(
+    (action: DefragAction) => {
+      dispatchDefrag(action);
+      if (action.type === "exit" || action.type === "ok")
+        Array.from(document.querySelectorAll<HTMLElement>("[data-new-game]"))
+          .find((el) => el.offsetParent !== null)
+          ?.focus();
+    },
+    [dispatchDefrag],
   );
   const paint = useMemo<PaintedStone[] | null>(() => {
     if (!defrag) return null;
@@ -252,7 +264,7 @@ export function App() {
               />
             </div>
             {defrag ? (
-              <DefragPanel defrag={defrag} dispatch={dispatchDefrag} />
+              <DefragPanel defrag={defrag} dispatch={defragAction} />
             ) : (
               <PlayerBar player={BLACK} state={state} engine={engine} onRetry={retry} />
             )}

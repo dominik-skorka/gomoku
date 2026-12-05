@@ -589,10 +589,21 @@ test("defrag: progress runs, Pause holds it, Resume continues, Stop → Exit cle
 
   await panel.getByRole("button", { name: "Stop" }).click();
   await expect(panel).toHaveAttribute("data-status", "stopped");
+  await expect(panel.getByRole("status")).toHaveText(/stopped/);
+  // Focus moves to the prompt, not back to the top of the page.
+  await expect(panel.getByRole("button", { name: "Resume" })).toBeFocused();
   await panel.getByRole("button", { name: "Exit" }).click();
   await expect(defragPanel(page)).toHaveCount(0);
   await expect(defragStones(page)).toHaveCount(0);
+  await expect(page.getByTestId("stone")).toHaveCount(0);
+  await expect(moveItems(page)).toHaveCount(0);
   await expect(bar(page, "black")).toBeVisible();
+  await expect(page.getByRole("button", { name: "New game" }).filter({ visible: true }).first()).toBeFocused();
+  // The wait starts again.
+  await page.clock.runFor(29_000);
+  await expect(defragPanel(page)).toHaveCount(0);
+  await page.clock.runFor(1_000);
+  await expect(defragPanel(page)).toHaveAttribute("data-status", "running");
 });
 
 test("defrag: runs to 100%, OK clears the board and the wait starts again", async ({ page }) => {
@@ -601,7 +612,8 @@ test("defrag: runs to 100%, OK clears the board and the wait starts again", asyn
   await expect(defragPanel(page)).toBeVisible();
   await page.clock.runFor(10 * 60_000);
   await expect(defragPanel(page)).toHaveAttribute("data-status", "done");
-  await expect(defragPanel(page)).toContainText("complete");
+  await expect(defragPanel(page).getByRole("status")).toHaveText(/complete/);
+  await expect(defragPanel(page).getByRole("button", { name: "OK" })).toBeFocused();
   const done = await kinds(page);
   expect(done).not.toContain("unoptimized");
   expect(done).toContain("optimized");
@@ -611,6 +623,7 @@ test("defrag: runs to 100%, OK clears the board and the wait starts again", asyn
   await expect(page.getByTestId("stone")).toHaveCount(0);
   await expect(bar(page, "black")).toBeVisible();
   await expect(status(page)).toHaveText("Press New game to start.");
+  await expect(page.getByRole("button", { name: "New game" }).filter({ visible: true }).first()).toBeFocused();
   // An empty board, waiting for the player; left idle again, it starts over.
   await page.clock.runFor(29_000);
   await expect(defragPanel(page)).toHaveCount(0);

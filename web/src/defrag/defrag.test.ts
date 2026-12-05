@@ -43,7 +43,17 @@ describe("createDisk", () => {
     const b = createDisk(15, seededRng(2));
     expect(a.cells).not.toEqual(b.cells);
     expect(createDisk(15, seededRng(1)).cells).toEqual(a.cells);
-    expect(progress(a)).toBeLessThan(10);
+    for (const seed of [1, 2, 3, 42]) {
+      const d = createDisk(15, seededRng(seed));
+      // Most data is away from its final place, and files are split up:
+      // many neighbouring ranks are not stored next to each other.
+      const misplaced = d.targets.filter((pos, rank) => rank < d.dataCount && d.cells[pos] !== rank).length;
+      expect(misplaced).toBeGreaterThan(d.dataCount / 2);
+      const at = new Map(d.cells.map((c, i) => [c, i]));
+      let breaks = 0;
+      for (let r = 1; r < d.dataCount; r++) if ((at.get(r) as number) - (at.get(r - 1) as number) !== 1) breaks++;
+      expect(breaks).toBeGreaterThan(d.dataCount / 4);
+    }
   });
 });
 

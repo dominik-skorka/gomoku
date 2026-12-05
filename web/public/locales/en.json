@@ -84,7 +84,7 @@
   "defragLegend": "Legend",
   "defragExit": "Exit",
   "defragOk": "OK",
-  "defragStopped": "Windows has stopped defragmenting drive C. Resume, or exit?",
+  "defragStopped": "Defragmentation of drive C has stopped. Resume, or exit?",
   "defragDone": "Defragmentation of drive C is complete.",
   "defragKinds": {
     "unoptimized": "Unoptimized data",

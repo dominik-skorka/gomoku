@@ -31,8 +31,8 @@ describe("i18n", () => {
         new Response(
           JSON.stringify({
             newGame: "Nowa gra",
-            levels: { easy: { label: "Łatwy" } },
-            defragKinds: { free: "Wolne miejsce" },
+            defragKinds: { free: "Wolne miejsce", reading: 5, bogus: "x" },
+            levels: { easy: { label: "Łatwy" }, custom: { label: "Własny" } },
           }),
         ),
     );
@@ -42,6 +42,10 @@ describe("i18n", () => {
     expect(t.level("hard").label).toBe("Hard");
     expect(t.defragKinds.free).toBe("Wolne miejsce");
     expect(t.defragKinds.optimized).toBe("Optimized (defragmented) data");
+    // Wrong types and unknown text keys in a group are dropped; a level English lacks is kept.
+    expect(t.defragKinds.reading).toBe("Data that's currently being read");
+    expect("bogus" in t.defragKinds).toBe(false);
+    expect(t.level("custom").label).toBe("Własny");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await loadLocale("pl", async () => new Response("", { status: 500 }));
     expect(t.newGame).toBe("New game");

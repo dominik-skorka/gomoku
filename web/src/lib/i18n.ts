@@ -62,8 +62,16 @@ function withFallback(partial: unknown): Messages {
     const base = (en as Record<string, unknown>)[key];
     const isObject = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
     if (isObject(base) && isObject(value)) {
-      // Nested groups (levels, defragKinds): a partial group keeps English for the rest.
-      out[key] = { ...(base as object), ...(value as object) };
+      // Nested groups (levels, defragKinds): a partial group keeps English for
+      // the rest.  A value is kept when its type matches English's, or, for a
+      // key English lacks, when it is an object (texts of a level the
+      // deployment's config.json added).
+      const group: Record<string, unknown> = { ...(base as object) };
+      for (const [k, v] of Object.entries(value as object)) {
+        const b = (base as Record<string, unknown>)[k];
+        if (b === undefined ? isObject(v) : typeof v === typeof b && isObject(v) === isObject(b)) group[k] = v;
+      }
+      out[key] = group;
     } else if (base !== undefined && typeof value === typeof base && Array.isArray(value) === Array.isArray(base)) {
       out[key] = value;
     }
