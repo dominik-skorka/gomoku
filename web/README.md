@@ -17,10 +17,11 @@ pnpm build        # static files in dist/
 | --------------------------- | ------------------------------------------------------------------------------------------- |
 | `src/game/`                 | Rules, game state reducer, engine loop, difficulty levels (config + this browser's changes) |
 | `src/lib/`                  | Runtime config (`config.ts`), texts (`i18n.ts`), status line, theme                         |
-| `public/config/config.json` | API address and difficulty levels (engine + parameters), read at start-up                   |
+| `public/config/config.json` | API address, difficulty levels, `idleDefragSeconds` (0 = off), read at start-up             |
 | `public/locales/*.json`     | UI texts per language, read at start-up                                                     |
 | `src/api/`                  | Typed API client; `schema.d.ts` is generated (`pnpm gen:api`)                               |
 | `src/components/`           | Board (SVG), dialogs, panels                                                                |
+| `src/defrag/`               | Idle "disk defragmenter" easter egg on the start screen: simulation and its timers (#120)   |
 | `openapi/v1.json`           | API contract, exported by `scripts/export_openapi.py`                                       |
 
 `public/config/config.json` and `public/locales/*.json` are served with the

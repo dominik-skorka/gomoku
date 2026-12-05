@@ -1,8 +1,9 @@
 import { clsx } from "clsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { requestMove } from "./api/client";
-import { Board } from "./components/Board";
+import { Board, type PaintedStone } from "./components/Board";
 import { Controls } from "./components/Controls";
+import { DefragPanel } from "./components/DefragPanel";
 import { LevelSettingsDialog } from "./components/LevelSettingsDialog";
 import { MoveList } from "./components/MoveList";
 import { FIRST, MoveNav } from "./components/MoveNav";
@@ -10,6 +11,8 @@ import { NewGameDialog } from "./components/NewGameDialog";
 import { PlayerBar } from "./components/PlayerBar";
 import { ResignDialog } from "./components/ResignDialog";
 import { Button, Card } from "./components/ui";
+import { COLORS, type DefragAction, kindAt } from "./defrag/defrag";
+import { useDefrag, useIdle } from "./defrag/useDefrag";
 import { levelById } from "./game/levels";
 import { BLACK, type Cell, WHITE } from "./game/rules";
 import { canResign, canUndo, type GameSettings, isHumanTurn, migrateSettings, replay, sideToMove } from "./game/state";
@@ -98,6 +101,33 @@ export function App() {
   const [hint, setHint] = useState<Cell | null>(null);
   const [hintLoading, setHintLoading] = useState(false);
 
+  // Easter egg (#120): left idle on the start screen, the board becomes a
+  // disk being defragmented.  An open dialog counts as activity; a new game
+  // ends it for good.  It never touches the game state.
+  const [defrag, dispatchDefrag] = useDefrag();
+  useIdle(config.idleDefragSeconds * 1000, !state.started && defrag === null && !dialogOpen && !settingsOpen, () =>
+    dispatchDefrag({ type: "start", size: state.settings.size }),
+  );
+  // Exit and OK remove the window with the focused button: hand focus to the
+  // visible New game button (phone and desktop layouts each have one).
+  const defragAction = useCallback(
+    (action: DefragAction) => {
+      dispatchDefrag(action);
+      if (action.type === "exit" || action.type === "ok")
+        Array.from(document.querySelectorAll<HTMLElement>("[data-new-game]"))
+          .find((el) => el.offsetParent !== null)
+          ?.focus();
+    },
+    [dispatchDefrag],
+  );
+  const paint = useMemo<PaintedStone[] | null>(() => {
+    if (!defrag) return null;
+    return defrag.disk.cells.map((_, i) => {
+      const kind = kindAt(defrag.disk, i);
+      return { fill: COLORS[kind], kind, mark: kind === "unmovable" };
+    });
+  }, [defrag]);
+
   const humanTurn = isHumanTurn(state);
   const side = sideToMove(state);
   const shownGrid = useMemo(
@@ -142,10 +172,11 @@ export function App() {
       } catch {
         // storage blocked: settings last for this page only
       }
+      dispatchDefrag({ type: "exit" });
       newGame(settings);
       setDialogOpen(false);
     },
-    [newGame],
+    [newGame, dispatchDefrag],
   );
 
   const askHint = useCallback(async () => {
@@ -229,20 +260,14 @@ export function App() {
                 winLine={winLine}
                 hint={viewing ? null : hint}
                 onPlay={play}
+                paint={paint}
               />
-              {!state.started && (
-                // Before the first game: nothing moves until New game → Start.
-                <div className="absolute inset-0 grid place-items-center rounded-[1.25rem] bg-black/10 backdrop-blur-[1px]">
-                  <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface-strong px-6 py-5 text-center shadow-xl">
-                    <span className="text-sm text-muted">{t.pressToStart}</span>
-                    <Button variant="primary" className="px-6" onClick={() => setDialogOpen(true)}>
-                      {t.newGame}
-                    </Button>
-                  </div>
-                </div>
-              )}
             </div>
-            <PlayerBar player={BLACK} state={state} engine={engine} onRetry={retry} />
+            {defrag ? (
+              <DefragPanel defrag={defrag} dispatch={defragAction} />
+            ) : (
+              <PlayerBar player={BLACK} state={state} engine={engine} onRetry={retry} />
+            )}
           </div>
           {/* Phone/tablet: navigation right under the board; desktop: above the move list. */}
           <div className="w-full lg:hidden">

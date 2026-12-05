@@ -34,7 +34,7 @@ export function Controls(p: ControlsProps) {
   return (
     <div className="flex w-full flex-col gap-2">
       <div className={clsx("grid gap-2", p.wide || !selfPlay ? "grid-cols-2" : "grid-cols-3")}>
-        <Button variant="primary" className={p.wide ? "col-span-2" : undefined} onClick={p.onNewGame}>
+        <Button variant="primary" className={p.wide ? "col-span-2" : undefined} onClick={p.onNewGame} data-new-game="">
           {t.newGame}
         </Button>
         {selfPlay ? (

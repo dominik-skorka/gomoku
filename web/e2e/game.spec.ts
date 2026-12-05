@@ -510,3 +510,151 @@ test("level settings: the window keeps its size between levels, no tab focused o
   expect(easy?.height).toBe(master?.height);
   expect(easy?.width).toBe(master?.width);
 });
+
+// --- Idle disk defragmenter (#120) ---------------------------------------
+
+const defragPanel = (page: Page) => page.getByTestId("defrag-panel");
+const defragStones = (page: Page) => page.getByTestId("defrag-stone");
+const defragPercent = async (page: Page) =>
+  Number(await defragPanel(page).getByRole("progressbar").getAttribute("aria-valuenow"));
+const kinds = (page: Page) => defragStones(page).evaluateAll((els) => els.map((e) => e.getAttribute("data-kind")));
+
+/** Open the page with a fake clock, so the 30 s wait takes no real time. */
+async function openIdle(page: Page) {
+  await stubEngine(page, [[0, 0]]);
+  await page.clock.install();
+  await page.goto("/");
+  // The app renders after config and texts load; the wait starts from there.
+  await expect(status(page)).toHaveText("Press New game to start.");
+}
+
+test("defrag: no start popup; 30 s idle fills the board with a random fragmented disk", async ({ page }) => {
+  await openIdle(page);
+  await expect(page.getByText("Press to start")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New game" }).filter({ visible: true })).toBeEnabled();
+  await page.clock.runFor(29_000);
+  await expect(defragPanel(page)).toHaveCount(0);
+  await page.clock.runFor(1_000);
+  await expect(defragPanel(page)).toBeVisible();
+  await expect(defragStones(page)).toHaveCount(15 * 15);
+  const first = await kinds(page);
+  expect(first).toContain("unoptimized");
+  expect(first).toContain("free");
+  expect(first).toContain("unmovable");
+
+  // Another load, another layout.
+  await page.reload();
+  await expect(status(page)).toHaveText("Press New game to start.");
+  await page.clock.runFor(30_000);
+  await expect(defragStones(page)).toHaveCount(15 * 15);
+  expect(await kinds(page)).not.toEqual(first);
+  // The game itself is untouched.
+  await expect(moveItems(page)).toHaveCount(0);
+  await expect(status(page)).toHaveText("Press New game to start.");
+});
+
+test("defrag: any input before 30 s restarts the wait", async ({ page }) => {
+  await openIdle(page);
+  await page.clock.runFor(20_000);
+  await page.keyboard.press("Shift");
+  await page.clock.runFor(20_000);
+  await expect(defragPanel(page)).toHaveCount(0);
+  await page.locator("h1").click();
+  await page.clock.runFor(29_000);
+  await expect(defragPanel(page)).toHaveCount(0);
+  await page.clock.runFor(1_000);
+  await expect(defragPanel(page)).toBeVisible();
+});
+
+test("defrag: progress runs, Pause holds it, Resume continues, Stop → Exit clears the board", async ({ page }) => {
+  await openIdle(page);
+  await page.clock.runFor(30_000);
+  const panel = defragPanel(page);
+  await expect(panel).toBeVisible();
+  await page.clock.runFor(10_000);
+  const running = await defragPercent(page);
+  expect(running).toBeGreaterThan(0);
+  await expect(panel.getByTestId("defrag-progress")).toHaveText(`${running}% Complete`);
+
+  await panel.getByRole("button", { name: "Pause" }).click();
+  const paused = await defragPercent(page);
+  await page.clock.runFor(10_000);
+  expect(await defragPercent(page)).toBe(paused);
+  await panel.getByRole("button", { name: "Resume" }).click();
+  await page.clock.runFor(10_000);
+  expect(await defragPercent(page)).toBeGreaterThan(paused);
+
+  await panel.getByRole("button", { name: "Legend" }).click();
+  await expect(panel.getByRole("list", { name: "Legend" }).getByRole("listitem")).toHaveCount(6);
+
+  await panel.getByRole("button", { name: "Stop" }).click();
+  await expect(panel).toHaveAttribute("data-status", "stopped");
+  await expect(panel.getByRole("status")).toHaveText(/stopped/);
+  // Focus moves to the prompt, not back to the top of the page.
+  await expect(panel.getByRole("button", { name: "Resume" })).toBeFocused();
+  await panel.getByRole("button", { name: "Exit" }).click();
+  await expect(defragPanel(page)).toHaveCount(0);
+  await expect(defragStones(page)).toHaveCount(0);
+  await expect(page.getByTestId("stone")).toHaveCount(0);
+  await expect(moveItems(page)).toHaveCount(0);
+  await expect(bar(page, "black")).toBeVisible();
+  await expect(page.getByRole("button", { name: "New game" }).filter({ visible: true }).first()).toBeFocused();
+  // The wait starts again.
+  await page.clock.runFor(29_000);
+  await expect(defragPanel(page)).toHaveCount(0);
+  await page.clock.runFor(1_000);
+  await expect(defragPanel(page)).toHaveAttribute("data-status", "running");
+});
+
+test("defrag: runs to 100%, OK clears the board and the wait starts again", async ({ page }) => {
+  await openIdle(page);
+  await page.clock.runFor(30_000);
+  await expect(defragPanel(page)).toBeVisible();
+  await page.clock.runFor(10 * 60_000);
+  await expect(defragPanel(page)).toHaveAttribute("data-status", "done");
+  await expect(defragPanel(page).getByRole("status")).toHaveText(/complete/);
+  await expect(defragPanel(page).getByRole("button", { name: "OK" })).toBeFocused();
+  const done = await kinds(page);
+  expect(done).not.toContain("unoptimized");
+  expect(done).toContain("optimized");
+  await defragPanel(page).getByRole("button", { name: "OK" }).click();
+  await expect(defragPanel(page)).toHaveCount(0);
+  await expect(defragStones(page)).toHaveCount(0);
+  await expect(page.getByTestId("stone")).toHaveCount(0);
+  await expect(bar(page, "black")).toBeVisible();
+  await expect(status(page)).toHaveText("Press New game to start.");
+  await expect(page.getByRole("button", { name: "New game" }).filter({ visible: true }).first()).toBeFocused();
+  // An empty board, waiting for the player; left idle again, it starts over.
+  await page.clock.runFor(29_000);
+  await expect(defragPanel(page)).toHaveCount(0);
+  await page.clock.runFor(1_000);
+  await expect(defragPanel(page)).toHaveAttribute("data-status", "running");
+});
+
+test("defrag: a new game removes it; opening and cancelling the dialog does not", async ({ page }) => {
+  await openIdle(page);
+  await page.clock.runFor(30_000);
+  await expect(defragPanel(page)).toBeVisible();
+  await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(defragPanel(page)).toBeVisible();
+
+  await startDefault(page);
+  await expect(defragPanel(page)).toHaveCount(0);
+  await expect(defragStones(page)).toHaveCount(0);
+  await expect(page.getByTestId("stone")).toHaveCount(0);
+  await expect(status(page)).toHaveText(/Your move/);
+  // Once a game has started it never comes back.
+  await page.clock.runFor(120_000);
+  await expect(defragPanel(page)).toHaveCount(0);
+});
+
+test("defrag: idleDefragSeconds 0 in config.json turns it off", async ({ page }) => {
+  await page.route("**/config/config.json", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), idleDefragSeconds: 0 } });
+  });
+  await openIdle(page);
+  await page.clock.runFor(120_000);
+  await expect(defragPanel(page)).toHaveCount(0);
+});
