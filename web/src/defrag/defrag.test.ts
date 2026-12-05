@@ -107,13 +107,15 @@ describe("defragReducer", () => {
     expect(defragReducer(s, { type: "exit" })).toBeNull();
   });
 
-  it("ends in done, then finished after OK", () => {
+  it("ends in done; OK clears it", () => {
     let s: Defrag | null = started();
     for (let i = 0; i < 10_000 && s?.status === "running"; i++) s = defragReducer(s, { type: "tick" });
     expect(s?.status).toBe("done");
     expect(progress((s as Defrag).disk)).toBe(100);
-    s = defragReducer(s, { type: "ok" });
-    expect(s?.status).toBe("finished");
+    expect(defragReducer(s, { type: "ok" })).toBeNull();
+    // OK means nothing before the end.
+    const running = started();
+    expect(defragReducer(running, { type: "ok" })).toBe(running);
     expect(defragReducer(null, { type: "tick" })).toBeNull();
   });
 });

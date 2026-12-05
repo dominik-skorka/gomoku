@@ -30,10 +30,7 @@ export function useIdle(ms: number, enabled: boolean, onIdle: () => void): void 
   }, [ms, enabled]);
 }
 
-/**
- * The defragmenter's state and its clock: steps while running (not while the
- * tab is hidden), and once finished, the next input clears it.
- */
+/** The defragmenter's state and its clock: steps while running, not while the tab is hidden. */
 export function useDefrag() {
   const [defrag, dispatch] = useReducer(defragReducer, null);
   const status = defrag?.status ?? null;
@@ -44,15 +41,6 @@ export function useDefrag() {
       if (!document.hidden) dispatch({ type: "tick" });
     }, TICK_MS);
     return () => window.clearInterval(id);
-  }, [status]);
-
-  useEffect(() => {
-    if (status !== "finished") return;
-    const clear = () => dispatch({ type: "exit" });
-    for (const e of ACTIVITY) window.addEventListener(e, clear, { capture: true, passive: true });
-    return () => {
-      for (const e of ACTIVITY) window.removeEventListener(e, clear, { capture: true });
-    };
   }, [status]);
 
   return [defrag, dispatch] as const;

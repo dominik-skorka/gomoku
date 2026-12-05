@@ -38,7 +38,7 @@ describe("useIdle", () => {
 });
 
 describe("useDefrag", () => {
-  it("steps while running, not while paused, and clears on input once finished", () => {
+  it("steps while running, not while paused, and OK at the end clears it", () => {
     const { result } = renderHook(() => useDefrag());
     expect(result.current[0]).toBeNull();
     act(() => result.current[1]({ type: "start", size: 9, rng: seededRng(1) }));
@@ -52,12 +52,10 @@ describe("useDefrag", () => {
     act(() => vi.advanceTimersByTime(TICK_MS * 1000));
     expect(result.current[0]?.status).toBe("done");
     expect(progress(result.current[0]?.disk as never)).toBe(100);
-    // While "done" (the OK prompt) input does not clear it.
+    // The "complete" prompt waits for OK; other input does not dismiss it.
     act(press);
     expect(result.current[0]?.status).toBe("done");
     act(() => result.current[1]({ type: "ok" }));
-    expect(result.current[0]?.status).toBe("finished");
-    act(press);
     expect(result.current[0]).toBeNull();
   });
 });

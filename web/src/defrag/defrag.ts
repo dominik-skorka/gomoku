@@ -154,14 +154,14 @@ export const COLORS: Record<ClusterKind, string> = {
 export const LEGEND: readonly ClusterKind[] = ["unoptimized", "optimized", "unmovable", "free", "reading", "writing"];
 
 /** The defragmenter window's state; null while it is not shown. */
-export type DefragStatus = "running" | "paused" | "stopped" | "done" | "finished";
+export type DefragStatus = "running" | "paused" | "stopped" | "done";
 
 export interface Defrag {
   readonly disk: Disk;
   /**
    * running / paused: the window with progress; stopped: "Resume or Exit?";
-   * done: "complete, OK"; finished: the window is gone and the sorted disk
-   * stays until the next action.
+   * done: "complete, OK".  Exit and OK both clear the board (null), and the
+   * idle wait starts again.
    */
   readonly status: DefragStatus;
 }
@@ -193,6 +193,6 @@ export function defragReducer(state: Defrag | null, action: DefragAction): Defra
     case "exit":
       return null;
     case "ok":
-      return state.status === "done" ? { ...state, status: "finished" } : state;
+      return state.status === "done" ? null : state;
   }
 }

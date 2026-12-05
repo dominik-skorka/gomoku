@@ -595,7 +595,7 @@ test("defrag: progress runs, Pause holds it, Resume continues, Stop → Exit cle
   await expect(bar(page, "black")).toBeVisible();
 });
 
-test("defrag: runs to 100%, OK keeps the sorted disk until the next input", async ({ page }) => {
+test("defrag: runs to 100%, OK clears the board and the wait starts again", async ({ page }) => {
   await openIdle(page);
   await page.clock.runFor(30_000);
   await expect(defragPanel(page)).toBeVisible();
@@ -607,9 +607,15 @@ test("defrag: runs to 100%, OK keeps the sorted disk until the next input", asyn
   expect(done).toContain("optimized");
   await defragPanel(page).getByRole("button", { name: "OK" }).click();
   await expect(defragPanel(page)).toHaveCount(0);
-  await expect(defragStones(page)).toHaveCount(15 * 15);
-  await page.keyboard.press("Shift");
   await expect(defragStones(page)).toHaveCount(0);
+  await expect(page.getByTestId("stone")).toHaveCount(0);
+  await expect(bar(page, "black")).toBeVisible();
+  await expect(status(page)).toHaveText("Press New game to start.");
+  // An empty board, waiting for the player; left idle again, it starts over.
+  await page.clock.runFor(29_000);
+  await expect(defragPanel(page)).toHaveCount(0);
+  await page.clock.runFor(1_000);
+  await expect(defragPanel(page)).toHaveAttribute("data-status", "running");
 });
 
 test("defrag: a new game removes it; opening and cancelling the dialog does not", async ({ page }) => {

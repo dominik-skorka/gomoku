@@ -251,7 +251,7 @@ export function App() {
                 paint={paint}
               />
             </div>
-            {defrag && defrag.status !== "finished" ? (
+            {defrag ? (
               <DefragPanel defrag={defrag} dispatch={dispatchDefrag} />
             ) : (
               <PlayerBar player={BLACK} state={state} engine={engine} onRetry={retry} />

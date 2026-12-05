@@ -34,7 +34,6 @@ export function DefragPanel({ defrag, dispatch }: { defrag: Defrag; dispatch: (a
   const [legend, setLegend] = useState(false);
   const pct = progress(defrag.disk);
   const { status } = defrag;
-  if (status === "finished") return null;
 
   return (
     <section
