@@ -25,7 +25,14 @@ export interface AppConfig {
   readonly apiBase: string;
   readonly defaultLevel: string;
   readonly levels: readonly LevelConfig[];
+  /**
+   * Seconds without input on the start screen before the disk defragmenter
+   * easter egg starts (#120); 0 turns it off.  Optional, default 30.
+   */
+  readonly idleDefragSeconds: number;
 }
+
+export const DEFAULT_IDLE_DEFRAG_SECONDS = 30;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -63,8 +70,18 @@ export function parseConfig(raw: unknown): { config: AppConfig } | { errors: str
   const defaultLevel = raw.defaultLevel;
   if (typeof defaultLevel !== "string" || !levels.some((l) => l.id === defaultLevel))
     errors.push("defaultLevel must be the id of one of the levels");
+  const idle = raw.idleDefragSeconds ?? DEFAULT_IDLE_DEFRAG_SECONDS;
+  if (typeof idle !== "number" || !Number.isFinite(idle) || idle < 0)
+    errors.push("idleDefragSeconds must be a number >= 0");
   if (errors.length > 0) return { errors };
-  return { config: { apiBase: apiBase as string, defaultLevel: defaultLevel as string, levels } };
+  return {
+    config: {
+      apiBase: apiBase as string,
+      defaultLevel: defaultLevel as string,
+      levels,
+      idleDefragSeconds: idle as number,
+    },
+  };
 }
 
 const parsedBundle = parseConfig(bundled);

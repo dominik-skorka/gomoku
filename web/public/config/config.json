@@ -1,6 +1,7 @@
 {
   "apiBase": "/api",
   "defaultLevel": "hard",
+  "idleDefragSeconds": 30,
   "levels": [
     { "id": "easy", "brain": "negamax", "overrides": { "depth": 2 }, "typicalSeconds": 0.5 },
     { "id": "medium", "brain": "alphabeta", "overrides": { "depth": 2, "vcf_depth": 0 }, "typicalSeconds": 0.5 },

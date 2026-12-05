@@ -21,7 +21,6 @@
   "speed": "Speed",
   "youName": "You",
   "notStarted": "Press New game to start.",
-  "pressToStart": "Press to start",
   "winsBadge": "Wins",
   "resignedBadge": "Resigned",
   "drawBadge": "Draw",
@@ -79,6 +78,22 @@
   "serverValuesUnavailable": "The default values could not be loaded from the server; empty fields use them.",
   "edited": "edited here",
   "about": "what is this?",
+  "defragTitle": "Defragmenting Drive C",
+  "defragProgress": "{p}% Complete",
+  "defragStop": "Stop",
+  "defragLegend": "Legend",
+  "defragExit": "Exit",
+  "defragOk": "OK",
+  "defragStopped": "Windows has stopped defragmenting drive C. Resume, or exit?",
+  "defragDone": "Defragmentation of drive C is complete.",
+  "defragKinds": {
+    "unoptimized": "Unoptimized data",
+    "optimized": "Optimized (defragmented) data",
+    "unmovable": "Data that will not be moved",
+    "free": "Free space",
+    "reading": "Data that's currently being read",
+    "writing": "Data that's currently being written"
+  },
   "levels": {
     "easy": {
       "label": "Easy",

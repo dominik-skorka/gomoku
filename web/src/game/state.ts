@@ -74,7 +74,9 @@ export interface GameState {
   readonly turnStartedAt: number;
   /**
    * False until a game is started from the New game dialog: the page opens
-   * on an empty board where nobody moves and no clock runs.
+   * on an empty board (no popup; the player presses New game) where nobody
+   * moves and no clock runs.  Left idle there, the board shows the disk
+   * defragmenter easter egg (src/defrag), which never changes this state.
    */
   readonly started: boolean;
 }

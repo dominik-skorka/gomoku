@@ -7,6 +7,7 @@ describe("i18n", () => {
   it("has the same keys in every locale", () => {
     expect(Object.keys(pl).sort()).toEqual(Object.keys(en).sort());
     expect(Object.keys(pl.levels).sort()).toEqual(Object.keys(en.levels).sort());
+    expect(Object.keys(pl.defragKinds).sort()).toEqual(Object.keys(en.defragKinds).sort());
   });
 
   it("fills templates and level texts", () => {
@@ -17,6 +18,7 @@ describe("i18n", () => {
     expect(s.navViewing(3, 9)).toBe("Viewing 3/9");
     expect(s.seconds(0.5)).toBe("< 1 s");
     expect(s.seconds(6)).toBe("~6 s");
+    expect(s.defragProgress(42)).toBe("42% Complete");
     expect(s.level("easy").label).toBe("Easy");
     // A level the locale does not know shows its id.
     expect(s.level("custom-7")).toEqual({ label: "custom-7", description: "" });
@@ -25,12 +27,21 @@ describe("i18n", () => {
   it("loads a locale, filling gaps from English", async () => {
     await loadLocale(
       "pl",
-      async () => new Response(JSON.stringify({ newGame: "Nowa gra", levels: { easy: { label: "Łatwy" } } })),
+      async () =>
+        new Response(
+          JSON.stringify({
+            newGame: "Nowa gra",
+            levels: { easy: { label: "Łatwy" } },
+            defragKinds: { free: "Wolne miejsce" },
+          }),
+        ),
     );
     expect(t.newGame).toBe("Nowa gra");
     expect(t.undo).toBe("Undo");
     expect(t.level("easy").label).toBe("Łatwy");
     expect(t.level("hard").label).toBe("Hard");
+    expect(t.defragKinds.free).toBe("Wolne miejsce");
+    expect(t.defragKinds.optimized).toBe("Optimized (defragmented) data");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await loadLocale("pl", async () => new Response("", { status: 500 }));
     expect(t.newGame).toBe("New game");

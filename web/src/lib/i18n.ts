@@ -30,6 +30,7 @@ export interface Strings
     | "retryingIn"
     | "seconds"
     | "secondsUnder1"
+    | "defragProgress"
     | "levels"
   > {
   toMove(side: string): string;
@@ -41,6 +42,8 @@ export interface Strings
   retryingIn(s: number): string;
   /** Typical think time: "< 1 s" or "~6 s". */
   seconds(s: number): string;
+  /** Defragmenter progress line: "42% Complete". */
+  defragProgress(p: number): string;
   /** Label and description of a difficulty level; its id when the locale has none. */
   level(id: string): LevelText;
 }
@@ -57,8 +60,10 @@ function withFallback(partial: unknown): Messages {
   const out: Record<string, unknown> = { ...en };
   for (const [key, value] of Object.entries(p)) {
     const base = (en as Record<string, unknown>)[key];
-    if (key === "levels" && typeof value === "object" && value !== null) {
-      out.levels = { ...en.levels, ...(value as object) };
+    const isObject = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
+    if (isObject(base) && isObject(value)) {
+      // Nested groups (levels, defragKinds): a partial group keeps English for the rest.
+      out[key] = { ...(base as object), ...(value as object) };
     } else if (base !== undefined && typeof value === typeof base && Array.isArray(value) === Array.isArray(base)) {
       out[key] = value;
     }
@@ -78,6 +83,7 @@ export function compile(messages: Messages): Strings {
     navLive: (n) => fill(m.navLive, { n }),
     navViewing: (ply, total) => fill(m.navViewing, { ply, total }),
     retryingIn: (s) => fill(m.retryingIn, { s }),
+    defragProgress: (p) => fill(m.defragProgress, { p }),
     seconds: (s) => (s < 1 ? m.secondsUnder1 : fill(m.seconds, { s })),
     level: (id) => ({ label: levels[id]?.label ?? id, description: levels[id]?.description ?? "" }),
   };

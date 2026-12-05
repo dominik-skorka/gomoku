@@ -47,6 +47,14 @@ flowchart LR
 | `edge` | `caddy` | Caddy 2.11 | The only published port: TLS (automatic certificates), `/api` routing, load balancing, security headers |
 | `autoheal` | `willfarrell/autoheal` | — | Restarts containers whose healthcheck turns `unhealthy` |
 
+Inside `web`, the start screen has an easter egg (#120): left idle for
+`idleDefragSeconds` (config.json, default 30, `0` = off), the board turns
+into a disk being defragmented, Windows 95/98 style. It lives in
+`web/src/defrag/`: a pure, seedable simulation (`defrag.ts`) and its timers
+(`useDefrag.ts`). Board only paints its colours (the `paint` prop). The
+simulation never touches the game state, so it cannot reach the grid, the
+move list or the engine. Starting a new game removes it.
+
 ## A move, end to end
 
 ```mermaid
@@ -283,7 +291,8 @@ Vite proxies `/api` to `127.0.0.1:8000` exactly as Caddy does in production.
 | `LOGFIRE_TOKEN` | empty | Ship traces to Logfire when set |
 | `GOMOKU_VERSION`, `GOMOKU_WEB_VERSION` | `dev` | Image tags to run |
 
-The web UI's own settings (API address, difficulty levels, texts) are in
+The web UI's own settings (API address, difficulty levels, the idle
+defragmenter's delay, texts) are in
 `web/public/config/config.json` and `web/public/locales/`, mounted into the
 web container (see ADR-7): edit, then refresh the browser.  The directories
 are mounted, not single files, because a single-file bind mount keeps the

@@ -10,6 +10,19 @@ interface BoardProps {
   winLine: readonly Cell[] | null;
   hint: Cell | null;
   onPlay: (cell: Cell) => void;
+  /**
+   * Coloured stones drawn instead of `grid`, one per cell in row-major order
+   * (the idle defragmenter, #120).  `mark` adds the dark ring and dot of an
+   * unmovable cluster.
+   */
+  paint?: readonly PaintedStone[] | null;
+}
+
+export interface PaintedStone {
+  readonly fill: string;
+  /** Exposed as `data-kind`, for tests. */
+  readonly kind: string;
+  readonly mark?: boolean;
 }
 
 const PAD = 1; // board margin, in cell units (room for coordinates)
@@ -36,7 +49,7 @@ function starPoints(size: number): Cell[] {
  * Drawn with plain shapes only: no SVG filters (WebKit failed to repaint a
  * filtered group of stones as stones were added) and no transforms.
  */
-export function Board({ grid, turn, last, winLine, hint, onPlay }: BoardProps) {
+export function Board({ grid, turn, last, winLine, hint, onPlay, paint = null }: BoardProps) {
   const size = grid.length;
   const span = size - 1 + PAD * 2;
   const svgRef = useRef<SVGSVGElement>(null);
@@ -144,6 +157,11 @@ export function Board({ grid, turn, last, winLine, hint, onPlay }: BoardProps) {
           <stop offset="0.7" stopColor="#e9ebef" />
           <stop offset="1" stopColor="#b9bec8" />
         </radialGradient>
+        <radialGradient id={`${uid}-gloss`} cx="35%" cy="30%" r="70%">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.75" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.25" />
+        </radialGradient>
         <radialGradient id={`${uid}-win`} cx="35%" cy="30%" r="80%">
           <stop offset="0" stopColor="#dbeafe" />
           <stop offset="0.45" stopColor="#3b82f6" />
@@ -198,20 +216,48 @@ export function Board({ grid, turn, last, winLine, hint, onPlay }: BoardProps) {
         *from* a hidden state (index.css, .stone-in), so a browser that does
         not run it still draws every stone.
       */}
+      {paint && (
+        <g pointerEvents="none" data-testid="defrag-disk">
+          {paint.map((p, i) => {
+            const cx = x(i % size);
+            const cy = x(Math.floor(i / size));
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: one stone per cell, the index is the cell
+              <g key={i}>
+                <circle cx={cx + 0.05} cy={cy + 0.08} r={R} fill="#000" opacity={0.28} />
+                <circle
+                  data-testid="defrag-stone"
+                  data-kind={p.kind}
+                  cx={cx}
+                  cy={cy}
+                  r={R}
+                  fill={p.fill}
+                  stroke={p.mark ? "#111318" : "#00000040"}
+                  strokeWidth={p.mark ? 0.07 : 0.02}
+                />
+                <circle cx={cx} cy={cy} r={R} fill={`url(#${uid}-gloss)`} />
+                {p.mark && <circle cx={cx} cy={cy} r={0.1} fill="#111318" />}
+              </g>
+            );
+          })}
+        </g>
+      )}
+
       <g>
-        {stones.map((s) => (
-          <g key={`${s.row}-${s.col}`} className="stone-in">
-            {/* Shadow: a plain offset circle, no filter. */}
-            <circle cx={x(s.col) + 0.05} cy={x(s.row) + 0.08} r={R} fill="#000" opacity={0.28} />
-            <circle
-              data-testid="stone"
-              cx={x(s.col)}
-              cy={x(s.row)}
-              r={R}
-              fill={`url(#${uid}-${s.stone === BLACK ? "black" : "white"})`}
-            />
-          </g>
-        ))}
+        {!paint &&
+          stones.map((s) => (
+            <g key={`${s.row}-${s.col}`} className="stone-in">
+              {/* Shadow: a plain offset circle, no filter. */}
+              <circle cx={x(s.col) + 0.05} cy={x(s.row) + 0.08} r={R} fill="#000" opacity={0.28} />
+              <circle
+                data-testid="stone"
+                cx={x(s.col)}
+                cy={x(s.row)}
+                r={R}
+                fill={`url(#${uid}-${s.stone === BLACK ? "black" : "white"})`}
+              />
+            </g>
+          ))}
       </g>
 
       {last && !winLine && (

@@ -16,7 +16,7 @@ describe("parseConfig", () => {
     expect("config" in parseConfig(bundled)).toBe(true);
     const parsed = parseConfig(good);
     expect(parsed).toEqual({
-      config: { ...good, levels: [good.levels[0], { ...good.levels[1], overrides: {} }] },
+      config: { ...good, levels: [good.levels[0], { ...good.levels[1], overrides: {} }], idleDefragSeconds: 30 },
     });
   });
 
@@ -40,6 +40,17 @@ describe("parseConfig", () => {
       "defaultLevel must be the id of one of the levels",
     ]);
     expect("errors" in parseConfig([])).toBe(true);
+  });
+
+  it("reads idleDefragSeconds: 0 turns the defragmenter off, a bad value is an error", () => {
+    expect(parseConfig({ ...good, idleDefragSeconds: 0 })).toMatchObject({ config: { idleDefragSeconds: 0 } });
+    expect(parseConfig({ ...good, idleDefragSeconds: 5 })).toMatchObject({ config: { idleDefragSeconds: 5 } });
+    expect(parseConfig({ ...good, idleDefragSeconds: -1 })).toEqual({
+      errors: ["idleDefragSeconds must be a number >= 0"],
+    });
+    expect(parseConfig({ ...good, idleDefragSeconds: "30" })).toEqual({
+      errors: ["idleDefragSeconds must be a number >= 0"],
+    });
   });
 });
 
