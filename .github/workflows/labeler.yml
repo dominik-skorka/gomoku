@@ -1,7 +1,10 @@
 name: Label PR by area
 
 on:
-  pull_request_target:
+  # pull_request, not pull_request_target: GitHub blocks the latter on public
+  # repositories by default (#124), and the labeler needs none of its extra
+  # trust.  PRs from forks get a read-only token, so they are not labelled.
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -12,8 +15,7 @@ jobs:
   label:
     runs-on: ubuntu-latest
     steps:
-      # pull_request_target runs this workflow from the base branch; the
-      # labeler only reads the PR's file list, it never checks out PR code.
+      # The labeler only reads the PR's file list; it never checks out PR code.
       - uses: actions/labeler@v7
         with:
           sync-labels: true
