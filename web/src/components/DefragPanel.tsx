@@ -22,7 +22,7 @@ export function DefragPanel({ defrag, dispatch }: { defrag: Defrag; dispatch: (a
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-sm font-semibold">{t.defragTitle}</h2>
           {!prompt && (
-            <span className="text-xs text-muted tabular-nums" data-testid="defrag-progress">
+            <span className="text-xs whitespace-nowrap text-muted tabular-nums" data-testid="defrag-progress">
               {status === "paused" ? `${t.paused} · ` : ""}
               {t.defragProgress(pct)}
             </span>
@@ -85,7 +85,7 @@ export function DefragPanel({ defrag, dispatch }: { defrag: Defrag; dispatch: (a
                 {/* A small stone, as drawn on the board. */}
                 <span
                   aria-hidden="true"
-                  className="grid size-3.5 shrink-0 place-items-center rounded-full shadow ring-1 ring-black/20"
+                  className="grid size-3.5 shrink-0 place-items-center rounded-full shadow ring-1 ring-fg/30"
                   style={{ background: COLORS[kind] }}
                 >
                   {kind === "unmovable" && <span className="size-1 rounded-full bg-[#111318]" />}
