@@ -49,7 +49,8 @@ flowchart LR
 
 Inside `web`, the start screen has an easter egg (#120): left idle for
 `idleDefragSeconds` (config.json, default 30, `0` = off), the board turns
-into a disk being defragmented, Windows 95/98 style. It lives in
+into a disk being defragmented, inspired by the Windows 95/98
+defragmenter but in the site's own style (#122). It lives in
 `web/src/defrag/`: a pure, seedable simulation (`defrag.ts`) and its timers
 (`useDefrag.ts`). Board only paints its colours (the `paint` prop). The
 simulation never touches the game state, so it cannot reach the grid, the
