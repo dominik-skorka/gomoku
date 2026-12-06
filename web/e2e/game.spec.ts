@@ -536,6 +536,7 @@ test("defrag: no start popup; 30 s idle fills the board with a random fragmented
   await expect(defragPanel(page)).toHaveCount(0);
   await page.clock.runFor(1_000);
   await expect(defragPanel(page)).toBeVisible();
+  await expect(defragPanel(page).getByRole("heading")).toHaveText("Defragmenting Gomoku");
   await expect(defragStones(page)).toHaveCount(15 * 15);
   const first = await kinds(page);
   expect(first).toContain("unoptimized");
