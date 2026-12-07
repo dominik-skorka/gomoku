@@ -153,7 +153,9 @@ export function PlayerBar({
       <Avatar player={player} engine={isEngine} />
       <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5">
         <span className="truncate text-sm font-semibold">{name}</span>
-        {badge && <div className="text-muted">{badge}</div>}
+        {/* A 16 px line keeps name + badge within the bar's min height, so the
+            bar (and the board below White's bar) does not move when a badge appears (#128). */}
+        {badge && <div className="text-xs leading-4 text-muted">{badge}</div>}
       </div>
       <span
         role="timer"
