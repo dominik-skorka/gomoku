@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { COLORS, type Defrag, type DefragAction, LEGEND, progress } from "../defrag/defrag";
 import { t } from "../lib/i18n";
 import { Button, Card } from "./ui";
@@ -8,6 +8,12 @@ import { Button, Card } from "./ui";
  * defragmenter but drawn in the site's own style (#122): a card with the
  * page's buttons, font and accent colour, in light and dark theme, so it
  * never looks like a system message.  The legend keeps the board's colours.
+ *
+ * Accessibility (#126): one live region stays mounted for the whole run, so
+ * the "stopped" and "complete" messages are announced when they appear.
+ * Focus follows the buttons a prompt swaps in and out (Stop → Resume,
+ * Resume → Pause, 100% → OK), but the window never takes focus when it
+ * starts by itself.
  */
 
 export function DefragPanel({ defrag, dispatch }: { defrag: Defrag; dispatch: (a: DefragAction) => void }) {
@@ -15,6 +21,16 @@ export function DefragPanel({ defrag, dispatch }: { defrag: Defrag; dispatch: (a
   const pct = progress(defrag.disk);
   const { status } = defrag;
   const prompt = status === "stopped" || status === "done";
+
+  // Resume in the stopped prompt removes the focused button: hand focus to
+  // Pause, which takes its place.  Only on that change, never on the first
+  // start (the window must not steal focus from an idle page).
+  const pauseRef = useRef<HTMLButtonElement>(null);
+  const previous = useRef(status);
+  useEffect(() => {
+    if (previous.current === "stopped" && status === "running") pauseRef.current?.focus();
+    previous.current = status;
+  }, [status]);
 
   return (
     <section aria-label={t.defragTitle} data-testid="defrag-panel" data-status={status} className="w-full">
@@ -29,13 +45,18 @@ export function DefragPanel({ defrag, dispatch }: { defrag: Defrag; dispatch: (a
           )}
         </div>
 
+        {/*
+          The live region: always mounted and empty while running, so the
+          message is a change a screen reader announces.  In a prompt it is
+          also the visible text (read once).
+        */}
+        <p role="status" className={prompt ? "text-sm" : "sr-only"}>
+          {status === "stopped" ? t.defragStopped : status === "done" ? t.defragDone : ""}
+        </p>
+
         {/* Keys: the prompt's buttons must be new elements, or autoFocus does not run. */}
         {prompt ? (
           <Fragment key="prompt">
-            {/* Announced, and focus moves to the prompt's first button, as in a dialog. */}
-            <p role="status" className="text-sm">
-              {status === "stopped" ? t.defragStopped : t.defragDone}
-            </p>
             <div className="flex flex-wrap justify-end gap-2">
               {status === "stopped" ? (
                 <>
@@ -68,7 +89,7 @@ export function DefragPanel({ defrag, dispatch }: { defrag: Defrag; dispatch: (a
             </div>
             <div className="grid grid-cols-3 gap-2">
               <Button onClick={() => dispatch({ type: "stop" })}>{t.defragStop}</Button>
-              <Button onClick={() => dispatch({ type: status === "paused" ? "resume" : "pause" })}>
+              <Button ref={pauseRef} onClick={() => dispatch({ type: status === "paused" ? "resume" : "pause" })}>
                 {status === "paused" ? t.resume : t.pause}
               </Button>
               <Button onClick={() => setLegend((v) => !v)} aria-expanded={legend}>
@@ -78,7 +99,8 @@ export function DefragPanel({ defrag, dispatch }: { defrag: Defrag; dispatch: (a
           </Fragment>
         )}
 
-        {legend && (
+        {/* Hidden under a prompt, which has no Legend button; it comes back after Resume. */}
+        {legend && !prompt && (
           <ul className="grid gap-x-4 gap-y-1.5 text-xs text-muted sm:grid-cols-2" aria-label={t.defragLegend}>
             {LEGEND.map((kind) => (
               <li key={kind} className="flex items-center gap-2">
