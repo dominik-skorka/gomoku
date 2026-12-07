@@ -611,9 +611,19 @@ test("defrag: runs to 100%, OK clears the board and the wait starts again", asyn
   await openIdle(page);
   await page.clock.runFor(30_000);
   await expect(defragPanel(page)).toBeVisible();
+  await defragPanel(page).getByRole("button", { name: "Legend" }).click();
+  await expect(defragPanel(page).getByRole("list", { name: "Legend" })).toBeVisible();
+  // The live region is mounted, empty, before the end, and the same element after it.
+  await expect(defragPanel(page).getByRole("status")).toHaveText("");
+  await defragPanel(page)
+    .getByRole("status")
+    .evaluate((el) => el.setAttribute("data-mark", "same"));
   await page.clock.runFor(10 * 60_000);
   await expect(defragPanel(page)).toHaveAttribute("data-status", "done");
+  await expect(defragPanel(page).getByRole("status")).toHaveAttribute("data-mark", "same");
   await expect(defragPanel(page).getByRole("status")).toHaveText(/complete/);
+  // The "complete" prompt has no Legend button, so the legend is hidden.
+  await expect(defragPanel(page).getByRole("list", { name: "Legend" })).toHaveCount(0);
   await expect(defragPanel(page).getByRole("button", { name: "OK" })).toBeFocused();
   const done = await kinds(page);
   expect(done).not.toContain("unoptimized");
@@ -658,4 +668,45 @@ test("defrag: idleDefragSeconds 0 in config.json turns it off", async ({ page })
   await openIdle(page);
   await page.clock.runFor(120_000);
   await expect(defragPanel(page)).toHaveCount(0);
+});
+
+test("defrag: starting by itself does not move focus", async ({ page }) => {
+  await openIdle(page);
+  const newGame = page.getByRole("button", { name: "New game" }).filter({ visible: true }).first();
+  // Focus without a key or pointer event, so the idle wait keeps running.
+  await newGame.evaluate((el) => (el as HTMLElement).focus());
+  await page.clock.runFor(30_000);
+  await expect(defragPanel(page)).toBeVisible();
+  await expect(newGame).toBeFocused();
+});
+
+test("defrag: Stop → Resume keeps focus and legend, and announces through one live region", async ({ page }) => {
+  await openIdle(page);
+  await page.clock.runFor(30_000);
+  const panel = defragPanel(page);
+  await expect(panel).toBeVisible();
+  const live = panel.getByRole("status");
+  const legend = panel.getByRole("list", { name: "Legend" });
+
+  // While running: the live region is there and empty.
+  await expect(live).toHaveCount(1);
+  await expect(live).toHaveText("");
+  await live.evaluate((el) => el.setAttribute("data-mark", "same"));
+  await panel.getByRole("button", { name: "Legend" }).click();
+  await expect(legend).toBeVisible();
+
+  await panel.getByRole("button", { name: "Stop" }).click();
+  // The same element now holds the message; the legend is hidden.
+  await expect(live).toHaveAttribute("data-mark", "same");
+  await expect(live).toHaveText(/stopped/);
+  await expect(legend).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Resume" })).toBeFocused();
+
+  // Keyboard, as the user this fix is for: Enter on the focused Resume.
+  await page.keyboard.press("Enter");
+  await expect(panel).toHaveAttribute("data-status", "running");
+  await expect(panel.getByRole("button", { name: "Pause" })).toBeFocused();
+  await expect(legend).toBeVisible();
+  await expect(live).toHaveAttribute("data-mark", "same");
+  await expect(live).toHaveText("");
 });
