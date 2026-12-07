@@ -172,6 +172,9 @@ test("move navigation: view earlier positions without changing the game", async 
 
   await nav.getByRole("button", { name: "Previous move" }).click();
   await expect(nav).toContainText("Viewing 2/3");
+  // Undo waits for the latest position (#130), in human vs human too.
+  const undo = page.getByRole("button", { name: "Undo" }).filter({ visible: true });
+  await expect(undo).toBeDisabled();
   // The board is read-only while viewing.
   await tap(page, 1, 1);
   await expect(nav).toContainText("Viewing 2/3");
@@ -195,6 +198,54 @@ test("move navigation: view earlier positions without changing the game", async 
   await page.locator("body").press("End");
   await expect(nav).toContainText("Moves: 3");
   await expect(status(page)).toHaveText(/White to move/);
+  await expect(undo).toBeEnabled();
+});
+
+test("undo: unavailable while viewing an earlier position; after it the board shows the live game (#130)", async ({
+  page,
+}) => {
+  // White wins along row 0; after the undo its reply is the winning move again.
+  await stubEngine(page, [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [0, 3],
+    [0, 4],
+    [0, 4],
+  ]);
+  await startGame(page, "Human", "Computer");
+  const black: [number, number][] = [
+    [7, 3],
+    [7, 4],
+    [7, 5],
+    [9, 9],
+    [11, 11],
+  ];
+  for (const [i, [row, col]] of black.entries()) {
+    await expect(moveItems(page)).toHaveCount(2 * i);
+    await tap(page, row, col);
+  }
+  const nav = page.getByRole("toolbar", { name: "Move navigation" });
+  await expect(nav).toContainText("Moves: 10");
+  await expect(page.getByTestId("winning-stone")).toHaveCount(5);
+  const undo = page.getByRole("button", { name: "Undo" }).filter({ visible: true });
+  await expect(undo).toBeEnabled();
+
+  // Viewing an earlier position: Undo waits until the latest move is shown.
+  await nav.getByRole("button", { name: "Previous move" }).click();
+  await expect(nav).toContainText("Viewing 9/10");
+  await expect(undo).toBeDisabled();
+  await nav.getByRole("button", { name: "Latest move" }).click();
+  await expect(nav).toContainText("Moves: 10");
+  await expect(undo).toBeEnabled();
+
+  // Undo, play on, and White's winning reply shows at once, with its line.
+  await undo.click();
+  await expect(moveItems(page)).toHaveCount(8);
+  await tap(page, 12, 12);
+  await expect(nav).toContainText("Moves: 10");
+  await expect(page.getByTestId("winning-stone")).toHaveCount(5);
+  await expect(bar(page, "white")).toContainText("Wins");
 });
 
 test("move list follows the game and keeps the move on view visible", async ({ page }) => {
