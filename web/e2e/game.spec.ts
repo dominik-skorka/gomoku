@@ -172,6 +172,9 @@ test("move navigation: view earlier positions without changing the game", async 
 
   await nav.getByRole("button", { name: "Previous move" }).click();
   await expect(nav).toContainText("Viewing 2/3");
+  // Undo waits for the latest position (#130), in human vs human too.
+  const undo = page.getByRole("button", { name: "Undo" }).filter({ visible: true });
+  await expect(undo).toBeDisabled();
   // The board is read-only while viewing.
   await tap(page, 1, 1);
   await expect(nav).toContainText("Viewing 2/3");
@@ -195,6 +198,7 @@ test("move navigation: view earlier positions without changing the game", async 
   await page.locator("body").press("End");
   await expect(nav).toContainText("Moves: 3");
   await expect(status(page)).toHaveText(/White to move/);
+  await expect(undo).toBeEnabled();
 });
 
 test("undo: unavailable while viewing an earlier position; after it the board shows the live game (#130)", async ({
