@@ -613,8 +613,14 @@ test("defrag: runs to 100%, OK clears the board and the wait starts again", asyn
   await expect(defragPanel(page)).toBeVisible();
   await defragPanel(page).getByRole("button", { name: "Legend" }).click();
   await expect(defragPanel(page).getByRole("list", { name: "Legend" })).toBeVisible();
+  // The live region is mounted, empty, before the end, and the same element after it.
+  await expect(defragPanel(page).getByRole("status")).toHaveText("");
+  await defragPanel(page)
+    .getByRole("status")
+    .evaluate((el) => el.setAttribute("data-mark", "same"));
   await page.clock.runFor(10 * 60_000);
   await expect(defragPanel(page)).toHaveAttribute("data-status", "done");
+  await expect(defragPanel(page).getByRole("status")).toHaveAttribute("data-mark", "same");
   await expect(defragPanel(page).getByRole("status")).toHaveText(/complete/);
   // The "complete" prompt has no Legend button, so the legend is hidden.
   await expect(defragPanel(page).getByRole("list", { name: "Legend" })).toHaveCount(0);
@@ -696,7 +702,8 @@ test("defrag: Stop → Resume keeps focus and legend, and announces through one 
   await expect(legend).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Resume" })).toBeFocused();
 
-  await panel.getByRole("button", { name: "Resume" }).click();
+  // Keyboard, as the user this fix is for: Enter on the focused Resume.
+  await page.keyboard.press("Enter");
   await expect(panel).toHaveAttribute("data-status", "running");
   await expect(panel.getByRole("button", { name: "Pause" })).toBeFocused();
   await expect(legend).toBeVisible();
