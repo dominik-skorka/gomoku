@@ -111,7 +111,8 @@ human: the side to move), after a confirmation, and cannot be undone.
 **Move navigation** (⏮ first move, ◀ ▶, ⏭ latest; under the board on phones and tablets, above the move list on desktop; Home / ← / → / End, or a click in the move
 list) only *shows* earlier positions: the game, an engine thinking in the
 background included, goes on, and ⏭ catches up with it.  Playing from an
-earlier position is what Undo is for.
+earlier position is what Undo is for; it is offered only on the latest
+position (⏭ first), so it is always clear which moves it takes back.
 
 **Player bars** frame the board chess-style: White above, Black below,
 each with an avatar frame (a placeholder until avatars exist), the

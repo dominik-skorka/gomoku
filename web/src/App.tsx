@@ -137,11 +137,18 @@ export function App() {
   const last = state.moves[shownPly - 1] ?? null;
   const winLine = !viewing && state.outcome?.kind === "win" ? state.outcome.line : null;
 
-  // A new game or an undo past the viewed move returns to the live position.
+  // A new game returns to the live position.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on a new game only
   useEffect(() => {
     setViewPly(null);
   }, [state.gameId]);
+  // Undo is offered only on the live position (from several moves back it is
+  // unclear where it leads), and it always returns there: a view position
+  // left behind would come back as the game catches up with it (#130).
+  const undoLive = useCallback(() => {
+    setViewPly(null);
+    undo();
+  }, [undo]);
 
   // Home / ← / → / End anywhere but on the board (whose arrows move its cursor)
   // or in a dialog.
@@ -199,13 +206,13 @@ export function App() {
 
   const controls = {
     state,
-    canUndo: canUndo(state),
+    canUndo: canUndo(state) && !viewing,
     canHint: humanTurn && !hintLoading && !viewing,
     canResign: canResign(state),
     paused,
     speed,
     onNewGame: () => setDialogOpen(true),
-    onUndo: undo,
+    onUndo: undoLive,
     onHint: askHint,
     onResign: () => setResignOpen(true),
     onTogglePause: togglePause,
