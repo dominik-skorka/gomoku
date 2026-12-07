@@ -710,3 +710,117 @@ test("defrag: Stop → Resume keeps focus and legend, and announces through one 
   await expect(live).toHaveAttribute("data-mark", "same");
   await expect(live).toHaveText("");
 });
+
+/** Where the board and the player bars sit, rounded to whole pixels. */
+async function layout(page: Page) {
+  return page.evaluate(() => {
+    const box = (sel: string) => {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      if (!r) throw new Error(`${sel} not found`);
+      return r;
+    };
+    return {
+      boardTop: Math.round(box("[role=application]").top),
+      white: Math.round(box("[data-testid=player-white]").height),
+      black: Math.round(box("[data-testid=player-black]").height),
+    };
+  });
+}
+
+test.describe("the board does not move when the game ends (#128)", () => {
+  test("White wins", async ({ page }) => {
+    // The engine (Black) scatters its stones; the human (White) lines up five.
+    await stubEngine(page, [
+      [0, 0],
+      [0, 2],
+      [0, 4],
+      [0, 6],
+      [0, 8],
+      [2, 0],
+    ]);
+    await startGame(page, "Computer", "Human");
+    for (let i = 0; i < 5; i++) {
+      await expect(moveItems(page)).toHaveCount(2 * i + 1);
+      if (i === 4) {
+        await expect(status(page)).toHaveText(/Your move/);
+        const before = await layout(page);
+        await tap(page, 7, 3 + i);
+        await expect(bar(page, "white")).toContainText("Wins");
+        expect(await layout(page)).toEqual(before);
+      } else {
+        await tap(page, 7, 3 + i);
+      }
+    }
+  });
+
+  test("Black wins", async ({ page }) => {
+    await stubEngine(page, [
+      [0, 0],
+      [0, 1],
+      [0, 2],
+      [0, 3],
+    ]);
+    await startGame(page, "Human", "Computer");
+    for (let i = 0; i < 4; i++) {
+      await expect(moveItems(page)).toHaveCount(2 * i);
+      await tap(page, 7, 3 + i);
+    }
+    await expect(moveItems(page)).toHaveCount(8);
+    await expect(status(page)).toHaveText(/Your move/);
+    const before = await layout(page);
+    await tap(page, 7, 7);
+    await expect(bar(page, "black")).toContainText("Wins");
+    expect(await layout(page)).toEqual(before);
+  });
+
+  test("resign", async ({ page }) => {
+    await stubEngine(page, [[0, 0]]);
+    await startGame(page, "Human", "Computer");
+    await tap(page, 7, 7);
+    await expect(status(page)).toHaveText(/Your move/);
+    const before = await layout(page);
+    await page.getByRole("button", { name: "Resign" }).filter({ visible: true }).click();
+    await page.getByRole("dialog", { name: "Resign the game?" }).getByRole("button", { name: "Resign" }).click();
+    await expect(bar(page, "black")).toContainText("Resigned");
+    expect(await layout(page)).toEqual(before);
+  });
+
+  test("draw", async ({ page }) => {
+    // A 13×13 board that nobody can win: fill it to a draw.
+    const size = 13;
+    await page.goto("/");
+    await page.evaluate(
+      (s) =>
+        localStorage.setItem(
+          "gomoku.settings",
+          JSON.stringify({
+            size: s,
+            winLength: 99,
+            black: { kind: "human", preset: "hard" },
+            white: { kind: "human", preset: "hard" },
+          }),
+        ),
+      size,
+    );
+    await page.reload();
+    await startDefault(page);
+    const board = page.getByRole("application");
+    const box = await board.boundingBox();
+    if (!box) throw new Error("board not visible");
+    const span = size + 1; // size - 1 gaps + 2 margin cells
+    const isTouch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+    const play = async (k: number) => {
+      const x = box.x + ((1 + (k % size)) / span) * box.width;
+      const y = box.y + ((1 + Math.floor(k / size)) / span) * box.height;
+      if (isTouch) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+    };
+    const last = size * size - 1;
+    for (let k = 0; k < last; k++) await play(k);
+    await expect(moveItems(page)).toHaveCount(last);
+    const before = await layout(page);
+    await play(last);
+    await expect(bar(page, "white")).toContainText("Draw");
+    expect(await layout(page)).toEqual(before);
+  });
+});
