@@ -12,67 +12,12 @@ were false.
 forced win *by threats*, and a quiet win may still exist.
 """
 
-import random
-from functools import cache
-
 import pytest
 from gomoku.board import Board
 from gomoku.models import Stone
 from gomoku_brain import evaluate, threat_detect
 from gomoku_brain.pns import PNSStatus, pns_threat_status
-
-_DIRS = ((0, 1), (1, 0), (1, 1), (1, -1))
-
-
-def _five_at(cells: tuple[int, ...], size: int, row: int, col: int, stone: int) -> bool:
-    """Does the stone at (row, col) complete five or more (freestyle)?"""
-    for dr, dc in _DIRS:
-        run = 1
-        for sign in (1, -1):
-            r, c = row + sign * dr, col + sign * dc
-            while 0 <= r < size and 0 <= c < size and cells[r * size + c] == stone:
-                run += 1
-                r += sign * dr
-                c += sign * dc
-        if run >= 5:
-            return True
-    return False
-
-
-@cache
-def _value(cells: tuple[int, ...], size: int, stone: int) -> int:
-    """Exhaustive value for *stone* to move: 1 win, 0 draw, -1 loss."""
-    best = -1
-    has_move = False
-    for i, cell in enumerate(cells):
-        if cell:
-            continue
-        has_move = True
-        after = (*cells[:i], stone, *cells[i + 1 :])
-        if _five_at(after, size, i // size, i % size, stone):
-            return 1
-        best = max(best, -_value(after, size, 3 - stone))
-        if best == 1:
-            return 1
-    return best if has_move else 0
-
-
-def _positions(seed: int, count: int):
-    """Random 5×5 / 6×6 positions with 3–8 empty cells and no five yet."""
-    rng = random.Random(seed)
-    while count:
-        size = rng.choice((5, 6))
-        empties = rng.randint(3, 8 if size == 5 else 7)
-        stones = size * size - empties
-        black = (stones + 1) // 2
-        cells = [1] * black + [2] * (stones - black) + [0] * empties
-        rng.shuffle(cells)
-        cells = tuple(cells)
-        if any(cells[i] and _five_at(cells, size, i // size, i % size, cells[i]) for i in range(len(cells))):
-            continue
-        to_move = 1 if black == stones - black else 2
-        count -= 1
-        yield size, cells, to_move
+from search_oracle import _five_at, _positions, _value
 
 
 # The breaker probe's root extension (the moves breaking an incoming VCF)

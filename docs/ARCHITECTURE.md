@@ -644,6 +644,22 @@ worker process (`match_worker.py`), optionally from another git revision
 CI runs `review` on every pull request that touches the engine and `match`
 on demand (the `match` label); see the main README.
 
+### Independent search oracle
+
+The test-only `packages/gomoku-brain/tests/search_oracle.py` is separate from
+production brains and from the PNS-based CLI review. It uses immutable
+row-major cells, independent freestyle win detection and all legal moves.
+The memoised exhaustive win/draw/loss solver checks claimed PNS wins; the
+fixed-depth minimax oracle accepts an explicit side-to-move evaluator and
+terminal score function, returning the score and all tied optimal moves.
+Compare scores only under matching terminal and horizon semantics; this
+oracle deliberately does not model quiescence, extensions or selective
+pruning. Seeded small near-full boards keep exhaustive checks practical.
+JSON failure fixtures record the board, side, configuration and claimed move.
+Run the focused checks with
+`uv run pytest -q packages/gomoku-brain/tests/test_search_oracle.py packages/gomoku-brain/tests/test_pns_fuzz.py`.
+
+
 ---
 
 ## Observability
