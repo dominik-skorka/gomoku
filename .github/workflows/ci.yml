@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, review/133-tactical-correctness]
   pull_request:
   workflow_dispatch:
 
