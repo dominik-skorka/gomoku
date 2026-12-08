@@ -19,7 +19,6 @@ from gomoku_brain import evaluate, threat_detect
 from gomoku_brain.pns import PNSStatus, pns_threat_status
 from search_oracle import _five_at, _positions, _value
 
-
 # The breaker probe's root extension (the moves breaking an incoming VCF)
 # adds root moves outside the threat space; it must stay sound.
 _ROOT_CHECKS = {"check_root_counterattacks": True, "vcf_depth": 20}
