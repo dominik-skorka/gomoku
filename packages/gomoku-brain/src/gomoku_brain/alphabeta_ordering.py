@@ -161,6 +161,10 @@ def _is_four_threat_move(
 ) -> bool:
     """Return True if *move* creates a four-threat for *stone* or blocks one for opponent.
 
+    A four-threat here is an unbroken run of four or more through the move,
+    made or blocked; split fours and forks are not counted.  Both backends
+    implement this one rule (#142).
+
     *board* may be either the pre- or post-move view: the line scanners only
     look at cells strictly adjacent to (``move.row``, ``move.col``), never at
     the centre itself, so both views give the same answer.
@@ -201,12 +205,7 @@ def _is_four_threat_move(
                 c += dc * sign
         if cnt >= 4:
             return True
-
-    # Fork detection: move creates a double-three (2+ open threes) for
-    # either side — nearly as forcing as a four-threat.
-    if _count_open_threes_at(board, move.row, move.col, stone) >= 2:
-        return True
-    return _count_open_threes_at(board, move.row, move.col, opp) >= 2
+    return False
 
 
 def _makes_four_threat_move(board: BoardView, move: Move, stone: Stone) -> bool:
