@@ -22,8 +22,11 @@ Rules: AGENTS.md sections 2 (gate 3), 4, 5, 7.
 2. Squash merge with the PR title as commit title, pinned to the accepted head SHA (e.g. `gh pr merge N --squash --match-head-commit <sha>`, or `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with `merge_method=squash` and `sha`).
 3. Confirm the merge commit, the closed issue (when `Closes #N` applies) and the deleted task branch.
 4. Wait for all required checks on the merge commit on the target branch (fresh CI runners).
-5. Comment in the issue, starting with `Status: Done` (or `Status: Integrated` for a merge into an integration branch): merge commit, accepted head, post-merge check results, remaining limitations.
-6. If any post-merge check fails, follow `revert-change` immediately.
+5. If any post-merge check fails, write no `Done` or `Integrated` status; follow `revert-change` immediately.
+6. If all post-merge checks pass, comment in the issue: merge commit, accepted head, post-merge check results, remaining limitations. Start the comment with:
+   - `Status: Done` when the PR used `Closes #N` and merged into the default branch;
+   - `Status: Integrated` when it merged into an integration branch;
+   - `Status: In Progress` when it was a partial PR (`Refs #N`) and work on the issue continues.
 
 ## Output
 
