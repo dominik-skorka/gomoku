@@ -78,6 +78,32 @@ flowchart TD
     P --> F
 ```
 
+### Owner: Dominik
+
+Dominik is the Owner (product owner and tech lead): accountable in every RACI row for goals, priorities, high-impact technical decisions and the quality of the result.
+
+- Decisions reserved for him: priorities and the roadmap, issue acceptance, plan and ADR acceptance, PR acceptance of a specific head SHA, every action listed under "explicit consent" in section 1, changes to these rules and the skills, and dispositions such as "no change after measurement" or "not planned".
+- He provides: the task or problem (one sentence is enough), answers to blocking questions, and material the agent cannot access.
+- He receives: at each gate a short report in Polish (section 8); for a decision, options in a table with a recommendation and one closing question that can be answered briefly; evidence recorded in GitHub.
+- Work in progress limit: one issue In Progress at a time. Dominik may change the limit; parallel work is out of scope until then.
+- Agents never treat silence as consent, never carry an approval over to another gate or to a newer PR head, and move decisions made in chat into the issue.
+
+### Roles and skills
+
+Agents act in the roles below. Each skill is a step-by-step procedure in `.agents/skills/<skill>/SKILL.md` (also visible as `.claude/skills/`). Skills implement these rules; they do not replace them. Use the matching skill when a task starts; Dominik may also name one explicitly.
+
+| Role | Skills | Gate where the skill stops |
+|---|---|---|
+| Owner (Dominik) | none: decides at the gates | - |
+| Coordinator | `review-backlog`, `status-report` | Dominik's decision on priorities, roadmap, next task |
+| Analyst | `draft-issue` | Issue acceptance |
+| Architect | `plan-task` | Plan acceptance (M, L) |
+| Developer | `implement-task` | Draft PR ready for verification |
+| Tester | `verify-change` | Evidence recorded |
+| Reviewer | `independent-review` (fresh session only) | Review verdict |
+| Integrator | `merge-pr`, `revert-change` | PR acceptance; post-merge checks |
+| Release manager, DevOps, Security officer | planned; until then follow sections 1 and 4 and ask Dominik | - |
+
 ## 3. Issues and Definition of Ready
 
 GitHub Issues are the source of truth for scope, assumptions, dependencies, acceptance criteria, documentation, decisions and progress. Check for duplicates and related work first. Use existing labels, including `size:S`, `size:M`, `size:L`; do not create new labels without approval. Use native parent/sub-issue and "blocked by" relationships; if a dependency has no issue, draft one.
