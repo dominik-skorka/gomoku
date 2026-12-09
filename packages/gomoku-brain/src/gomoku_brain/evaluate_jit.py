@@ -912,10 +912,13 @@ def _straight_three_defences(
     dr: int,
     dc: int,
 ) -> tuple[int, int, int, int, int, int, int]:
-    """The classic three test: an unbroken run of three with both ends empty.
+    """A straight three: the move completes an unbroken run of exactly three.
 
-    Same return shape as :func:`_three_defences`; the defences are the two
-    ends.  Used when split threes are off (``split=False``).
+    Used when split threes are off (``split=False``): only unbroken runs are
+    *selected* as attacks, but recognition and defences are exact, as in
+    :func:`_three_defences` — ``O_XXX_O`` is no three (no live four can
+    follow), and ``O_XXX__`` is defended at the far cell too, not only at
+    the two ends.  Same return shape as :func:`_three_defences`.
     """
     run = 1
     pr = row + dr
@@ -930,16 +933,8 @@ def _straight_three_defences(
         run += 1
         nr -= dr
         nc -= dc
-    if (
-        run == 3
-        and 0 <= pr < size
-        and 0 <= pc < size
-        and grid[pr, pc] == 0
-        and 0 <= nr < size
-        and 0 <= nc < size
-        and grid[nr, nc] == 0
-    ):
-        return 2, pr, pc, nr, nc, -1, -1
+    if run == 3:
+        return _three_defences(grid, size, row, col, stone, dr, dc)
     return 0, -1, -1, -1, -1, -1, -1
 
 
@@ -1304,14 +1299,16 @@ def find_three_threats_grid(
 
     With *split*, split threes (``_XX_X_``) count and a three is any move
     after which one stone makes a live four (:func:`_three_defences`);
-    otherwise only unbroken runs of three with both ends empty
+    otherwise only moves completing an unbroken run of three count, and
+    only when that run can still become a live four
     (:func:`_straight_three_defences`).
 
     Returns an int32[K, 8] array; each row is
     ``(atk_r, atk_c, d1_r, d1_c, d2_r, d2_c, d3_r, d3_c)`` — the cells that
-    stop the three (see :func:`_three_defences`), unused ones ``-1``: the
-    two ends of a straight three, or the gap and both ends of a split
-    three.
+    stop every live four the three can become (see
+    :func:`_three_defences`), unused ones ``-1``: the two ends of a
+    straight three plus the far cell when one side is short of room, or
+    the gap and both ends of a split three.
 
     One entry per ``(candidate, direction)`` pair that forms a three.
     The same candidate may appear multiple times for different directions,

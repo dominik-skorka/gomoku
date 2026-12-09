@@ -318,8 +318,10 @@ def _pns_defence_cells(
                 else:
                     cells.add((dr_end, int(atk_fours[i, 3])))
 
-        # 2) Attacker threes — the cells that stop them (both ends of a
-        #    straight three; the gap and both ends of a split three).
+        # 2) Attacker threes — the cells that stop every live four they
+        #    can become (both ends of a straight three, plus the far cell
+        #    when one side is short of room; the gap and both ends of a
+        #    split three).
         if space.block_threes:
             atk_threes = find_three_threats_grid(grid, size, candidates, atk_int, dirs, space.split_threes)
             for i in range(atk_threes.shape[0]):

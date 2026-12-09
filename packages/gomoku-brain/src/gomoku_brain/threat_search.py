@@ -19,13 +19,14 @@ Public surface:
   *Attacker* may only play four-threats; *defender* must play the
   forced single-cell block.
 * :func:`_vct` / :func:`_vct_state`  — Victory-by-Continuous-Threats.
-  Extends VCF with live-three attacks; defender enumerates the open-end
-  blocks plus any counter four-threat.
+  Extends VCF with live-three attacks; defender enumerates the three's
+  defence cells (see :func:`_find_three_threats`) plus any counter
+  four-threat.
 * :func:`classify_vcf_breakers`      — partition candidate replies into
   (durable, all) breakers when the opponent has a known VCF.
 * :func:`_vct_defence_moves` /
   :func:`_vct_defence_moves_state`   — full defence enumeration for a
-  three-threat (open-end blocks + counter-fours).
+  three-threat (the three's defence cells + counter-fours).
 """
 
 from gomoku.board import Board
@@ -293,7 +294,9 @@ def _vct_defence_moves_state(
 
     opp = stone.opponent()
 
-    # Natural defences of the three (its ends; for a split three also the gap)
+    # Natural defences of the three: every cell that stops all its live
+    # fours (the ends, plus the far cell when one side is short of room;
+    # for a split three also the gap).
     end_cells: set[tuple[int, int]] = set()
     if space.block_threes:
         for atk, defs in _find_three_threats(state, stone, ctx, space.split_threes):
@@ -441,8 +444,10 @@ def _vct(
     """Recursive VCT search.
 
     The attacker plays four-threats *and* live-three threats.  The
-    defender tries all reasonable defence moves: the two open-end cells
-    of the threat **and** any move that creates a counter four-threat.
+    defender tries all reasonable defence moves: every cell that stops
+    the three from becoming a live four (the ends, plus the far cell when
+    one side is short of room; for a split three also the gap) **and**
+    any move that creates a counter four-threat.
 
     ``vct_cache`` memoises VCT results across transpositions in the current
     top-level call.  ``vcf_cache`` is a separate table shared with the inner

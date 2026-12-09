@@ -162,6 +162,18 @@ After ★:   . . X X ★ . .        ← unbroken three, both ends empty
 Defences:  . ◇ X X ★ ◇ .        ← block either end
 ```
 
+A straight three must still be able to become a live four, and its
+defences are every cell that stops all of them (#137).  With one side
+short of room, the far cell defends too, and a run boxed in on both
+sides is no three at all:
+
+```
+After ★:   O . X X ★ . .        ← only live four: O . X X X X .
+Defences:  O ◇ X X ★ ◇ ◇        ← the near end, the open end, or the far cell
+
+After ★:   O . X X ★ . O        ← no live four can follow: not a three
+```
+
 ### Split three (with `split_threes`)
 
 ```
@@ -175,7 +187,10 @@ through it holds three stones and one empty cell, with empty cells on both
 sides of the window.  Its defences are the cells common to all such
 windows — both ends of `. X X X .`; the gap and both ends of `. X X . X .`.
 This definition also drops "threes" no move turns into a live four, such
-as `O . X X X . O`.
+as `O . X X X . O`.  The straight-three detector applies the same
+definition and only restricts the *attack* to unbroken runs; `split_threes`
+selects which threes the attacker plays, never which replies the defender
+gets.
 
 `split_threes` is **off by default** in both `[brains.threat.threats.own]`
 and `[brains.threat.threats.opponent]`.  On for both sides it widens
@@ -259,19 +274,21 @@ tripled quiescence's node count without a measurable gain.
 ```python
 list[tuple[Move, list[Move]]]
 #           ↑       ↑
-#      attack    defences (2 ends; with split, up to 3)
+#      attack    defences (up to 3)
 ```
 
 - One entry per `(attack, direction)`, so a cell that makes threes on two
   lines appears twice; entries are sorted by that fork degree.
-- `split=False`: unbroken three with both ends empty; defences are the ends.
+- `split=False`: the move completes an unbroken run of three that can become a
+  live four; defences as in `three_defences` (two ends, plus the far cell
+  when one side is short of room).
 - `split=True`: the split rules above.
 
 ### `_line_cells(board, row, col, dr, dc, stone)`
 
 Low-level Python helper that counts consecutive stones in both directions
-from a cell: `(count, open_ends, end_cells)`.  Used by the straight-three
-fallback.
+from a cell: `(count, open_ends, end_cells)`.  The straight-three
+fallback uses its count to require an unbroken run.
 
 ---
 

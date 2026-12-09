@@ -98,8 +98,10 @@ legal reply to prevent five-in-a-row.
 
 ### Three-Threat (used by VCT)
 
-A move that creates an **open three** (both ends empty).  The opponent has
-**two or more** reasonable responses (block either end, counter-attack, etc.).
+A move that creates an **open three**: one more stone makes a live four
+(exact semantics and defence cells below).  The opponent has
+**two or more** reasonable responses (block one of the three's defence cells,
+counter-attack, etc.).
 
 ```
   Before             After placing ★
@@ -107,7 +109,7 @@ A move that creates an **open three** (both ends empty).  The opponent has
   . . X X . . .      . . X X ★ . .
       2-in-a-row      Live three (2 open ends)
                        Opponent can block at ◇ or ◇:
-                      ◇ . X X ★ . ◇
+                     . ◇ X X ★ ◇ .
 ```
 
 ---
@@ -160,7 +162,12 @@ three-threat.
 
 When the attacker plays a three-threat, the defender's response set includes:
 
-1. **End cells** — the two open ends of the live three (direct blocks).
+1. **Three defences** — every cell that stops all live fours the three can
+   become: the two ends, plus the far cell when one side is short of room
+   (`O . X X X . .`).  A run that cannot become a live four (`O . X X X . O`)
+   is not a three, so the attacker cannot use it to force a reply.  With
+   `split_threes` off the attacker plays only unbroken threes, but their
+   recognition and defences are exact (#137).
 2. **Counter-threat moves** — any candidate cell that, when played by the
    defender, creates a new four-threat.  This catches moves like creating a
    counter-four from a distant cell, which the original VCT missed.
@@ -245,7 +252,8 @@ defensive moves** (`_pns_defence_moves()`):
 
 1. Forced blocks of the attacker's fours — straight or split (`XXX_X`,
    `XX_XX`): a four is any move after which one empty cell completes five.
-2. Both end cells of the attacker's live threes.
+2. The defences of the attacker's threes (both ends, plus the far cell where
+   one side is short of room).
 3. The defender's own fours (counter-fours).
 4. The defender's own threes (counter-threes).
 5. Every cell that defuses an attacker's threat to make an unblockable
