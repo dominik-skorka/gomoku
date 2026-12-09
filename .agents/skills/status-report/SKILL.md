@@ -22,6 +22,7 @@ Rules: AGENTS.md sections 2, 7, 8.
 |---|---|
 | Done | merged or closed in the last 7 days (or since a date Dominik gives), with evidence links |
 | In progress | issue, PR, head SHA, next step |
+| Paused | issue, since when, Dominik's reason if recorded |
 | Waiting for Dominik | gate and the exact question |
 | Blocked | cause and proposed unblocking |
 | Problems | inconsistencies found in step 3 |
