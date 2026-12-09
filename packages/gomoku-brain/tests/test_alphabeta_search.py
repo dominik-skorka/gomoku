@@ -385,9 +385,9 @@ _LINES = ((0, 1), (1, 0), (1, 1), (1, -1))
 
 
 def _split_four_positions(seed: int, count: int):
-    """7x7 positions like :func:`_short_win_positions`, seeded with two
-    mover lines crossing at the centre, which then makes two split fours
-    (#158)."""
+    """7x7 positions with 8-11 empty cells and no immediate five for either
+    side, seeded with two mover lines crossing at the centre, which then
+    makes two split fours (#158)."""
     rng = random.Random(seed)
     size = 7
     while count:
