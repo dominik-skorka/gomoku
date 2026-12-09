@@ -11,12 +11,14 @@ Pydantic :class:`Board`, a :class:`_GridBoard`, or a
 mutate state.
 """
 
+import numpy as np
 from gomoku.interfaces import BoardView
 from gomoku.models import Move, Stone
 from gomoku.rules import check_winner
 
 from gomoku_brain.directions import DIRECTIONS as _DIRECTIONS
 from gomoku_brain.evaluate import evaluate_board
+from gomoku_brain.line_patterns import three_defences
 from gomoku_brain.search_state import SearchState
 
 
@@ -205,6 +207,32 @@ def _is_four_threat_move(
     if _count_open_threes_at(board, move.row, move.col, stone) >= 2:
         return True
     return _count_open_threes_at(board, move.row, move.col, opp) >= 2
+
+
+def _is_three_threat_move(board: BoardView, move: Move, stone: Stone) -> bool:
+    """Return True if *move* makes an exact three for *stone*.
+
+    Same attack space and recognition as the threat solvers' default
+    (:func:`gomoku_brain.threat_detect._find_three_threats` without split
+    threes): the move completes an unbroken run of three that one more
+    stone can turn into a live four.  *board* is the pre-move view.
+    """
+    from gomoku_brain.evaluate import _should_use_jit
+
+    if _should_use_jit():
+        from gomoku_brain.evaluate_jit import find_three_threats_grid, get_dirs
+        from gomoku_brain.grid_utils import board_to_grid
+
+        candidate = np.array([[move.row, move.col]], dtype=np.int32)
+        return find_three_threats_grid(board_to_grid(board), board.size, candidate, int(stone), get_dirs()).shape[0] > 0
+
+    from gomoku_brain.threat_detect import _line_cells
+
+    for dr, dc in _DIRECTIONS:
+        count, _open_ends, _ends = _line_cells(board, move.row, move.col, dr, dc, stone)
+        if count + 1 == 3 and three_defences(board, move.row, move.col, dr, dc, stone):
+            return True
+    return False
 
 
 def _scored_moves(state: SearchState, moves: list[Move], stone: Stone) -> list[tuple[float, Move]]:

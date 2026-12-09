@@ -19,6 +19,7 @@ from gomoku.strategies import get_evaluator, get_move_generator
 from gomoku_brain.alphabeta_ordering import (
     _check_win,
     _is_four_threat_move,
+    _is_three_threat_move,
     _split_threats,
 )
 from gomoku_brain.alphabeta_quiescence import EvalCache, QuiesceCtx, quiesce
@@ -652,6 +653,25 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         futility_eval: float | None = None
 
         for i, move in enumerate(candidates):
+            # -- Futility pruning at frontier (depth 2) ----------------------
+            # If the position's static eval + margin can't reach alpha,
+            # skip non-first quiet moves (the first move is always searched
+            # fully for safety).  Evaluated on the pre-move position.
+            # Forcing moves are never skipped: a four (or the block of one)
+            # or an exact three can win outright, far beyond any margin
+            # (#136).  They are classified only when the move would be cut.
+            four_threat: bool | None = None
+            if depth == 2 and i > 0:
+                if futility_eval is None:
+                    futility_eval = eval_cache.get(zh)
+                    if futility_eval is None:
+                        futility_eval = self._evaluate(state, stone)
+                        eval_cache[zh] = futility_eval
+                if futility_eval + futility_margin <= alpha:
+                    four_threat = _is_four_threat_move(state, move, stone)
+                    if not four_threat and not _is_three_threat_move(state, move, stone):
+                        continue
+
             state.make(move.row, move.col, stone)
             try:
                 if _check_win(state, move):
@@ -660,30 +680,12 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                     tt.store(zh, depth, score, BoundType.EXACT, move)
                     return score, move
 
-                # -- Futility pruning at frontier (depth 2) ------------------
-                # If the position's static eval + margin can't reach alpha,
-                # skip non-first moves (first move is always searched fully
-                # for safety).  Evaluated on the pre-move position.
-                if depth == 2 and i > 0:
-                    if futility_eval is None:
-                        if zh in eval_cache:
-                            futility_eval = eval_cache[zh]
-                        else:
-                            # Unmake briefly to evaluate the pre-move position,
-                            # then redo.  Cheaper than an isinstance-heavy view.
-                            state.unmake()
-                            futility_eval = self._evaluate(state, stone)
-                            eval_cache[zh] = futility_eval
-                            state.make(move.row, move.col, stone)
-                    if futility_eval + futility_margin <= alpha:
-                        continue
-
                 # -- Threat extension: extend by 1 ply on forcing moves ------
                 child_depth = depth - 1
                 child_ext = ext_left
                 is_threat = False
                 if (ext_left > 0 or self.settings.lmr) and depth >= 2:
-                    is_threat = _is_four_threat_move(state, move, stone)
+                    is_threat = four_threat if four_threat is not None else _is_four_threat_move(state, move, stone)
                     if is_threat and ext_left > 0:
                         child_depth = depth  # extend: don't decrement
                         child_ext = ext_left - 1

@@ -67,9 +67,10 @@ get_move()
         │
         ├── For each candidate (capped at 20):
         │   │
-        │   ├── Terminal check (five-in-a-row)
+        │   ├── Futility pruning (depth = 2, non-first quiet moves;
+        │   │   forcing moves exempt)
         │   │
-        │   ├── Futility pruning (depth = 2, non-first moves)
+        │   ├── Terminal check (five-in-a-row)
         │   │
         │   ├── depth ≤ 1 → quiescence search
         │   │
@@ -285,25 +286,43 @@ windows near wins/losses.
 
 ## Futility Pruning
 
-At **depth 2** (one ply above leaf nodes), if the static evaluation plus a
-margin cannot reach alpha, non-first moves are skipped:
+At **depth 2** (one ply above leaf nodes), if the static evaluation of the
+pre-move position plus a margin cannot reach alpha, non-first quiet moves
+are skipped before they are played:
 
 ```
 if depth == 2 and i > 0:
-    if static_eval + FUTILITY_MARGIN ≤ α:
+    if static_eval + margin ≤ α and not forcing(move):
         skip this move
 ```
+
+A move is **forcing** when it makes an unbroken run of four or more (a
+five included) or blocks one of the opponent's (`_is_four_threat_move`),
+or makes an exact three for the mover (`_is_three_threat_move`: an
+unbroken run of three that one more stone can turn into a live four, the
+threat solvers' default attack space).  A double three is covered by the
+latter.  Such a
+move can win outright, far beyond any margin, so it is always searched,
+whether threat extensions and LMR are on or off.  Before #136 futility ran
+before any classification, and a winning four or double three ordered
+second was cut, leaving the node a false upper bound.  The classification
+is computed only for moves about to be cut, and the four-threat result is
+reused for the extension and LMR decisions.
 
 | Property  | Value                                              |
 | --------- | -------------------------------------------------- |
 | Depth     | Applied at depth 2 only                            |
-| Margin    | 1,500 (`_FUTILITY_MARGIN`)                         |
-| Exception | The first move is always searched (safety)          |
-| Risk      | May miss deep tactical shots with huge swings       |
+| Margin    | `futility_margin` 1,500; `early_game_futility_margin` 800 |
+| Exceptions | The first move, and every forcing move             |
+| Risk      | Quiet moves with huge swings can still be missed    |
 
-The margin of 1,500 is conservative — it roughly covers a live-three plus a
-fork bonus.  Moves with even larger evaluation swings are rare and typically
-caught by the quiescence search.
+Futility stays a selective heuristic: quiet moves are cut on a static
+bound, not a proof.  The margin of 1,500 is conservative — it roughly
+covers a live-three plus a fork bonus.  Not exempt: blocking an opponent's
+three, split threes (outside the default attack space) and split fours
+(`XXX_X`, `XX_XX`, including a double split four), because
+`_is_four_threat_move` counts unbroken runs only; quiescence ignores split
+fours too.
 
 ---
 
@@ -463,7 +482,8 @@ Depth 2, α = +300, static eval = -1500
 eval + FUTILITY_MARGIN = -1500 + 1500 = 0 < 300 (= α)
 
   Move 1: (4,4) → searched fully (i=0, always searched)
-  Move 2-20: all skipped — position is too far behind
+  Move 2-20: quiet ones skipped — position is too far behind;
+             fours and exact threes still searched
 ```
 
 ---
