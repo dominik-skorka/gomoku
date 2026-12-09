@@ -21,6 +21,7 @@ from gomoku_brain.alphabeta_ordering import (
     _is_four_threat_move,
     _is_three_threat_move,
     _makes_four_threat_move,
+    _own_four_moves,
     _split_threats,
 )
 from gomoku_brain.alphabeta_quiescence import EvalCache, QuiesceCtx, quiesce
@@ -370,8 +371,14 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         depth: int,
         killers: dict[int, list[Move]],
         tt_move: Move | None,
+        fours: set[tuple[int, int]] | None = None,
     ) -> list[Move]:
-        """Rank candidates by pattern priors; TT move and killers first."""
+        """Rank candidates by pattern priors; TT move and killers first,
+        then the mover's *fours* (cells), then the rest.
+
+        The priors count consecutive stones only, so they rank a split four
+        (``XXX_X``) low; promoting fours keeps them ahead of the cut.
+        """
         coords = {(m.row, m.col) for m in candidates}
         promoted: list[Move] = []
         skip: set[tuple[int, int]] = set()
@@ -384,7 +391,8 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         if not rest:
             return promoted
         prior = compute_priors(state, [(m.row, m.col) for m in rest], int(stone), int(stone.opponent()))
-        order = sorted(range(len(rest)), key=lambda i: -prior[i])
+        promote = fours or set()
+        order = sorted(range(len(rest)), key=lambda i: ((rest[i].row, rest[i].col) not in promote, -prior[i]))
         return promoted + [rest[i] for i in order]
 
     def _order_moves(
@@ -623,6 +631,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         # expensive evaluation-based sort.  When urgent is found, play it
         # immediately (winning) or promote it (blocking).
         urgent = self._find_urgent_move(state, candidates, stone)
+        fours: set[tuple[int, int]] = set()
         if urgent is not None:
             state.make(urgent.row, urgent.col, stone)
             try:
@@ -640,12 +649,20 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
             # one-kernel ranking instead of an evaluation per candidate.
             # They must be ranked before the cap below: the candidate list
             # is in board order, and cutting it unranked kept whichever
-            # cells came first on the board.
-            candidates = self._prior_order(state, candidates, stone, depth, killers, tt_move)
+            # cells came first on the board.  The mover's fours, straight
+            # or split, go first after the TT move and killers (#160).
+            fours = _own_four_moves(state, candidates, stone)
+            candidates = self._prior_order(state, candidates, stone, depth, killers, tt_move, fours)
 
-        # Cap branching factor to avoid combinatorial explosion.
+        # Cap branching factor to avoid combinatorial explosion.  A four is
+        # never cut: it can win outright, and a node that drops its only
+        # winning four returns a false upper bound (#160).
         cap = self.settings.early_game_max_candidates if is_early else self.settings.max_candidates
-        candidates = candidates[:cap]
+        if len(candidates) > cap:
+            kept = candidates[:cap]
+            if fours:
+                kept += [m for m in candidates[cap:] if (m.row, m.col) in fours]
+            candidates = kept
 
         best_score = float("-inf")
         best_move: Move | None = None

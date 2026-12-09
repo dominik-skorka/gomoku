@@ -65,7 +65,11 @@ get_move()
         ├── Move ordering (depth ≥ 3):
         │   TT move → killers → eval + history sorted
         │
-        ├── For each candidate (capped at 20):
+        ├── Move ordering (depth < 3):
+        │   TT move → killers → mover's fours → pattern priors
+        │
+        ├── For each candidate (capped at 20; at depth < 3 the
+        │   mover's fours are never cut):
         │   │
         │   ├── Futility pruning (depth = 2, non-first quiet moves;
         │   │   forcing moves exempt)
@@ -166,8 +170,29 @@ in priority order:
 | 2        | Killer moves     | Moves that caused β-cutoff at this depth      |
 | 3        | Eval + history   | `evaluate_board()` + history heuristic score  |
 
-Move ordering is applied at depth ≥ 3 (at shallower depths the overhead of
-evaluating every candidate outweighs the benefit).
+This evaluation-based ordering is applied at depth ≥ 3
+(`eval_ordering_depth`).  Shallower nodes are the bulk of the tree, where
+evaluating every candidate costs more than it saves.  They rank
+candidates with one pattern-prior kernel (`compute_priors`, shared with
+MCTS) instead:
+
+| Priority | Source           | Rationale                                     |
+| -------- | ---------------- | --------------------------------------------- |
+| 1        | TT best-move    | Best move from a previous (shallower) search  |
+| 2        | Killer moves     | Moves that caused β-cutoff at this depth      |
+| 3        | Mover's fours    | Straight or split (`XXX_X`, `XX_XX`); can win outright |
+| 4        | Pattern priors   | Consecutive stones extended or blocked        |
+
+The priors count consecutive stones only, so they rank a split four low.
+Since #160 the mover's fours (`_own_four_moves`, the same test as
+`_makes_four_threat_move`, one kernel call per node) go ahead of the
+priors, and the branching cap never cuts them: a node keeps its first
+`max_candidates` moves plus any four beyond them.  Before, a split four
+ranked past the cap was never searched, so a node whose only win was that
+four returned a false upper bound.  Blocks of an opponent four need no
+promotion: they are the urgent move, searched first.  Exact threes are not
+promoted; a three ranked past the cap is still cut (a heuristic loss, not
+a proof).
 
 ### Killer heuristic
 
@@ -329,9 +354,9 @@ covers a live-three plus a fork bonus.  Not exempt: blocking an opponent's
 three, and split threes (outside the default attack space).  Threat
 extensions, LMR and quiescence move generation still classify unbroken
 fours only (`_is_four_threat_move`); quiescence covers the mover's split
-fours through its VCF probe.  Futility runs after the branching cap, so
-a forcing move the shallow-node prior ordering ranks past the cap is never
-reached.
+fours through its VCF probe.  Futility runs after the branching cap; at
+shallow nodes the cap keeps the mover's fours (see Move Ordering), but an
+exact three ranked past it is never reached.
 
 ---
 

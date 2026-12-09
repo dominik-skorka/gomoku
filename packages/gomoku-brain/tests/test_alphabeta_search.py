@@ -267,8 +267,9 @@ class TestFutilityKeepsForcingMoves:
 
     @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
     def test_split_four_is_searched_above_the_futility_threshold(self, use_jit, settings):
-        # Shallow-node prior ordering ranks G5 55th of 65, so the default cap
-        # of 20 would drop it before futility; lift the cap to test futility.
+        # Prior ordering alone ranks G5 55th of 65; before #160 the default
+        # cap of 20 dropped it, so this test lifts the cap to test futility
+        # alone (TestBranchingCapKeepsFours covers the default cap).
         _score, _move, searched = _frontier_node(
             _nine(_SPLIT_FOUR), Move(row=0, col=0), 1.0, max_candidates=60, **settings
         )
@@ -283,6 +284,78 @@ class TestFutilityKeepsForcingMoves:
     def test_below_the_threshold_quiet_moves_are_searched(self, use_jit, settings):
         _score, _move, searched = _frontier_node(_nine(_QUIET), Move(row=0, col=0), -1.0, **settings)
         assert len(searched) > 1
+
+
+# -- The branching cap keeps the mover's fours (#160) ---------------------------
+
+# Black's split fours crossing at E5 (XXX_X on row 4 and column 4); White
+# has nothing.  E5 is Black's only move that wins within three plies, and
+# shallow-node prior ordering ranks it 60th of 63 (found with a seeded
+# search; the oracle test below checks the claim).
+_CAPPED_DOUBLE_SPLIT_FOUR = [
+    ((4, 0), _B), ((4, 1), _B), ((4, 2), _B), ((0, 4), _B), ((1, 4), _B), ((2, 4), _B), ((8, 7), _B), ((6, 4), _B),
+    ((7, 3), _W), ((1, 3), _W), ((8, 1), _W), ((5, 7), _W), ((2, 7), _W), ((6, 6), _W), ((7, 8), _W), ((5, 0), _W),
+]  # fmt: skip
+# Black's three threes on rows 1, 4 and 7, each blocked on the left: six
+# moves make a four (XXXX or XXX_X), none of them two at once.
+_SIX_FOURS = [
+    ((1, 1), _B), ((1, 2), _B), ((1, 3), _B), ((4, 1), _B), ((4, 2), _B), ((4, 3), _B),
+    ((7, 1), _B), ((7, 2), _B), ((7, 3), _B),
+    ((1, 0), _W), ((4, 0), _W), ((7, 0), _W), ((0, 8), _W), ((2, 8), _W), ((5, 8), _W),
+    ((8, 8), _W), ((3, 6), _W), ((6, 6), _W),
+]  # fmt: skip
+
+
+def _cells(stones: list[tuple[tuple[int, int], Stone]], size: int = 9) -> tuple[int, ...]:
+    grid = [0] * (size * size)
+    for (r, c), s in stones:
+        grid[r * size + c] = int(s)
+    return tuple(grid)
+
+
+def _four_moves(cells: tuple[int, ...], size: int, stone: int) -> set[tuple[int, int]]:
+    """Moves after which *stone* has an empty cell completing five."""
+    fours = set()
+    for i, cell in enumerate(cells):
+        if cell:
+            continue
+        after = (*cells[:i], stone, *cells[i + 1 :])
+        if _immediate_fives(after, size, stone):
+            fours.add(divmod(i, size))
+    return fours
+
+
+class TestBranchingCapKeepsFours:
+    """Shallow nodes rank candidates by pattern priors, which count
+    consecutive stones only, then keep the first 20.  A split four ranked
+    past the cap was never searched, so a node whose only win was that
+    four returned a false upper bound (#160)."""
+
+    def test_capped_double_split_four_is_the_only_short_win(self):
+        cells = _cells(_CAPPED_DOUBLE_SPLIT_FOUR)
+        assert not _immediate_fives(cells, 9, 1) and not _immediate_fives(cells, 9, 2)
+        assert _wins_within_three_plies(cells, 9, 1) == {(4, 4)}
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    def test_split_four_ranked_past_the_cap_is_searched(self, use_jit, settings):
+        _score, _move, searched = _frontier_node(_nine(_SPLIT_FOUR), Move(row=0, col=0), -1e7, **settings)
+        assert (4, 6) in searched
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    def test_only_win_ranked_past_the_cap_is_found(self, use_jit, settings):
+        score, move, searched = _frontier_node(_nine(_CAPPED_DOUBLE_SPLIT_FOUR), Move(row=0, col=0), -1e7, **settings)
+        assert (4, 4) in searched
+        assert score >= 100_000
+        assert move == Move(row=4, col=4)
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    def test_fours_beyond_the_cap_are_all_searched(self, use_jit, settings):
+        fours = _four_moves(_cells(_SIX_FOURS), 9, 1)
+        assert len(fours) == 6
+        _score, _move, searched = _frontier_node(
+            _nine(_SIX_FOURS), Move(row=0, col=0), -1e7, max_candidates=5, **settings
+        )
+        assert fours <= searched
 
 
 def _immediate_fives(cells: tuple[int, ...], size: int, stone: int) -> bool:
