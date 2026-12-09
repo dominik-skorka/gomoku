@@ -7,6 +7,7 @@ from gomoku.board import Board
 from gomoku.models import Move, Stone
 from gomoku_brain import evaluate, threat_detect
 from gomoku_brain.alphabeta import AlphaBetaBrain
+from gomoku_brain.alphabeta_ordering import _is_four_threat_move
 from gomoku_brain.alphabeta_quiescence import QuiesceCtx
 from gomoku_brain.candidates import get_candidate_moves
 from gomoku_brain.evaluate import evaluate_board
@@ -511,3 +512,70 @@ def test_frontier_nodes_find_every_short_win_against_the_oracle(use_jit, setting
         checked += bool(wins)
     assert checked >= 50  # the corpus must exercise non-immediate short wins
     assert not failures, f"{len(failures)} failures, e.g.\n" + "\n".join(failures[:3])
+
+
+# -- _is_four_threat_move: one rule on both backends (#142) -----------------------
+
+
+def _run_of_four(cells: tuple[int, ...], size: int, row: int, col: int, stone: int) -> bool:
+    """Oracle: placing *stone* at (row, col) gives an unbroken run of 4+."""
+    for dr, dc in _LINES:
+        run = 1
+        for sign in (1, -1):
+            r, c = row + dr * sign, col + dc * sign
+            while 0 <= r < size and 0 <= c < size and cells[r * size + c] == stone:
+                run += 1
+                r, c = r + dr * sign, c + dc * sign
+        if run >= 4:
+            return True
+    return False
+
+
+def _random_states(seed: int, count: int):
+    rng = random.Random(seed)
+    for _ in range(count):
+        size = rng.choice((9, 15))
+        density = rng.choice((0.15, 0.3, 0.5))
+        grid = [0] * (size * size)
+        board = Board(size=size)
+        for i in rng.sample(range(size * size), int(density * size * size)):
+            stone = rng.choice((_B, _W))
+            grid[i] = int(stone)
+            board = board.place_stone(Move(row=i // size, col=i % size), stone)
+        yield SearchState.from_board(board, _B), tuple(grid), size
+
+
+class TestFourThreatBackends:
+    """``_is_four_threat_move`` is an unbroken-run four heuristic: a run of
+    four or more for the mover, or for the opponent (a block).  The Python
+    fallback also counted a double open three for either side, which the
+    JIT path never did, so search decisions depended on the backend (#142)."""
+
+    @pytest.mark.parametrize("stone", [_B, _W], ids=["own", "opponent"])
+    def test_double_three_is_not_a_four_threat(self, use_jit, stone):
+        # F5 makes two open threes for Black: a fork, not a four.
+        state = SearchState.from_board(_nine(_DOUBLE_THREE), stone)
+        assert not _is_four_threat_move(state, Move(row=4, col=5), stone)
+
+    @pytest.mark.parametrize("stone", [_B, _W], ids=["own", "opponent"])
+    def test_run_of_four_is_a_four_threat(self, use_jit, stone):
+        # E5 joins Black's B5, C5 and D5 into an unbroken four (or blocks it).
+        board = _nine([((4, 1), _B), ((4, 2), _B), ((4, 3), _B), ((0, 0), _W), ((8, 8), _W), ((0, 8), _W)])
+        assert _is_four_threat_move(SearchState.from_board(board, stone), Move(row=4, col=4), stone)
+
+    def test_backends_agree_with_the_oracle(self, monkeypatch):
+        mismatches = []
+        for state, cells, size in _random_states(142, 40):
+            for i, cell in enumerate(cells):
+                if cell:
+                    continue
+                move = Move(row=i // size, col=i % size)
+                for stone in (_B, _W):
+                    expected = _run_of_four(cells, size, move.row, move.col, int(stone)) or _run_of_four(
+                        cells, size, move.row, move.col, 3 - int(stone)
+                    )
+                    for jit in (True, False):
+                        monkeypatch.setattr(evaluate, "_use_jit", jit)
+                        if _is_four_threat_move(state, move, stone) != expected:
+                            mismatches.append((size, cells, move, stone, jit))
+        assert not mismatches, f"{len(mismatches)} mismatches, e.g. {mismatches[0][2:]}"
