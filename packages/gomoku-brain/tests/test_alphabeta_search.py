@@ -296,9 +296,11 @@ def _short_win_positions(seed: int, count: int):
             grid[i] = 0
         empties = grid.count(0)
         stones = size * size - empties
-        black = (stones + 1) // 2 if mover == 2 else stones // 2
-        if mover == 1 and black * 2 != stones:
-            continue  # Black to move needs equal counts
+        # Black moves first: Black to move has equal counts, White to move
+        # one more Black stone.
+        if stones % 2 != (mover == 2):
+            continue
+        black = (stones + 1) // 2
         need_black = black - grid.count(1)
         need_white = (stones - black) - grid.count(2)
         rest = [i for i in range(size * size) if grid[i] is None]
