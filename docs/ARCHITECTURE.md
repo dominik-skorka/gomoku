@@ -655,9 +655,11 @@ terminal score function, returning the score and all tied optimal moves.
 Compare scores only under matching terminal and horizon semantics; this
 oracle deliberately does not model quiescence, extensions or selective
 pruning. Seeded small near-full boards keep exhaustive checks practical.
-JSON failure fixtures record the board, side, configuration and claimed move.
+JSON failure fixtures record the board, side, configuration and, where the
+production search claims one, the move (PNS proofs). Quiescence terminal
+scores (±100 000) are checked against the exhaustive value as well.
 Run the focused checks with
-`uv run pytest -q packages/gomoku-brain/tests/test_search_oracle.py packages/gomoku-brain/tests/test_pns_fuzz.py`.
+`uv run pytest -q packages/gomoku-brain/tests/test_search_oracle.py packages/gomoku-brain/tests/test_pns_fuzz.py packages/gomoku-brain/tests/test_alphabeta_quiescence.py`.
 
 
 ---
