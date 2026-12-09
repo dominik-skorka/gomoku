@@ -654,9 +654,11 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
             fours = _own_four_moves(state, candidates, stone)
             candidates = self._prior_order(state, candidates, stone, depth, killers, tt_move, fours)
 
-        # Cap branching factor to avoid combinatorial explosion.  A four is
-        # never cut: it can win outright, and a node that drops its only
-        # winning four returns a false upper bound (#160).
+        # Cap branching factor to avoid combinatorial explosion.  At shallow
+        # nodes the mover's fours are never cut: a four can win outright, and
+        # a node that drops its only winning four returns a false upper bound
+        # (#160).  Deep nodes (evaluation ordering) and urgent-block nodes
+        # leave ``fours`` empty, so the cap can still cut a four there.
         cap = self.settings.early_game_max_candidates if is_early else self.settings.max_candidates
         if len(candidates) > cap:
             kept = candidates[:cap]

@@ -355,7 +355,9 @@ class TestBranchingCapKeepsFours:
         _score, _move, searched = _frontier_node(
             _nine(_SIX_FOURS), Move(row=0, col=0), -1e7, max_candidates=5, **settings
         )
-        assert fours <= searched
+        # The fours beyond the cap are kept and every other move past it is
+        # still cut: the quiet move forced first, then the six fours.
+        assert searched == fours | {(0, 0)}
 
 
 def _immediate_fives(cells: tuple[int, ...], size: int, stone: int) -> bool:
