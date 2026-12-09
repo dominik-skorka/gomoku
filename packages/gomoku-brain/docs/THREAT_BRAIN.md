@@ -98,7 +98,8 @@ legal reply to prevent five-in-a-row.
 
 ### Three-Threat (used by VCT)
 
-A move that creates an **open three** (both ends empty).  The opponent has
+A move that creates an **open three**: one more stone makes a live four
+(exact semantics and defence cells below).  The opponent has
 **two or more** reasonable responses (block either end, counter-attack, etc.).
 
 ```

@@ -441,8 +441,10 @@ def _vct(
     """Recursive VCT search.
 
     The attacker plays four-threats *and* live-three threats.  The
-    defender tries all reasonable defence moves: the two open-end cells
-    of the threat **and** any move that creates a counter four-threat.
+    defender tries all reasonable defence moves: every cell that stops
+    the three from becoming a live four (the ends, plus the far cell when
+    one side is short of room) **and** any move that creates a counter
+    four-threat.
 
     ``vct_cache`` memoises VCT results across transpositions in the current
     top-level call.  ``vcf_cache`` is a separate table shared with the inner

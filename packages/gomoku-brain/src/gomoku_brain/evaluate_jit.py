@@ -1299,14 +1299,16 @@ def find_three_threats_grid(
 
     With *split*, split threes (``_XX_X_``) count and a three is any move
     after which one stone makes a live four (:func:`_three_defences`);
-    otherwise only unbroken runs of three with both ends empty
+    otherwise only moves completing an unbroken run of three count, and
+    only when that run can still become a live four
     (:func:`_straight_three_defences`).
 
     Returns an int32[K, 8] array; each row is
     ``(atk_r, atk_c, d1_r, d1_c, d2_r, d2_c, d3_r, d3_c)`` — the cells that
-    stop the three (see :func:`_three_defences`), unused ones ``-1``: the
-    two ends of a straight three, or the gap and both ends of a split
-    three.
+    stop every live four the three can become (see
+    :func:`_three_defences`), unused ones ``-1``: the two ends of a
+    straight three plus the far cell when one side is short of room, or
+    the gap and both ends of a split three.
 
     One entry per ``(candidate, direction)`` pair that forms a three.
     The same candidate may appear multiple times for different directions,
