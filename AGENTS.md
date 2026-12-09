@@ -9,6 +9,7 @@ These instructions apply to the whole repository and to every coding agent worki
 - Dominik is the project owner and the final decision maker. The agent executes the accepted work and provides verifiable evidence.
 - Discuss work with Dominik in Polish. Write issues, plans, ADRs, branch names, commits, PRs, reviews, code, comments and project documentation in English.
 - Before acting, read the applicable instructions, the issue, related issues and PRs, current code and documentation. Verify the live GitHub state; never rely on conversation history alone.
+- Treat requested fixes, root-cause claims and prescribed implementation details, including Dominik's, as hypotheses to verify before acting on them.
 - Distinguish verified facts, hypotheses and assumptions. Mark material assumptions with `ASSUMPTION:`, state their consequences and record decisions in the issue.
 - For complex work, present the scope and plan in 2-4 points. If materially different approaches exist, compare trade-offs and recommend one. Wait at the approval gates (section 2). Do not ask about routine implementation decisions within accepted scope.
 - Do not expand scope, change unrelated files, add dependencies, weaken tests, change agreed interfaces or incur costs without approval. Propose unrelated improvements as separate issues.
@@ -244,7 +245,7 @@ Before changes, read `README.md`, `docs/ARCHITECTURE.md`, applicable package doc
 - Restore board state on search exit, including failure, cancellation and timeout. Treat concurrency and cache lifetime as explicit design concerns under free-threaded Python.
 - Keep test oracles independent of production move generation, win detection and search.
 - Data models: pydantic. Application settings and configuration: pydantic-settings.
-- Logging and observability: Pydantic Logfire with one shared setup, instrumented centrally at application entry points; no ad hoc `print` statements or separate logging configurations.
+- Logging and observability: prefer Pydantic Logfire with one shared setup, instrumented centrally at application entry points, over ad hoc `print` statements or separate logging configurations for diagnostics. User-facing CLI output is exempt.
 - If a change introduces or reveals significant code duplication, point it out and propose a better solution; ask before taking that approach.
 - Use the smallest coherent change that matches the existing architecture. No speculative abstractions, unrelated formatting or redundant helpers. ADRs state alternatives, consequences and validation.
 
