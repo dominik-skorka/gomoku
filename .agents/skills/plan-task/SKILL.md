@@ -5,6 +5,8 @@ description: Prepare the implementation plan for an accepted M or L issue (AGENT
 
 # Plan task (role: Architect)
 
+> Generated from Dominik's shared sources by `build-agents-md.sh`; do not edit in the repository (see the AGENTS.md header).
+
 Rules: AGENTS.md sections 2-4. This skill ends at the plan acceptance gate.
 
 ## Steps

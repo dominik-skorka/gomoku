@@ -5,13 +5,15 @@ description: Revert a merged change whose post-merge checks failed, reopen its i
 
 # Revert change (role: Integrator)
 
+> Generated from Dominik's shared sources by `build-agents-md.sh`; do not edit in the repository (see the AGENTS.md header).
+
 Rules: AGENTS.md sections 4 and 5.
 
 ## Steps
 
 1. Confirm the failure on the merge commit: failing check, log excerpt, whether it also fails on a rerun of the previous commit (to rule out an unrelated or flaky cause). Report what you found before acting.
 2. Create `revert/<issue>-<short-description>` from the current default branch and revert the squash commit (`git revert <merge-commit>`).
-3. Open a PR with `Refs #N`, the failure evidence and the reason. It goes through the normal gates: verification, independent review if the revert is not trivial, and Dominik's acceptance before merge.
+3. Open a PR titled `fix: revert "<original PR title>"` (Conventional Commits; the squash commit takes this title) with `Refs #N`, the failure evidence and the reason. It goes through all normal gates: `verify-change`, `independent-review` and Dominik's acceptance before `merge-pr`. There is no exception for reverts.
 4. After the revert is merged and post-merge checks pass, reopen the issue with a comment linking the failure and the revert.
 5. Continue the fix on a new branch from the current default branch. Its first commit reverts the revert commit; then fix the cause and add a test that would have caught it.
 

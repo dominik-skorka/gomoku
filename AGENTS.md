@@ -99,9 +99,9 @@ Agents act in the roles below. Each skill is a step-by-step procedure in `.agent
 | Analyst | `draft-issue` | Issue acceptance |
 | Architect | `plan-task` | Plan acceptance (M, L) |
 | Developer | `implement-task` | Draft PR ready for verification |
-| Tester | `verify-change` | Evidence recorded |
+| Tester | `verify-change` | Evidence recorded; PR marked ready after review |
 | Reviewer | `independent-review` (fresh session only) | Review verdict |
-| Integrator | `merge-pr`, `revert-change` | PR acceptance; post-merge checks |
+| Integrator | `merge-pr`, `revert-change` | Post-merge checks; revert PR acceptance |
 | Release manager, DevOps, Security officer | planned; until then follow sections 1 and 4 and ask Dominik | - |
 
 ## 3. Issues and Definition of Ready

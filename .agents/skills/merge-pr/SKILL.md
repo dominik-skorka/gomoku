@@ -5,6 +5,8 @@ description: Squash merge a PR that Dominik accepted at a specific head revision
 
 # Merge PR (role: Integrator)
 
+> Generated from Dominik's shared sources by `build-agents-md.sh`; do not edit in the repository (see the AGENTS.md header).
+
 Rules: AGENTS.md sections 2 (gate 3), 4, 5, 7.
 
 ## Preconditions (all required; otherwise stop and report)
@@ -16,7 +18,7 @@ Rules: AGENTS.md sections 2 (gate 3), 4, 5, 7.
 
 ## Steps
 
-1. Mark the PR ready for review if it is a draft.
+1. If the PR is still a draft, stop: `verify-change` marks it ready after the review.
 2. Squash merge with the PR title as commit title, pinned to the accepted head SHA (e.g. `gh pr merge N --squash --match-head-commit <sha>`, or `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with `merge_method=squash` and `sha`).
 3. Confirm the merge commit, the closed issue (when `Closes #N` applies) and the deleted task branch.
 4. Wait for all required checks on the merge commit on the target branch (fresh CI runners).

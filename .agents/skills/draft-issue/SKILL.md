@@ -5,6 +5,8 @@ description: Draft a GitHub issue from Dominik's task or bug report following AG
 
 # Draft issue (role: Analyst)
 
+> Generated from Dominik's shared sources by `build-agents-md.sh`; do not edit in the repository (see the AGENTS.md header).
+
 Rules: AGENTS.md sections 1-3. This skill ends at the issue acceptance gate.
 
 ## Steps
@@ -17,6 +19,7 @@ Rules: AGENTS.md sections 1-3. This skill ends at the issue acceptance gate.
    - Problem: current versus expected behaviour, with facts you verified.
    - Out of scope: what a reader might wrongly expect to be included.
    - Proposed solution: approach, trade-offs, risks; metric and baseline when replacing or optimizing.
+   - Data: input, fixtures, format, source and who modifies it (`Not Applicable` if none).
    - Assumptions (`ASSUMPTION:`) and blocking questions (`OPEN:`).
    - Acceptance criteria: each measurable, each with `(verify: <command, test or screenshot>)`.
    - Documentation: both lists, `Not Applicable` when empty.

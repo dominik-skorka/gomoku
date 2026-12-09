@@ -5,11 +5,13 @@ description: Review the open backlog and propose priorities, the next tasks and 
 
 # Review backlog (role: Coordinator)
 
+> Generated from Dominik's shared sources by `build-agents-md.sh`; do not edit in the repository (see the AGENTS.md header).
+
 Rules: AGENTS.md sections 1-3 and "Owner". The Coordinator proposes; only Dominik decides priorities and the roadmap.
 
 ## Steps
 
-1. Read the live state: open issues and PRs with labels, sizes, "blocked by" relationships, milestones, last activity; issues closed or merged since the last review.
+1. Read the live state: open issues and PRs with labels, sizes, "blocked by" relationships, milestones, last activity; issues closed or merged in the last 7 days (or since a date Dominik gives).
 2. Check the WIP limit: one issue In Progress at a time. If one is already in progress, put it first and do not propose starting another.
 3. Flag hygiene problems: duplicates, issues without size or acceptance criteria, stale issues (no activity for 30 days or more), blocked issues whose blocker is closed, open PRs without an issue.
 4. Score candidate issues briefly on value, risk reduction, dependencies (what they unblock) and cost (size). State the facts behind each score; mark judgements as such.

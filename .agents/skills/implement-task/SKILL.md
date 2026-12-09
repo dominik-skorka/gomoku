@@ -5,10 +5,13 @@ description: Implement an accepted issue on a short-lived branch and open a Draf
 
 # Implement task (role: Developer)
 
+> Generated from Dominik's shared sources by `build-agents-md.sh`; do not edit in the repository (see the AGENTS.md header).
+
 Rules: AGENTS.md sections 1, 4, 5, 7 and the Project part.
 
 ## Steps
 
+0. Check the WIP limit (AGENTS.md "Owner"): an issue is In Progress when it has an open PR that references it or a "Status: In Progress" comment not followed by a later status comment. If another issue is In Progress, stop and ask Dominik. Otherwise comment "Status: In Progress" with the branch name on the issue.
 1. Re-read the live issue, the accepted plan and decisions. Check `git status`, the current branch and recent changes; never overwrite others' work.
 2. Update the default branch and create `<type>/<issue>-<short-description>` from it (from the integration branch only if the issue belongs to an approved one).
 3. Bug: first add a deterministic regression test and show it failing on the unchanged code. Record the command and output.

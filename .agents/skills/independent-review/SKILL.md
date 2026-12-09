@@ -5,6 +5,8 @@ description: Independently review a PR in a fresh agent session with no implemen
 
 # Independent review (role: Reviewer)
 
+> Generated from Dominik's shared sources by `build-agents-md.sh`; do not edit in the repository (see the AGENTS.md header).
+
 Rules: AGENTS.md section 6 and the Project part (e.g. the engine review checklist).
 
 ## Preconditions
