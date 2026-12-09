@@ -234,9 +234,11 @@ def _find_three_threats_python(board: BoardView, stone: Stone, split: bool = Fal
             if split:
                 cells = three_defences(board, r, c, dr, dc, stone)
             else:
-                count, open_ends, cells = _line_cells(board, r, c, dr, dc, stone)
-                if count + 1 != 3 or open_ends != 2:
-                    cells = []
+                # Straight threes only (attack-space selection), but a three
+                # is still exact: it must be able to become a live four, and
+                # its defences are every cell that stops all of them.
+                count, _open_ends, _ends = _line_cells(board, r, c, dr, dc, stone)
+                cells = three_defences(board, r, c, dr, dc, stone) if count + 1 == 3 else []
             if cells:
                 threats.append((move, [Move(row=er, col=ec) for er, ec in cells]))
     return threats
@@ -250,9 +252,15 @@ def _find_three_threats(
     With *split*, split threes (``_XX_X_``) count too, defended at the gap
     or either end; see :func:`gomoku_brain.evaluate_jit._three_defences`.
 
+    Without *split*, only moves completing an unbroken run of three are
+    attacks, but a three is exact either way: one more stone must make a
+    live four, so ``O_XXX_O`` is no three (#137).
+
     Returns ``(attack_move, defence_moves)`` — ``defence_moves`` are the
-    two open-end cells of the threat.  (The full defence expansion,
-    including counter-four cells, lives in :func:`_vct_defence_moves`.)
+    cells that stop every live four the three can become: the two ends,
+    plus the far cell when one side is short of room (``O_XXX__``), or the
+    gap and ends of a split three.  (The full defence expansion, including
+    counter-four cells, lives in :func:`_vct_defence_moves`.)
 
     Results are sorted by *strength*: moves that create multiple live
     threes (double- / triple-threes — i.e. forks that converge toward

@@ -152,7 +152,7 @@ def test_three_that_cannot_become_a_live_four_is_no_threat():
 
 
 def test_split_threes_are_off_by_default():
-    """split=False is the classic detector: unbroken threes, ends as defences."""
+    """split=False selects unbroken threes only; recognition stays exact (#137)."""
     from gomoku_brain.evaluate import find_fork_cells
 
     gapped = [(7, 3), (7, 4), (4, 9), (5, 8)]
@@ -160,7 +160,7 @@ def test_split_threes_are_off_by_default():
     assert jit == python == []
     assert Move(row=7, col=6) not in find_fork_cells(SearchState.from_board(board, Stone.BLACK), Stone.BLACK)
     _, jit, python = _threes_at_g8([(7, 4), (7, 5)], [(7, 2), (7, 8)], split=False)
-    assert jit == python == [((7, 3), (7, 7))]  # O_XXX_O still counts here
+    assert jit == python == []  # O_XXX_O is no three in either mode (#137)
 
 
 def test_brain_settings_reach_the_searches(monkeypatch):
