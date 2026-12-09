@@ -109,7 +109,7 @@ counter-attack, etc.).
   . . X X . . .      . . X X ★ . .
       2-in-a-row      Live three (2 open ends)
                        Opponent can block at ◇ or ◇:
-                      . ◇ X X ★ ◇ .
+                     . ◇ X X ★ ◇ .
 ```
 
 ---
