@@ -73,6 +73,7 @@ def test_cli_writes_json_and_exits_on_fail(tmp_path: Path, monkeypatch):
     result = CliRunner().invoke(cli, [*args, "--out", str(out)])
     # Two identical engines differ only by timing noise, so any verdict is
     # possible on a busy runner (#161); the exit code must match it.
+    assert result.exception is None or isinstance(result.exception, SystemExit), result.output
     status = json.loads(out.read_text())["verdict"]
     assert status in {"PASS", "WARN", "FAIL"}
     assert result.exit_code == (1 if status == "FAIL" else 0), result.output
