@@ -216,7 +216,7 @@ _quiesce(board, α, β, stone, qs_depth, forced_left = _MAX_QS_FORCED_PLIES):
         play w (the block)
         if opponent still has a winning cell: return -WIN   # two cells
         if forced_left ≤ 0: return -evaluate(child, opponent)  # heuristic
-        return -_quiesce(child, -β, -α, opponent, qs_depth, forced_left - 1)
+        return -_quiesce(child, -β, -α, opponent, qs_depth - 1, forced_left - 1)
     if board is full: return 0                         # draw
 
     (optional VCF probe, qs_vcf_depth > 0)
@@ -237,16 +237,21 @@ Immediate threats are resolved before stand-pat at every `qs_depth`, including
 zero. A side facing an opponent winning cell has no legal pass, so stand-pat is
 not a valid lower bound there: an own immediate win takes precedence; two
 distinct opponent winning cells are a forced loss; a single one is answered by
-searching the block alone. The mandatory block does not consume `qs_depth`;
-the attacker's forcing moves still do. `_MAX_QS_FORCED_PLIES` bounds the
-blocks along one line (block-makes-four chains); when it runs out the node
-returns a static evaluation — a heuristic, never a terminal score (#135).
+searching the block alone, even at `qs_depth ≤ 0`. The block consumes
+`qs_depth` like any other ply (it may go below zero; the child then still
+resolves its own immediate threats before standing pat), so the attacker's
+continuation after a forced block at the horizon is evaluated statically.
+`_MAX_QS_FORCED_PLIES` bounds the blocks along one line (block-makes-four
+chains); when it runs out the node returns a static evaluation — a
+heuristic, never a terminal score (#135). Not consuming `qs_depth` for the
+block was measured at +25 % think time (+49 % in the middle game) on the
+bench set and rejected; this variant costs +6 %.
 
 ### Properties
 
 | Property       | Value                                        |
 | -------------- | -------------------------------------------- |
-| Max extra depth| 4 plies (`_MAX_QS_DEPTH`) of forcing moves, plus up to 8 mandatory blocks (`_MAX_QS_FORCED_PLIES`) |
+| Max extra depth| 4 plies (`_MAX_QS_DEPTH`); mandatory blocks are still searched below it, at most 8 per line (`_MAX_QS_FORCED_PLIES`) |
 | Move types     | Four-threats only (attack + defence)         |
 | Stand-pat      | Static eval as lower bound, only when no immediate defence is mandatory |
 | Terminal scores| ±100 000 only for an immediate five, two opponent winning cells or a VCF proof |

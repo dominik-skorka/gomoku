@@ -40,9 +40,9 @@ _VCF_CACHE_MAX = 500_000
 # Win score returned by quiescence (the search's win/loss magnitude).
 _WIN = 100_000.0
 
-# Mandatory blocks do not consume ``qs_depth``; this caps how many of them
-# one quiescence line may play (block-makes-four chains), so the
-# extension stays bounded.
+# Mandatory blocks are searched even at ``qs_depth <= 0``; this caps how
+# many of them one quiescence line may play (block-makes-four chains), so
+# the extension stays bounded.
 _MAX_QS_FORCED_PLIES = 8
 
 
@@ -136,11 +136,12 @@ def quiesce(
     ``qs_depth`` including zero: an own winning cell wins; otherwise a
     side facing an opponent winning cell has no legal pass, so it must
     block — two distinct opponent winning cells are a forced loss, and a
-    single one is answered by searching the block alone.  A mandatory
-    block does not consume ``qs_depth``; *forced_left* caps the number
-    of such blocks along one line, and when it runs out the node returns
-    a static evaluation (a heuristic, never a terminal score).  A full
-    board without five is a draw.
+    single one is answered by searching the block alone.  The block
+    consumes ``qs_depth`` like any other ply (it may go below zero: the
+    child still resolves its own immediate threats, then stands pat);
+    *forced_left* caps the number of blocks along one line, and when it
+    runs out the node returns a static evaluation (a heuristic, never a
+    terminal score).  A full board without five is a draw.
     """
     ctx.nodes += 1
     scan = _scan_context(state)
@@ -157,7 +158,7 @@ def quiesce(
                 return -_WIN  # a second winning cell: no single block stops both
             if forced_left <= 0:
                 return -_stand_pat(state, opponent, ctx)
-            return -quiesce(state, -beta, -alpha, opponent, ctx, qs_depth, forced_left - 1)
+            return -quiesce(state, -beta, -alpha, opponent, ctx, qs_depth - 1, forced_left - 1)
         finally:
             state.unmake()
     if state.occ_count == state.size * state.size:
