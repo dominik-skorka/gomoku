@@ -37,6 +37,14 @@ EvalCache = dict[int, float]
 # so a long time-limited search cannot grow it without bound.
 _VCF_CACHE_MAX = 500_000
 
+# Win score returned by quiescence (the search's win/loss magnitude).
+_WIN = 100_000.0
+
+# Mandatory blocks do not consume ``qs_depth``; this caps how many of them
+# one quiescence line may play (block-makes-four chains), so the
+# extension stays bounded.
+_MAX_QS_FORCED_PLIES = 8
+
 
 @dataclass
 class QuiesceCtx:
@@ -97,6 +105,16 @@ def get_threat_moves(state: SearchState, stone: Stone) -> list[Move]:
     return threats
 
 
+def _stand_pat(state: SearchState, stone: Stone, ctx: QuiesceCtx) -> float:
+    """Static evaluation for *stone* to move, memoised in ``ctx.eval_cache``."""
+    zh = state.zobrist
+    if zh in ctx.eval_cache:
+        return ctx.eval_cache[zh]
+    value = ctx.evaluate(state, stone)
+    ctx.eval_cache[zh] = value
+    return value
+
+
 def quiesce(
     state: SearchState,
     alpha: float,
@@ -104,6 +122,7 @@ def quiesce(
     stone: Stone,
     ctx: QuiesceCtx,
     qs_depth: int,
+    forced_left: int = _MAX_QS_FORCED_PLIES,
 ) -> float:
     """Quiescence search: extend leaves for forcing (four-threat) moves.
 
@@ -112,37 +131,54 @@ def quiesce(
     ``make`` / ``unmake`` and restored before each return.  Returns the
     score from *stone*'s perspective; the caller negates as usual for
     the recursive negamax framing.
+
+    Immediate threats are resolved before stand-pat, at every
+    ``qs_depth`` including zero: an own winning cell wins; otherwise a
+    side facing an opponent winning cell has no legal pass, so it must
+    block — two distinct opponent winning cells are a forced loss, and a
+    single one is answered by searching the block alone.  A mandatory
+    block does not consume ``qs_depth``; *forced_left* caps the number
+    of such blocks along one line, and when it runs out the node returns
+    a static evaluation (a heuristic, never a terminal score).  A full
+    board without five is a draw.
     """
     ctx.nodes += 1
-    zh = state.zobrist
+    scan = _scan_context(state)
+
+    # -- Mandatory defence: own win first, then the opponent's.
+    if _find_winning_move(state, stone, scan) is not None:
+        return _WIN
+    opponent = stone.opponent()
+    threat = _find_winning_move(state, opponent, scan)
+    if threat is not None:
+        state.make(threat.row, threat.col, stone)
+        try:
+            if _find_winning_move(state, opponent) is not None:
+                return -_WIN  # a second winning cell: no single block stops both
+            if forced_left <= 0:
+                return -_stand_pat(state, opponent, ctx)
+            return -quiesce(state, -beta, -alpha, opponent, ctx, qs_depth, forced_left - 1)
+        finally:
+            state.unmake()
+    if state.occ_count == state.size * state.size:
+        return 0.0
 
     # -- VCF probe: detect multi-move forced wins that the one-ply
-    #    threat loop would miss.
-    if ctx.qs_vcf_depth > 0:
-        # Guard: if the opponent already has a winning move (four/five
-        # on the board), we must block — we cannot freely start our own
-        # VCF.  Skipping this check caused the engine to return a false
-        # +100 000 even when the opponent had an unstoppable live-4.
-        # _vcf_state leaves the state at the entry ply (make/unmake
-        # balanced).
-        #
-        # A VCF needs a four-threat to start, so the cheap boolean scan
-        # goes first: about half of all leaf positions have none, and
-        # for those the probe would only enumerate an empty threat list.
-        scan = _scan_context(state)
-        if _has_any_four_threat(state, stone, scan) and _find_winning_move(state, stone.opponent(), scan) is None:
-            vcf_cache = ctx.vcf_cache
-            if len(vcf_cache) > _VCF_CACHE_MAX:
-                vcf_cache.clear()
-            if _vcf_state(state, stone, ctx.qs_vcf_depth, cache=vcf_cache) is not None:
-                return 100_000.0
+    #    threat loop would miss.  The opponent has no winning cell here
+    #    (resolved above), so starting our own VCF is legitimate.  A VCF
+    #    needs a four-threat to start, so the cheap boolean scan goes
+    #    first: about half of all leaf positions have none.  _vcf_state
+    #    leaves the state at the entry ply (make/unmake balanced).
+    if ctx.qs_vcf_depth > 0 and _has_any_four_threat(state, stone, scan):
+        vcf_cache = ctx.vcf_cache
+        if len(vcf_cache) > _VCF_CACHE_MAX:
+            vcf_cache.clear()
+        if _vcf_state(state, stone, ctx.qs_vcf_depth, cache=vcf_cache) is not None:
+            return _WIN
 
-    # Standing pat — static evaluation as a lower bound.
-    if zh in ctx.eval_cache:
-        stand_pat = ctx.eval_cache[zh]
-    else:
-        stand_pat = ctx.evaluate(state, stone)
-        ctx.eval_cache[zh] = stand_pat
+    # Standing pat — static evaluation as a lower bound.  Legal here: no
+    # immediate defence is mandatory.
+    stand_pat = _stand_pat(state, stone, ctx)
     if stand_pat >= beta:
         return stand_pat
     if stand_pat > alpha:
@@ -160,9 +196,9 @@ def quiesce(
         state.make(move.row, move.col, stone)
         try:
             if _check_win(state, move):
-                return 100_000.0
+                return _WIN
 
-            score = -quiesce(state, -beta, -alpha, stone.opponent(), ctx, qs_depth - 1)
+            score = -quiesce(state, -beta, -alpha, opponent, ctx, qs_depth - 1, forced_left)
         finally:
             state.unmake()
 
