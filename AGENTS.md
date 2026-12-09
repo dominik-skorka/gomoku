@@ -278,6 +278,24 @@ pnpm run test:e2e
 
 Container builds use the existing Dockerfiles and workflow build contexts, including the example plug-in build. If Docker, browsers, system packages or network are unavailable, report `NOT RUN` and rely on the GitHub Actions checks; do not attempt unapproved privileged installation.
 
+### Local tooling
+
+- Node and pnpm are not installed on Dominik's laptop. Run web tooling in the Playwright Docker image whose tag matches `@playwright/test` in `web/package.json` (`mcr.microsoft.com/playwright:v<version>-noble`), using the pnpm version from `packageManager`. Verify the exact command before recording it as evidence.
+- The web e2e tests already run in the required `web` check, in CI on the PR and after merge on `master`; a local rerun is not required when that check passed on the relevant revision.
+
+### CI map
+
+| Workflow | Trigger | Runs |
+|---|---|---|
+| `ci.yml` | PR, push to `master` | `test (3.14t)`, `test (3.14)`; optional `bench` job |
+| `web.yml` | PR, push to `master` | `web (lint, types, tests, build)` including e2e, `OpenAPI document is current`, `container images build` |
+| `perf.yml`, `review.yml` | PR touching engine or match code | Speed benchmark, blunder review |
+| `match.yml` | `match` label on a PR, or manual | Strength match |
+| `claude-security.yml` | `security-scan` label on a PR | Security scan (cost-bearing, needs approval) |
+| `labeler.yml` | PR opened or updated | `area:*` labels |
+
+Adding any label to a PR can cancel a running strength match (#119); avoid relabelling while `match` runs.
+
 Required checks: read them from the live ruleset (`gh api repos/{owner}/{repo}/rulesets`) and `.github/workflows/`; verify them for the exact accepted PR head and for the merge commit. A skipped optional benchmark is not a passing benchmark. The security scan is opt-in (`security-scan` label) and needs approval.
 
 ## P4. Benchmarks and engine strength
