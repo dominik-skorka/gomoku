@@ -22,11 +22,6 @@ gomoku-brain = { workspace = true }
 requires = ["hatchling>=1.33.0"]
 build-backend = "hatchling.build"
 
-[dependency-groups]
-dev = [
-    "library-skills>=0.0.21",
-]
-
 [tool.hatch.build.targets.wheel]
 packages = ["src/gomoku_fastapi"]
 
