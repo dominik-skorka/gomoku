@@ -78,6 +78,33 @@ flowchart TD
     P --> F
 ```
 
+### Owner: Dominik
+
+Dominik is the Owner (product owner and tech lead): accountable in every RACI row for goals, priorities, high-impact technical decisions and the quality of the result.
+
+- Decisions reserved for him: priorities and the roadmap, issue acceptance, plan and ADR acceptance, PR acceptance of a specific head SHA, every action listed under "explicit consent" in section 1, changes to these rules and the skills, and dispositions such as "no change after measurement" or "not planned".
+- He provides: the task or problem (one sentence is enough), answers to blocking questions, and material the agent cannot access.
+- He receives: at each gate a short report in Polish (section 8); for a decision, options in a table with a recommendation and one closing question that can be answered briefly; evidence recorded in GitHub.
+- Work in progress limit: one issue In Progress at a time. Dominik may change the limit; parallel work is out of scope until then.
+- Issue status is recorded as issue comments starting with `Status:` (`In Progress`, `Paused`, `Integrated`, `Done`); Draft, Ready, In Review and Accepted are not written this way. An issue is In Progress when it is open and either its latest `Status:` comment is `In Progress`, or it has an open PR referencing it and its latest `Status:` comment is not `Paused`. Only Dominik decides `Paused` (an agent writes the comment on his instruction); resuming needs a new `Status: In Progress` after a WIP check.
+- Agents never treat silence as consent, never carry an approval over to another gate or to a newer PR head, and move decisions made in chat into the issue.
+
+### Roles and skills
+
+Agents act in the roles below. Each skill is a step-by-step procedure in `.agents/skills/<skill>/SKILL.md` (also visible as `.claude/skills/`). Skills implement these rules; they do not replace them. Use the matching skill when a task starts; Dominik may also name one explicitly.
+
+| Role | Skills | Gate where the skill stops |
+|---|---|---|
+| Owner (Dominik) | none: decides at the gates | - |
+| Coordinator | `review-backlog`, `status-report` | Dominik's decision on priorities, roadmap, next task |
+| Analyst | `draft-issue` | Issue acceptance |
+| Architect | `plan-task` | Plan acceptance (M, L) |
+| Developer | `implement-task` | Draft PR ready for verification |
+| Tester | `verify-change` | Evidence recorded; PR marked ready after review |
+| Reviewer | `independent-review` (fresh session only) | Review verdict |
+| Integrator | `merge-pr`, `revert-change` | Post-merge checks; revert PR acceptance |
+| Release manager, DevOps, Security officer | planned; until then follow sections 1 and 4 and ask Dominik | - |
+
 ## 3. Issues and Definition of Ready
 
 GitHub Issues are the source of truth for scope, assumptions, dependencies, acceptance criteria, documentation, decisions and progress. Check for duplicates and related work first. Use existing labels, including `size:S`, `size:M`, `size:L`; do not create new labels without approval. Use native parent/sub-issue and "blocked by" relationships; if a dependency has no issue, draft one.
@@ -121,7 +148,7 @@ Write `Not Applicable` for an empty documentation list. Add documentation needs 
 
 **Definition of Ready:** Dominik explicitly accepted the issue, blocking questions and dependencies are resolved, and the task is actionable. For M/L sub-issues, an accepted plan is also required before implementation. Record acceptance in the issue.
 
-Status vocabulary: Draft, Ready, In Progress, In Review, Accepted, Integrated (only with an integration branch, section 4), Done.
+Status vocabulary: Draft, Ready, In Progress, Paused (set by Dominik), In Review, Accepted, Integrated (only with an integration branch, section 4), Done.
 
 ## 4. Git and pull requests (GitHub Flow)
 
