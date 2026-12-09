@@ -100,7 +100,8 @@ legal reply to prevent five-in-a-row.
 
 A move that creates an **open three**: one more stone makes a live four
 (exact semantics and defence cells below).  The opponent has
-**two or more** reasonable responses (block either end, counter-attack, etc.).
+**two or more** reasonable responses (block one of the three's defence cells,
+counter-attack, etc.).
 
 ```
   Before             After placing ★
@@ -108,7 +109,7 @@ A move that creates an **open three**: one more stone makes a live four
   . . X X . . .      . . X X ★ . .
       2-in-a-row      Live three (2 open ends)
                        Opponent can block at ◇ or ◇:
-                      ◇ . X X ★ . ◇
+                      . ◇ X X ★ ◇ .
 ```
 
 ---
