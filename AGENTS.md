@@ -224,7 +224,7 @@ At each gate or handoff, report briefly in Polish: issue and PR links, state, ta
 ## P1. Repository
 
 - Default branch: `master`. Do not rename it.
-- Dominik's laptop: Ubuntu 24.04, bash-compatible shell.
+- Dominik's laptop: Ubuntu LTS, bash-compatible shell.
 - uv-managed Python workspace (build backend: hatchling) with a web frontend. Follow the versions and configuration pinned in the repository; do not upgrade tooling or lockfiles only because newer releases exist.
 
 | Path | Responsibility |
