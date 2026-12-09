@@ -18,7 +18,7 @@ from gomoku.rules import check_winner
 
 from gomoku_brain.directions import DIRECTIONS as _DIRECTIONS
 from gomoku_brain.evaluate import evaluate_board
-from gomoku_brain.line_patterns import three_defences
+from gomoku_brain.line_patterns import five_cells_through, three_defences
 from gomoku_brain.search_state import SearchState
 
 
@@ -207,6 +207,29 @@ def _is_four_threat_move(
     if _count_open_threes_at(board, move.row, move.col, stone) >= 2:
         return True
     return _count_open_threes_at(board, move.row, move.col, opp) >= 2
+
+
+def _makes_four_threat_move(board: BoardView, move: Move, stone: Stone) -> bool:
+    """Return True if *move* threatens five for *stone* on its next move.
+
+    A five already, or a four with an empty completion cell, straight or
+    split (``XXX_X``, ``XX_XX``): the detection VCF and PNS use.  Unlike
+    :func:`_is_four_threat_move` it sees split fours, and only *stone*'s.
+    *board* is the pre-move view.
+    """
+    from gomoku_brain.evaluate import _should_use_jit
+
+    if _should_use_jit():
+        from gomoku_brain.evaluate_jit import get_dirs, makes_four_threat
+        from gomoku_brain.grid_utils import board_to_grid
+
+        return bool(makes_four_threat(board_to_grid(board), board.size, move.row, move.col, int(stone), get_dirs()))
+
+    for dr, dc in _DIRECTIONS:
+        run, cells = five_cells_through(board, move.row, move.col, dr, dc, stone)
+        if run >= 5 or cells:
+            return True
+    return False
 
 
 def _is_three_threat_move(board: BoardView, move: Move, stone: Stone) -> bool:

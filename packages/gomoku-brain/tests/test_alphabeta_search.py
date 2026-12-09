@@ -210,6 +210,18 @@ _DOUBLE_THREE = [
 ]
 # Black's open two on row 4: C5 or F5 makes an exact (open) three.
 _OPEN_TWO = [((4, 3), _B), ((4, 4), _B), ((2, 6), _W), ((6, 2), _W)]
+# Black's split fours crossing at E5: E5 makes XX_XX on both row 4 and
+# column 4, two fives threatened at once (#158).
+_DOUBLE_SPLIT_FOUR = [
+    ((4, 0), _B), ((4, 1), _B), ((4, 3), _B), ((0, 4), _B), ((1, 4), _B), ((3, 4), _B),
+    ((8, 8), _W), ((8, 0), _W), ((0, 8), _W), ((7, 6), _W), ((6, 7), _W), ((8, 6), _W),
+]  # fmt: skip
+# Black's three on row 4, blocked on the left: G5 makes the split four XXX_X.
+# Past the early game (more than 6 stones), so G5 is a candidate.
+_SPLIT_FOUR = [
+    ((4, 2), _B), ((4, 3), _B), ((4, 4), _B), ((1, 1), _B), ((7, 7), _B),
+    ((4, 1), _W), ((8, 8), _W), ((0, 8), _W), ((1, 7), _W), ((7, 1), _W),
+]  # fmt: skip
 # Black has nothing forcing: scattered stones only.
 _QUIET = [((1, 1), _B), ((4, 7), _B), ((7, 3), _B), ((1, 5), _W), ((5, 1), _W), ((7, 7), _W)]
 
@@ -240,6 +252,27 @@ class TestFutilityKeepsForcingMoves:
         assert {(4, 2), (4, 5)} <= searched
         # A split three is outside the default attack space.
         assert not searched & {(4, 1), (4, 6)}
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    @pytest.mark.parametrize("alpha_above_futility", [1.0, -1e7], ids=["above-threshold", "wide-window"])
+    def test_double_split_four_is_searched(self, use_jit, settings, alpha_above_futility):
+        """With a wide window an earlier move lifts alpha above the
+        threshold, so the split four was cut there too (#158)."""
+        score, move, searched = _frontier_node(
+            _nine(_DOUBLE_SPLIT_FOUR), Move(row=8, col=4), alpha_above_futility, **settings
+        )
+        assert score >= 100_000
+        assert move == Move(row=4, col=4)
+        assert (4, 4) in searched
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    def test_split_four_is_searched_above_the_futility_threshold(self, use_jit, settings):
+        # Shallow-node prior ordering ranks G5 55th of 65, so the default cap
+        # of 20 would drop it before futility; lift the cap to test futility.
+        _score, _move, searched = _frontier_node(
+            _nine(_SPLIT_FOUR), Move(row=0, col=0), 1.0, max_candidates=60, **settings
+        )
+        assert (4, 6) in searched
 
     @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
     def test_quiet_moves_are_still_pruned(self, use_jit, settings):
@@ -319,8 +352,64 @@ def _short_win_positions(seed: int, count: int):
         yield size, cells, mover
 
 
+def _fill_legal(rng: random.Random, grid: list[int | None], size: int, mover: int) -> tuple[int, ...] | None:
+    """Open 1-4 more cells and fill the rest with legal stone counts for
+    *mover*; ``None`` if that fails or either side can make five at once."""
+    rest = [i for i in range(size * size) if grid[i] is None]
+    for i in rng.sample(rest, rng.randint(1, 4)):
+        grid[i] = 0
+    stones = size * size - grid.count(0)
+    if stones % 2 != (mover == 2):  # Black moves first
+        return None
+    black = (stones + 1) // 2
+    need_black = black - grid.count(1)
+    need_white = (stones - black) - grid.count(2)
+    rest = [i for i in range(size * size) if grid[i] is None]
+    if need_black < 0 or need_white < 0 or need_black + need_white != len(rest):
+        return None
+    fill = [1] * need_black + [2] * need_white
+    rng.shuffle(fill)
+    for i, v in zip(rest, fill, strict=True):
+        grid[i] = v
+    cells = tuple(int(v or 0) for v in grid)
+    if any(cells[i] and _five_at(cells, size, i // size, i % size, cells[i]) for i in range(len(cells))):
+        return None
+    if _immediate_fives(cells, size, 1) or _immediate_fives(cells, size, 2):
+        return None
+    return cells
+
+
+# Lines whose centre cell, once filled, makes a split four (XX_XX, XXX_X).
+_SPLIT_FOUR_SEEDS = ("XX..X..", "..X..XX", ".XX..X.", ".X..XX.")
+_LINES = ((0, 1), (1, 0), (1, 1), (1, -1))
+
+
+def _split_four_positions(seed: int, count: int):
+    """7x7 positions with 8-11 empty cells and no immediate five for either
+    side, seeded with two mover lines crossing at the centre, which then
+    makes two split fours (#158)."""
+    rng = random.Random(seed)
+    size = 7
+    while count:
+        mover = rng.choice((1, 2))
+        grid: list[int | None] = [None] * (size * size)
+        for dr, dc in rng.sample(_LINES, 2):
+            line = [(3 + k * dr) * size + (3 + k * dc) for k in range(-3, 4)]
+            for i, ch in zip(line, rng.choice(_SPLIT_FOUR_SEEDS), strict=True):
+                grid[i] = mover if ch == "X" else 0
+        cells = _fill_legal(rng, grid, size, mover)
+        if cells is None:
+            continue
+        count -= 1
+        yield size, cells, mover
+
+
 @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
-def test_frontier_nodes_find_every_short_win_against_the_oracle(use_jit, settings):
+@pytest.mark.parametrize(
+    ("corpus", "seed", "count"), [(_short_win_positions, 136, 300), (_split_four_positions, 158, 150)],
+    ids=["single-line", "split-four"],
+)  # fmt: skip
+def test_frontier_nodes_find_every_short_win_against_the_oracle(use_jit, settings, corpus, seed, count):
     """Above the futility threshold, a depth-2 node still finds every win
     the oracle sees within its horizon, and never claims a false one (#136).
 
@@ -330,7 +419,7 @@ def test_frontier_nodes_find_every_short_win_against_the_oracle(use_jit, setting
     """
     checked = 0
     failures = []
-    for size, cells, to_move in _short_win_positions(seed=136, count=300):
+    for size, cells, to_move in corpus(seed=seed, count=count):
         wins = _wins_within_three_plies(cells, size, to_move)
         quiet = next((divmod(i, size) for i, v in enumerate(cells) if not v and divmod(i, size) not in wins), None)
         if quiet is None:
@@ -339,7 +428,7 @@ def test_frontier_nodes_find_every_short_win_against_the_oracle(use_jit, setting
         score, _move, _searched = _frontier_node(
             board, Move(row=quiet[0], col=quiet[1]), 1.0, Stone(to_move), **settings
         )
-        configuration = {"seed": 136, "use_jit": use_jit, "first_move": quiet, **settings}
+        configuration = {"corpus": corpus.__name__, "seed": seed, "use_jit": use_jit, "first_move": quiet, **settings}
         if wins and score < 100_000:
             failures.append("missed win " + case_json(cells, size, to_move, configuration=configuration))
         if score >= 100_000 and _value(cells, size, to_move) != 1:

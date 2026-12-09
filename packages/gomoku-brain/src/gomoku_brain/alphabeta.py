@@ -20,6 +20,7 @@ from gomoku_brain.alphabeta_ordering import (
     _check_win,
     _is_four_threat_move,
     _is_three_threat_move,
+    _makes_four_threat_move,
     _split_threats,
 )
 from gomoku_brain.alphabeta_quiescence import EvalCache, QuiesceCtx, quiesce
@@ -657,9 +658,10 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
             # If the position's static eval + margin can't reach alpha,
             # skip non-first quiet moves (the first move is always searched
             # fully for safety).  Evaluated on the pre-move position.
-            # Forcing moves are never skipped: a four (or the block of one)
-            # or an exact three can win outright, far beyond any margin
-            # (#136).  They are classified only when the move would be cut.
+            # Forcing moves are never skipped: a four, straight or split
+            # (or the block of an unbroken one), or an exact three can win
+            # outright, far beyond any margin (#136, #158).  They are
+            # classified only when the move would be cut.
             four_threat: bool | None = None
             if depth == 2 and i > 0:
                 if futility_eval is None:
@@ -669,7 +671,11 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                         eval_cache[zh] = futility_eval
                 if futility_eval + futility_margin <= alpha:
                     four_threat = _is_four_threat_move(state, move, stone)
-                    if not four_threat and not _is_three_threat_move(state, move, stone):
+                    if not (
+                        four_threat
+                        or _makes_four_threat_move(state, move, stone)
+                        or _is_three_threat_move(state, move, stone)
+                    ):
                         continue
 
             state.make(move.row, move.col, stone)
