@@ -245,7 +245,7 @@ continuation after a forced block at the horizon is evaluated statically.
 chains); when it runs out the node returns a static evaluation — a
 heuristic, never a terminal score (#135). Not consuming `qs_depth` for the
 block was measured at +25 % think time (+49 % in the middle game) on the
-bench set and rejected; this variant costs +6 %.
+bench set and rejected; this variant measured about +6–9 % (PR #155).
 
 ### Properties
 

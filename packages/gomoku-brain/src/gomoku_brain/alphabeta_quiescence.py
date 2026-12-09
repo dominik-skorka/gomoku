@@ -3,9 +3,11 @@
 At leaf nodes (``depth ≤ 1``) the alpha-beta brain extends the search
 along *forcing* lines — four-threats and immediate wins — so it does
 not return a static evaluation in the middle of a tactical sequence.
-The recursion is bounded by ``_MAX_QS_DEPTH`` and uses a stand-pat
-lower bound (``evaluate_board(state, stone)``) so each level can
-cut off as soon as the position is already good enough.
+The recursion is bounded by ``_MAX_QS_DEPTH`` plies of forcing moves
+plus at most ``_MAX_QS_FORCED_PLIES`` mandatory blocks per line, and
+uses a stand-pat lower bound (``evaluate_board(state, stone)``) — only
+where no immediate defence is mandatory — so each level can cut off as
+soon as the position is already good enough.
 
 This module owns the recursion; the brain keeps a thin
 ``AlphaBetaBrain._quiesce`` wrapper that bundles instance state
