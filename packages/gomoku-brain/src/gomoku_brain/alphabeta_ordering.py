@@ -232,6 +232,29 @@ def _makes_four_threat_move(board: BoardView, move: Move, stone: Stone) -> bool:
     return False
 
 
+def _own_four_moves(board: BoardView, moves: list[Move], stone: Stone) -> set[tuple[int, int]]:
+    """Return the cells of *moves* that make a four for *stone*.
+
+    The same test as :func:`_makes_four_threat_move` (a five, or a four
+    straight or split), done for the whole list in one kernel call on the
+    JIT path.  *board* is the pre-move view.
+    """
+    if not moves:
+        return set()
+
+    from gomoku_brain.evaluate import _should_use_jit
+
+    if _should_use_jit():
+        from gomoku_brain.evaluate_jit import find_four_threats_grid, get_dirs
+        from gomoku_brain.grid_utils import board_to_grid
+
+        cells = np.array([(m.row, m.col) for m in moves], dtype=np.int32)
+        found = find_four_threats_grid(board_to_grid(board), board.size, cells, int(stone), get_dirs())
+        return {(int(r), int(c)) for r, c in found[:, :2]}
+
+    return {(m.row, m.col) for m in moves if _makes_four_threat_move(board, m, stone)}
+
+
 def _is_three_threat_move(board: BoardView, move: Move, stone: Stone) -> bool:
     """Return True if *move* makes an exact three for *stone*.
 
