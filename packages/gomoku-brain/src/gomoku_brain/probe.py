@@ -2,8 +2,10 @@
 
 Both brains end their forced-win defence the same way: candidate replies,
 best evaluation first, are each checked with a threat search for the
-opponent, and the first one after which the opponent provably has no
-forced win is played.  :func:`probe_in_order` runs that loop.
+opponent, and the first one after which the opponent has no forced win
+in the searched threat space is played.  That is a scoped negative, not a
+proof of safety: a quiet reply outside the threat space can still win
+(see ``docs/adr/0001-tactical-search-contracts.md``).  :func:`probe_in_order` runs that loop.
 
 With ``threads`` > 1 the candidates are checked in parallel, each thread
 on its own copy of the position (:meth:`SearchState.fork`).  The answer is
@@ -34,9 +36,9 @@ from gomoku_brain.search_state import SearchState
 class Verdict(Enum):
     """What a probe found out about the opponent's forced win."""
 
-    SAFE = auto()  # the opponent provably has none: play this candidate
+    SAFE = auto()  # none in the searched threat space (scoped, not a safety proof): play this candidate
     LOST = auto()  # the opponent has one: skip this candidate
-    UNPROVEN = auto()  # the probe ran out of budget
+    UNPROVEN = auto()  # the probe ran out of budget or was stopped: proves nothing
 
 
 # ``probe(state, stop)`` runs on *state* with the candidate already played

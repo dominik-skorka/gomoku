@@ -717,7 +717,7 @@ class PNSStatus(Enum):
     """Outcome of a threat-space proof-number search."""
 
     PROVED = auto()  # the attacker has a forced win
-    DISPROVED = auto()  # no forced win exists in threat-space
+    DISPROVED = auto()  # no forced win in the searched threat space (not game-theoretic safety)
     UNKNOWN = auto()  # the node or time budget ran out first
 
 
@@ -736,8 +736,9 @@ def pns_threat_status(
     Returns ``(PROVED, first winning move)``, ``(DISPROVED, None)`` when
     the search established that *stone* has no forced win by threats,
     or ``(UNKNOWN, None)`` when the budget ran out first.  Telling the
-    last two apart matters to callers that use "no forced win" as a
-    safety guarantee.
+    last two apart matters to callers that use "no forced win" to pick a
+    defence.  ``DISPROVED`` is scoped to the threat space: quiet moves are
+    outside it (see ``docs/adr/0001-tactical-search-contracts.md``).
 
     *space* chooses the attacker's threats and the defender's replies (see
     :class:`gomoku_brain.threat_space.ThreatSpace`); the default is the

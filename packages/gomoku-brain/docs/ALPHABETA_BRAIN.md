@@ -40,6 +40,28 @@ The brain evaluates all candidate moves up to a fixed depth using pattern-based
 evaluation with fork detection.  The eight enhancements reduce the number of
 nodes searched by orders of magnitude compared to plain negamax.
 
+Its selective policies (futility, branching cap, ordering, extensions,
+LMR, quiescence) and what each must never prune are recorded, together
+with the proof scope of tactical results, in
+[ADR 0001](../../../docs/adr/0001-tactical-search-contracts.md).
+
+### Root VCF pre-check
+
+With `vcf_depth` > 0 (class default 0; `gomoku.toml` sets 20), the brain
+runs VCF at the root before the main search (`alphabeta_root.root_vcf`):
+
+- its own VCF win is played at once;
+- if the opponent has a VCF, the root moves are restricted to its
+  breakers (durable ones first).  With `vcf_breaker_pns_nodes` > 0 they
+  are probed best evaluation first with a threat-space PNS for the
+  opponent: the first `DISPROVED` breaker is played, else the best one
+  whose probe ran out of budget (`UNKNOWN`), else the evaluation's pick.
+
+`DISPROVED` means no forced win **in the opponent's threat space**: a
+scoped negative, not a proof that the breaker is safe (quiet moves are
+outside the threat space).  A probe that runs out of budget or is stopped
+proves nothing.
+
 ---
 
 ## Architecture

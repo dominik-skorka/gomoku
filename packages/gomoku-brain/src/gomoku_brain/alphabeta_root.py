@@ -8,7 +8,8 @@ VCF probe from the root:
 * If the *opponent* has a forced VCF win, restrict the root candidate
   set to moves that genuinely break the threat (durable breakers) and
   pick the positionally best one — or, with a breaker probe budget, the
-  best one after which the opponent provably has no other forced win.
+  best one after which the opponent has no other forced win in its
+  threat space (a scoped negative, not a safety proof).
 * Otherwise, return ``None`` and let the caller run normal search.
 
 This logic is significant enough (≈90 lines) that bundling it into the
