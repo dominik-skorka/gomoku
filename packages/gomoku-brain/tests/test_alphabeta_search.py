@@ -210,6 +210,18 @@ _DOUBLE_THREE = [
 ]
 # Black's open two on row 4: C5 or F5 makes an exact (open) three.
 _OPEN_TWO = [((4, 3), _B), ((4, 4), _B), ((2, 6), _W), ((6, 2), _W)]
+# Black's split fours crossing at E5: E5 makes XX_XX on row 4 and XX_X on
+# column 4, two fives threatened at once (#158).
+_DOUBLE_SPLIT_FOUR = [
+    ((4, 0), _B), ((4, 1), _B), ((4, 3), _B), ((0, 4), _B), ((1, 4), _B), ((3, 4), _B),
+    ((8, 8), _W), ((8, 0), _W), ((0, 8), _W), ((7, 6), _W), ((6, 7), _W), ((8, 6), _W),
+]  # fmt: skip
+# Black's three on row 4, blocked on the left: G5 makes the split four XXX_X.
+# Past the early game (more than 6 stones), so G5 is a candidate.
+_SPLIT_FOUR = [
+    ((4, 2), _B), ((4, 3), _B), ((4, 4), _B), ((1, 1), _B), ((7, 7), _B),
+    ((4, 1), _W), ((8, 8), _W), ((0, 8), _W), ((1, 7), _W), ((7, 1), _W),
+]  # fmt: skip
 # Black has nothing forcing: scattered stones only.
 _QUIET = [((1, 1), _B), ((4, 7), _B), ((7, 3), _B), ((1, 5), _W), ((5, 1), _W), ((7, 7), _W)]
 
@@ -240,6 +252,27 @@ class TestFutilityKeepsForcingMoves:
         assert {(4, 2), (4, 5)} <= searched
         # A split three is outside the default attack space.
         assert not searched & {(4, 1), (4, 6)}
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    @pytest.mark.parametrize("alpha_above_futility", [1.0, -1e7], ids=["above-threshold", "wide-window"])
+    def test_double_split_four_is_searched(self, use_jit, settings, alpha_above_futility):
+        """With a wide window an earlier move lifts alpha above the
+        threshold, so the split four was cut there too (#158)."""
+        score, move, searched = _frontier_node(
+            _nine(_DOUBLE_SPLIT_FOUR), Move(row=8, col=4), alpha_above_futility, **settings
+        )
+        assert score >= 100_000
+        assert move == Move(row=4, col=4)
+        assert (4, 4) in searched
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    def test_split_four_is_searched_above_the_futility_threshold(self, use_jit, settings):
+        # Shallow-node prior ordering ranks G5 54th of 65, so the default cap
+        # of 20 would drop it before futility; lift the cap to test futility.
+        _score, _move, searched = _frontier_node(
+            _nine(_SPLIT_FOUR), Move(row=0, col=0), 1.0, max_candidates=60, **settings
+        )
+        assert (4, 6) in searched
 
     @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
     def test_quiet_moves_are_still_pruned(self, use_jit, settings):
@@ -275,22 +308,36 @@ def _wins_within_three_plies(cells: tuple[int, ...], size: int, stone: int) -> s
 
 # Mover lines that can become a four in one move; '.' empty, 'X' mover.
 _SHORT_WIN_SEEDS = ("..XXX..", ".XX.X..", "..XX.X.", ".XXX...")
+# Lines whose centre cell, once filled, makes a split four (XX_XX, XXX_X).
+_SPLIT_FOUR_SEEDS = ("XX..X..", "..X..XX", ".XX..X.", ".X..XX.")
+_LINES = ((0, 1), (1, 0), (1, 1), (1, -1))
 
 
 def _short_win_positions(seed: int, count: int):
-    """7x7 positions with 7-10 empty cells, one seeded mover line and no
-    immediate five for either side: any short win must be a four first."""
+    """7x7 positions with 7-10 empty cells and no immediate five for either
+    side, so any short win must be a four first.
+
+    Half seed one mover line that can become a four; the other half seed
+    two lines crossing at the centre, which then makes two split fours
+    (#158).
+    """
     rng = random.Random(seed)
     size = 7
     while count:
         mover = rng.choice((1, 2))
-        dr, dc = rng.choice(((0, 1), (1, 0), (1, 1), (1, -1)))
-        r0 = rng.randrange(size) if dr == 0 else 0
-        c0 = rng.randrange(size) if dc == 0 else (0 if dc == 1 else size - 1)
-        line = [(r0 + k * dr) * size + (c0 + k * dc) for k in range(7)]
         grid: list[int | None] = [None] * (size * size)
-        for i, ch in zip(line, rng.choice(_SHORT_WIN_SEEDS), strict=True):
-            grid[i] = mover if ch == "X" else 0
+        if rng.random() < 0.5:
+            dr, dc = rng.choice(_LINES)
+            r0 = rng.randrange(size) if dr == 0 else 0
+            c0 = rng.randrange(size) if dc == 0 else (0 if dc == 1 else size - 1)
+            line = [(r0 + k * dr) * size + (c0 + k * dc) for k in range(7)]
+            for i, ch in zip(line, rng.choice(_SHORT_WIN_SEEDS), strict=True):
+                grid[i] = mover if ch == "X" else 0
+        else:
+            for dr, dc in rng.sample(_LINES, 2):
+                line = [(3 + k * dr) * size + (3 + k * dc) for k in range(-3, 4)]
+                for i, ch in zip(line, rng.choice(_SPLIT_FOUR_SEEDS), strict=True):
+                    grid[i] = mover if ch == "X" else 0
         rest = [i for i in range(size * size) if grid[i] is None]
         for i in rng.sample(rest, rng.randint(1, 4)):
             grid[i] = 0
