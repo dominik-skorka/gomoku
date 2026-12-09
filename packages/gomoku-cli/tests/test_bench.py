@@ -71,8 +71,11 @@ def test_cli_writes_json_and_exits_on_fail(tmp_path: Path, monkeypatch):
     positions.write_text(json.dumps({"positions": [{"phase": "x", "moves": [[7, 7], [7, 8]]}]}))
     args = ["bench", "--a", "random", "--b", "random", "--positions", str(positions), "--repeat", "1"]
     result = CliRunner().invoke(cli, [*args, "--out", str(out)])
-    assert result.exit_code == 0, result.output
-    assert json.loads(out.read_text())["verdict"] in {"PASS", "WARN"}
+    # Two identical engines differ only by timing noise, so any verdict is
+    # possible on a busy runner (#161); the exit code must match it.
+    status = json.loads(out.read_text())["verdict"]
+    assert status in {"PASS", "WARN", "FAIL"}
+    assert result.exit_code == (1 if status == "FAIL" else 0), result.output
 
     import gomoku_cli.bench as bench_module
 
