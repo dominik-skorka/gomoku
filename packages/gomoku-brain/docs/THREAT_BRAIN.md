@@ -248,7 +248,8 @@ such as the breaker probes in the defensive steps, need the difference.
 `DISPROVED` (like a VCF or VCT `None`) is a **scoped negative**, not
 game-theoretic safety: the threat space leaves out quiet moves.  #78
 records a game where 8 breakers were `DISPROVED` and only one really
-held; the other seven lost to quiet replies, found by exhaustive checking.
+held; the other seven lost to quiet replies, found by checking every
+White reply with a large PNS budget.
 The proof scope of every tactical result is recorded in
 [ADR 0001](../../../docs/adr/0001-tactical-search-contracts.md).
 
@@ -450,6 +451,13 @@ cells.  Skipping it is the common case in quiet positions, and each search
 can cost up to `pns_time_s`.  If the opponent has a forced win, every
 candidate is probed as in step 5, points 2–3.  When no probe succeeds, the
 brain blocks the first move of the opponent's win.
+
+With `threat_search = "pns"` this step calls `pns_threat_search`, which
+folds `UNKNOWN` into `None`: an opponent search that runs out of budget is
+treated like "no forced win" and the brain moves on.  This deviates from
+the proof-scope rule in
+[ADR 0001](../../../docs/adr/0001-tactical-search-contracts.md); #138
+tracks the fix.
 
 ### Step 8 — Alpha-beta fallback
 

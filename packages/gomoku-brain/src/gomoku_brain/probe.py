@@ -122,7 +122,7 @@ def _parallel(
 
     def run(move: Move) -> Verdict | None:
         # None: not started (deadline passed, or an earlier candidate
-        # already proved safe).
+        # was already judged SAFE).
         if stop.is_set() or time.monotonic() > deadline:
             return None
         own = states.get()

@@ -57,17 +57,18 @@ exact fact makes mandatory or decisive:
   (`_is_four_threat_move`, `_makes_four_threat_move`,
   `_is_three_threat_move`; #136, #158).
 - At shallow nodes (`depth < eval_ordering_depth`) the branching cap
-  never cuts the mover's fours (`_own_four_moves`; #160).
+  never cuts the mover's fours (`_own_four_moves`; #160), except at
+  urgent-block nodes, where every move but the block loses anyway.
 
 Each consumer's current policy, which is a choice, not a fact:
 
-| Consumer | Classification | Defaults | Source |
+| Consumer | Classification | Class default (`gomoku.toml` `[brains.alphabeta]`) | Source |
 |---|---|---|---|
-| Futility (depth 2) | Fours (split included), blocks of unbroken fours, exact threes are exempt | on; margin 1,500 (800 early) | #136, #158 |
-| Branching cap, shallow nodes | The mover's fours, split included, are kept past the cap | cap 20 (10 early) | #160 |
+| Futility (depth 2) | Fours (split included), blocks of unbroken fours, exact threes are exempt | on; margin 1,500, 800 early (same) | #136, #158 |
+| Branching cap, shallow nodes | The mover's fours, split included, are kept past the cap | cap 20, 10 early (same) | #160 |
 | Branching cap, deep nodes | Evaluation order; fours can be cut | same cap | measured, no change (#164) |
-| Threat-ordering tier, extensions, LMR | Unbroken runs of four or more, made or blocked (`is_four_threat`); the same rule on the JIT and Python backends | tier on; `threat_extensions` 0; `lmr` off | #142; split fours to be measured in #168 |
-| Quiescence | Unbroken fours for both sides; split fours left out on purpose (nearly tripled QS nodes without a measured gain) | `qs_vcf_depth` 0 | `evaluate_jit.is_four_threat`, `docs/THREATS.md` |
+| Threat-ordering tier, extensions, LMR | Unbroken runs of four or more, made or blocked (`is_four_threat`); the same rule on the JIT and Python backends.  The ordering tier also promotes double open-three forks for either side (`_split_threats`, `include_forks=True`) | tier on (on); `threat_extensions` 0 (2); `lmr` off (on) | #142; split fours to be measured in #168 |
+| Quiescence | Unbroken fours for both sides; split fours left out on purpose (nearly tripled QS nodes without a measured gain) | `qs_vcf_depth` 0 (12) | `evaluate_jit.is_four_threat`, `docs/THREATS.md` |
 | Threat solvers (VCF, VCT, PNS) | `ThreatSpace`: straight and split fours; threes per configuration; exact three defences (#137) | `gomoku.toml` | `threat_space.py`, `packages/gomoku-brain/docs/THREAT_BRAIN.md` |
 
 A change to any row is a policy change: it is measured (nodes, bench,
@@ -85,14 +86,21 @@ decided per consumer.  It does not change the exact detectors.
 - A scoped negative is not game-theoretic safety.  The threat space leaves
   out quiet moves, so a defence that passes the probe can still lose to a
   quiet reply.  #78 records such a game: 8 breakers were `DISPROVED` and
-  only one really held; exhaustive checking found quiet winning replies
-  against the other seven.
-- A timeout or a stop yields `UNKNOWN` and is never turned into a negative.
-  `pns_threat_status` returns `UNKNOWN` on budget or stop (#37), the
-  probes map it to `Verdict.UNPROVEN`, and the probe loops prefer a
-  `SAFE` candidate to an `UNPROVEN` one.  Alpha-beta abandons an
-  iteration that hits `time_limit_s` (`_SearchTimeout`) without storing
-  its unfinished node.
+  only one really held; checking every White reply with a large PNS
+  budget found quiet winning replies against the other seven.
+- A timeout or a stop yields `UNKNOWN` and must never be turned into a
+  negative.  `pns_threat_status` returns `UNKNOWN` on budget (#37) or
+  stop (#59), the breaker probes map it to `Verdict.UNPROVEN`, and the
+  probe loops prefer a `SAFE` candidate to an `UNPROVEN` one.  Alpha-beta
+  abandons an iteration that hits `time_limit_s` (`_SearchTimeout`)
+  without storing its unfinished node.
+- One current consumer deviates.  `pns_threat_search` folds `UNKNOWN`
+  into `None`, and the threat brain's step 6 (`_check_opponent_vct`) uses
+  it: an opponent PNS search that runs out of `pns_nodes` or `pns_time_s`
+  is treated like "no forced win", and the brain goes on to the fork
+  block and the alpha-beta fallback.  (Step 4 uses the same wrapper for
+  its own win, where `None` only means "no win found" and is not used as
+  safety.)  #138 requires every caller to keep the three results apart.
 - Heuristic scores are never proofs.  Quiescence returns ±100,000 only
   for an immediate five, two opponent winning cells or a VCF proof
   (`ALPHABETA_BRAIN.md`, Quiescence).  A capped or pruned search is a
@@ -110,7 +118,10 @@ position, side, attacker, threat space and depth.  Within that context:
   same or smaller depth;
 - the alpha-beta transposition table reuses bounds and exact scores at the
   same or greater depth, and its best move as an ordering hint at any depth;
-- caches live for one decision; longer lifetimes need a new decision.
+- the tactical caches (VCF/VCT, PNS, transposition table, evaluation and
+  quiescence caches) live for one decision; longer lifetimes need a new
+  decision.  The MCTS tree, kept across moves with `reuse_tree`, is the
+  existing exception and is not a tactical cache.
 
 The threat space is not part of the VCF/VCT cache key.  Today the rule
 "one cache sees one space" holds by convention: every `own_space` query
@@ -143,7 +154,8 @@ shared budget.
 - Documentation states the scope of negative results
   (`packages/gomoku-brain/docs/THREAT_BRAIN.md`, the `Verdict` and probe
   docstrings).
-- Open follow-ups: #138 (possible `SAFE` rename and diagnostics wording),
+- Open follow-ups: #138 (callers keep `UNKNOWN` apart, including threat
+  brain step 6; possible `SAFE` rename and diagnostics wording),
   #139 (transposition-table reuse with threat extensions), #140 (shared
   budget), #141 (constrained defensive search), #167 (cache scoping),
   #168 (split fours per consumer).

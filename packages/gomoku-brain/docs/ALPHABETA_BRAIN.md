@@ -52,7 +52,7 @@ runs VCF at the root before the main search (`alphabeta_root.root_vcf`):
 
 - its own VCF win is played at once;
 - if the opponent has a VCF, the root moves are restricted to its
-  breakers (durable ones first).  With `vcf_breaker_pns_nodes` > 0 they
+  breakers (only the durable ones, when any exist).  With `vcf_breaker_pns_nodes` > 0 they
   are probed best evaluation first with a threat-space PNS for the
   opponent: the first `DISPROVED` breaker is played, else the best one
   whose probe ran out of budget (`UNKNOWN`), else the evaluation's pick.
