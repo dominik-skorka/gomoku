@@ -17,7 +17,7 @@ from gomoku.board import Board
 from gomoku.models import Stone
 from gomoku_brain import evaluate, threat_detect
 from gomoku_brain.pns import PNSStatus, pns_threat_status
-from search_oracle import _five_at, _positions, _value
+from search_oracle import _five_at, _positions, _value, case_json
 
 # The breaker probe's root extension (the moves breaking an incoming VCF)
 # adds root moves outside the threat space; it must stay sound.
@@ -45,7 +45,9 @@ def test_every_pns_proof_is_a_real_win(use_jit, options, count, monkeypatch):
         after = (*cells[:i], to_move, *cells[i + 1 :])
         wins = _five_at(after, size, move.row, move.col, to_move) or _value(after, size, 3 - to_move) == -1
         if not wins:
-            rows = ["".join(".XO"[cells[r * size + c]] for c in range(size)) for r in range(size)]
-            false_proofs.append((rows, "XO"[to_move - 1], (move.row, move.col)))
+            configuration = {"seed": 7, "use_jit": use_jit, "max_nodes": 20_000, **options}
+            false_proofs.append(
+                case_json(cells, size, to_move, configuration=configuration, claimed_move=(move.row, move.col))
+            )
     assert proofs >= 30  # the sample must exercise proofs, not only disproofs
     assert not false_proofs, f"{len(false_proofs)} false proofs of {proofs}, e.g. {false_proofs[:3]}"

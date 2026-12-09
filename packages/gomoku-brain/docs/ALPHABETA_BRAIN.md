@@ -210,7 +210,16 @@ extends the search for **forcing moves** — specifically four-threats (creating
 or blocking four-in-a-row):
 
 ```
-_quiesce(board, α, β, stone, qs_depth):
+_quiesce(board, α, β, stone, qs_depth, forced_left = _MAX_QS_FORCED_PLIES):
+    if stone has a winning cell: return WIN            # own win first
+    if opponent has a winning cell w:                  # no legal pass
+        play w (the block)
+        if opponent still has a winning cell: return -WIN   # two cells
+        if forced_left ≤ 0: return -evaluate(child, opponent)  # heuristic
+        return -_quiesce(child, -β, -α, opponent, qs_depth - 1, forced_left - 1)
+    if board is full: return 0                         # draw
+
+    (optional VCF probe, qs_vcf_depth > 0)
     stand_pat = evaluate_board(board, stone)
     if stand_pat ≥ β: return stand_pat     # Position already good enough
     α = max(α, stand_pat)
@@ -218,19 +227,34 @@ _quiesce(board, α, β, stone, qs_depth):
     if qs_depth ≤ 0: return stand_pat      # Maximum extension reached
 
     for each four-threat move:
-        score = -_quiesce(child, -β, -α, opponent, qs_depth - 1)
+        score = -_quiesce(child, -β, -α, opponent, qs_depth - 1, forced_left)
         update α
 
     return α
 ```
 
+Immediate threats are resolved before stand-pat at every `qs_depth`, including
+zero. A side facing an opponent winning cell has no legal pass, so stand-pat is
+not a valid lower bound there: an own immediate win takes precedence; two
+distinct opponent winning cells are a forced loss; a single one is answered by
+searching the block alone, even at `qs_depth ≤ 0`. The block consumes
+`qs_depth` like any other ply (it may go below zero; the child then still
+resolves its own immediate threats before standing pat), so the attacker's
+continuation after a forced block at the horizon is evaluated statically.
+`_MAX_QS_FORCED_PLIES` bounds the blocks along one line (block-makes-four
+chains); when it runs out the node returns a static evaluation — a
+heuristic, never a terminal score (#135). Not consuming `qs_depth` for the
+block was measured at +25 % think time (+49 % in the middle game) on the
+bench set and rejected; this variant measured about +6–9 % (PR #155).
+
 ### Properties
 
 | Property       | Value                                        |
 | -------------- | -------------------------------------------- |
-| Max extra depth| 4 plies (`_MAX_QS_DEPTH`)                    |
+| Max extra depth| 4 plies (`_MAX_QS_DEPTH`); mandatory blocks are still searched below it, at most 8 per line (`_MAX_QS_FORCED_PLIES`) |
 | Move types     | Four-threats only (attack + defence)         |
-| Stand-pat      | Static eval as lower bound                   |
+| Stand-pat      | Static eval as lower bound, only when no immediate defence is mandatory |
+| Terminal scores| ±100 000 only for an immediate five, two opponent winning cells or a VCF proof |
 | Purpose        | Avoid horizon effect for tactical sequences  |
 
 This prevents the brain from blindly cutting off the search when an unresolved
@@ -351,6 +375,7 @@ cells add little value.
 | `_KILLER_SLOTS`     | 2      | Killer moves per depth level                |
 | `_MAX_CANDIDATES`   | 20     | Branching factor cap (mid/late game)        |
 | `_MAX_QS_DEPTH`     | 4      | Extra plies in quiescence                   |
+| `_MAX_QS_FORCED_PLIES` | 8  | Mandatory blocks per quiescence line (`alphabeta_quiescence.py`) |
 | `_ASPIRATION_WINDOW`| 50     | Half-width of aspiration window             |
 | `_FUTILITY_MARGIN`  | 1,500  | Futility pruning threshold (mid/late game)  |
 
