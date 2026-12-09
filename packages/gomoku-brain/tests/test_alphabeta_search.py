@@ -1,11 +1,16 @@
 """Tests for invariants of the alpha-beta search itself."""
 
+import pytest
 from gomoku.board import Board
 from gomoku.models import Move, Stone
+from gomoku_brain import evaluate, threat_detect
 from gomoku_brain.alphabeta import AlphaBetaBrain
+from gomoku_brain.alphabeta_quiescence import QuiesceCtx
 from gomoku_brain.candidates import get_candidate_moves
 from gomoku_brain.evaluate import evaluate_board
 from gomoku_brain.search_state import SearchState
+from gomoku_brain.zobrist import TranspositionTable
+from search_oracle import _five_at, _positions, _value, case_json, fixed_depth
 
 
 def _midgame_state() -> SearchState:
@@ -103,3 +108,186 @@ class TestShallowCandidateRanking:
         assert ranked[:2] == [tt, killer]
         assert sorted((m.row, m.col) for m in ranked) == sorted((m.row, m.col) for m in candidates)
         assert {(m.row, m.col) for m in ranked[2:4]} == {(12, 7), (12, 11)}
+
+
+# -- Futility pruning keeps forcing moves (#136) --------------------------------
+
+
+@pytest.fixture(params=[True, False], ids=["jit", "python"])
+def use_jit(request, monkeypatch):
+    monkeypatch.setattr(evaluate, "_use_jit", request.param)
+    monkeypatch.setattr(threat_detect, "_SCAN_KIT", None)
+    return request.param
+
+
+_SEARCH_SETTINGS = [
+    pytest.param({}, id="plain"),
+    pytest.param({"threat_extensions": 2}, id="extensions"),
+    pytest.param({"lmr": True}, id="lmr"),
+    pytest.param({"threat_extensions": 2, "lmr": True}, id="extensions+lmr"),
+]
+
+
+def _nine(stones: list[tuple[tuple[int, int], Stone]]) -> Board:
+    board = Board(size=9)
+    for (r, c), s in stones:
+        board = board.place_stone(Move(row=r, col=c), s)
+    return board
+
+
+def _frontier_node(
+    board: Board, quiet: Move, alpha_above_futility: float, stone: Stone = Stone.BLACK, **settings
+) -> tuple[float, Move | None, set[tuple[int, int]]]:
+    """Search *stone*'s depth-2 node with *quiet* ordered first and alpha
+    just above or below the futility threshold.
+
+    Returns the score, the best move and the root moves that reached a
+    child search.  Null move is off so only futility decides what is
+    skipped.
+    """
+    state = SearchState.from_board(board, stone)
+    root_ply = state.ply
+    brain = AlphaBetaBrain(depth=2, **settings)
+    cache: dict[int, float] = {}
+    brain._qs_ctx = QuiesceCtx(qs_vcf_depth=brain.settings.qs_vcf_depth, eval_cache=cache, evaluate=brain._evaluate)
+
+    def quiet_first(order):
+        def ranked(st, candidates, stone, *args, **kwargs):
+            out = order(st, candidates, stone, *args, **kwargs)
+            if st.ply == root_ply:
+                out = [quiet, *(m for m in out if m != quiet)]
+            return out
+
+        return ranked
+
+    brain._order_moves = quiet_first(brain._order_moves)
+    brain._prior_order = quiet_first(brain._prior_order)
+
+    searched: set[tuple[int, int]] = set()
+
+    def spy(search):
+        def recorded(st, *args, **kwargs):
+            if st.ply == root_ply + 1:
+                last = st.last_move()
+                assert last is not None
+                searched.add((last[0], last[1]))
+            return search(st, *args, **kwargs)
+
+        return recorded
+
+    search = brain._alphabeta
+    brain._alphabeta = spy(search)
+    brain._quiesce = spy(brain._quiesce)
+
+    early = state.occ_count <= brain.settings.early_game_threshold
+    margin = brain.settings.early_game_futility_margin if early else brain.settings.futility_margin
+    alpha = brain._evaluate(state, stone) + margin + alpha_above_futility
+    before = (state.zobrist, state.occ_count, state.grid.copy())
+    score, move = search(
+        state, 2, alpha, 1e9, stone, {}, TranspositionTable(), {}, cache,
+        brain.settings.threat_extensions, allow_null=False,
+    )  # fmt: skip
+    assert (state.zobrist, state.occ_count) == before[:2] and (state.grid == before[2]).all()
+    return score, move, searched
+
+
+_W = Stone.WHITE
+_B = Stone.BLACK
+# Black's open three on row 4: B5 or F5 makes an open four, a forced win.
+_OPEN_THREE = [((4, 2), _B), ((4, 3), _B), ((4, 4), _B), ((2, 6), _W), ((6, 2), _W), ((1, 1), _W)]
+# Black's two twos crossing at F5: F5 makes two open threes, a forced win.
+_DOUBLE_THREE = [
+    ((4, 3), _B),
+    ((4, 4), _B),
+    ((2, 5), _B),
+    ((3, 5), _B),
+    ((8, 8), _W),
+    ((8, 0), _W),
+    ((0, 8), _W),
+    ((0, 1), _W),
+]
+# Black's open two on row 4: C5 or F5 makes an exact (open) three.
+_OPEN_TWO = [((4, 3), _B), ((4, 4), _B), ((2, 6), _W), ((6, 2), _W)]
+# Black has nothing forcing: scattered stones only.
+_QUIET = [((1, 1), _B), ((4, 7), _B), ((7, 3), _B), ((1, 5), _W), ((5, 1), _W), ((7, 7), _W)]
+
+
+class TestFutilityKeepsForcingMoves:
+    """Futility pruning at depth 2 used to skip every non-first move once
+    ``static + margin <= alpha``, before any threat classification, so a
+    winning attack ordered second was never searched and the node failed
+    low with a false upper bound (#136)."""
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    def test_open_four_is_searched_above_the_futility_threshold(self, use_jit, settings):
+        score, move, searched = _frontier_node(_nine(_OPEN_THREE), Move(row=0, col=8), 1.0, **settings)
+        assert score >= 100_000
+        assert move is not None and (move.row, move.col) in {(4, 1), (4, 5)}
+        assert searched & {(4, 1), (4, 5)}
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    def test_double_three_is_searched_above_the_futility_threshold(self, use_jit, settings):
+        score, move, searched = _frontier_node(_nine(_DOUBLE_THREE), Move(row=8, col=4), 1.0, **settings)
+        assert score >= 100_000
+        assert move == Move(row=4, col=5)
+        assert (4, 5) in searched
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    def test_exact_three_is_searched_above_the_futility_threshold(self, use_jit, settings):
+        _score, _move, searched = _frontier_node(_nine(_OPEN_TWO), Move(row=0, col=0), 1.0, **settings)
+        assert {(4, 2), (4, 5)} <= searched
+        # A split three is outside the default attack space.
+        assert not searched & {(4, 1), (4, 6)}
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    def test_quiet_moves_are_still_pruned(self, use_jit, settings):
+        _score, _move, searched = _frontier_node(_nine(_QUIET), Move(row=0, col=0), 1.0, **settings)
+        assert searched == {(0, 0)}
+
+    @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+    def test_below_the_threshold_quiet_moves_are_searched(self, use_jit, settings):
+        _score, _move, searched = _frontier_node(_nine(_QUIET), Move(row=0, col=0), -1.0, **settings)
+        assert len(searched) > 1
+
+
+def _wins_within_three_plies(cells: tuple[int, ...], size: int, stone: int) -> set[tuple[int, int]]:
+    """Moves after which *stone* wins by its next move whatever the reply,
+    from the full-width oracle (depth 3 = mover, reply, mover)."""
+    wins = set()
+    for i, cell in enumerate(cells):
+        if cell:
+            continue
+        after = (*cells[:i], stone, *cells[i + 1 :])
+        r, c = divmod(i, size)
+        if _five_at(after, size, r, c, stone) or fixed_depth(after, size, 3 - stone, 2, lambda *_: 0.0)[0] < 0:
+            wins.add((r, c))
+    return wins
+
+
+@pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
+def test_frontier_nodes_find_every_short_win_against_the_oracle(use_jit, settings):
+    """Above the futility threshold, a depth-2 node still finds every win
+    the oracle sees within its horizon, and never claims a false one (#136).
+
+    The first move is a non-winning one, so the win must come from a later
+    candidate that futility would have cut.
+    """
+    checked = 0
+    failures = []
+    for size, cells, to_move in _positions(seed=136, count=400):
+        wins = _wins_within_three_plies(cells, size, to_move)
+        quiet = next((divmod(i, size) for i, v in enumerate(cells) if not v and divmod(i, size) not in wins), None)
+        if quiet is None:
+            continue
+        board = Board(size=size, grid=[[Stone(cells[r * size + c]) for c in range(size)] for r in range(size)])
+        score, _move, _searched = _frontier_node(
+            board, Move(row=quiet[0], col=quiet[1]), 1.0, Stone(to_move), **settings
+        )
+        configuration = {"seed": 136, "use_jit": use_jit, "first_move": quiet, **settings}
+        if wins and score < 100_000:
+            failures.append("missed win " + case_json(cells, size, to_move, configuration=configuration))
+        if score >= 100_000 and _value(cells, size, to_move) != 1:
+            failures.append("false win " + case_json(cells, size, to_move, configuration=configuration))
+        checked += bool(wins)
+    assert checked >= 50  # the corpus must exercise short wins
+    assert not failures, f"{len(failures)} failures, e.g.\n" + "\n".join(failures[:3])
