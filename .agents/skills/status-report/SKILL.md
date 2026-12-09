@@ -11,7 +11,7 @@ Rules: AGENTS.md sections 2, 7, 8.
 
 ## Steps
 
-1. Read the live state; never rely on conversation history alone. In Progress means an open issue with an open PR referencing it or a "Status: In Progress" comment not followed by a later status. Read: the issue In Progress, its PR (head SHA, checks, review, draft or ready), the default branch's latest commit and its post-merge checks, issues and PRs updated in the last 7 days (or since a date Dominik gives).
+1. Read the live state; never rely on conversation history alone. Use the In Progress definition in AGENTS.md "Owner". Read: the issue In Progress, its PR (head SHA, checks, review, draft or ready), the default branch's latest commit and its post-merge checks, issues and PRs updated in the last 7 days (or since a date Dominik gives).
 2. Classify each open item: In Progress, waiting for Dominik (which gate), blocked (by what), Integrated (if an integration branch exists), Done in the last 7 days (or since a date Dominik gives).
 3. Check consistency: more than one issue In Progress (WIP limit 1), a PR without an issue, a merged PR whose issue is still open, failing post-merge checks, decisions made in chat but missing in the issue.
 4. Write the report in Polish, at most about 15 lines, with links and SHAs.

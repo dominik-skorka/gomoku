@@ -86,6 +86,7 @@ Dominik is the Owner (product owner and tech lead): accountable in every RACI ro
 - He provides: the task or problem (one sentence is enough), answers to blocking questions, and material the agent cannot access.
 - He receives: at each gate a short report in Polish (section 8); for a decision, options in a table with a recommendation and one closing question that can be answered briefly; evidence recorded in GitHub.
 - Work in progress limit: one issue In Progress at a time. Dominik may change the limit; parallel work is out of scope until then.
+- Issue status is recorded as issue comments starting with `Status:` (`In Progress`, `Paused`, `Integrated`, `Done`). An issue is In Progress when it is open and either its latest `Status:` comment is `In Progress` or it has an open PR referencing it that Dominik has not marked `Paused`.
 - Agents never treat silence as consent, never carry an approval over to another gate or to a newer PR head, and move decisions made in chat into the issue.
 
 ### Roles and skills
@@ -147,7 +148,7 @@ Write `Not Applicable` for an empty documentation list. Add documentation needs 
 
 **Definition of Ready:** Dominik explicitly accepted the issue, blocking questions and dependencies are resolved, and the task is actionable. For M/L sub-issues, an accepted plan is also required before implementation. Record acceptance in the issue.
 
-Status vocabulary: Draft, Ready, In Progress, In Review, Accepted, Integrated (only with an integration branch, section 4), Done.
+Status vocabulary: Draft, Ready, In Progress, Paused (set by Dominik), In Review, Accepted, Integrated (only with an integration branch, section 4), Done.
 
 ## 4. Git and pull requests (GitHub Flow)
 
