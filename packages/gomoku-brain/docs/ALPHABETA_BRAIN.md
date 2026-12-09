@@ -319,7 +319,10 @@ reused for the extension and LMR decisions.
 Futility stays a selective heuristic: quiet moves are cut on a static
 bound, not a proof.  The margin of 1,500 is conservative — it roughly
 covers a live-three plus a fork bonus.  Not exempt: blocking an opponent's
-three, and split threes (outside the default attack space).
+three, split threes (outside the default attack space) and split fours
+(`XXX_X`, `XX_XX`, including a double split four), because
+`_is_four_threat_move` counts unbroken runs only; quiescence ignores split
+fours too.
 
 ---
 

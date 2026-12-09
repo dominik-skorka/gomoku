@@ -1,5 +1,7 @@
 """Tests for invariants of the alpha-beta search itself."""
 
+import random
+
 import pytest
 from gomoku.board import Board
 from gomoku.models import Move, Stone
@@ -10,7 +12,7 @@ from gomoku_brain.candidates import get_candidate_moves
 from gomoku_brain.evaluate import evaluate_board
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.zobrist import TranspositionTable
-from search_oracle import _five_at, _positions, _value, case_json, fixed_depth
+from search_oracle import _five_at, _value, case_json, fixed_depth
 
 
 def _midgame_state() -> SearchState:
@@ -250,6 +252,13 @@ class TestFutilityKeepsForcingMoves:
         assert len(searched) > 1
 
 
+def _immediate_fives(cells: tuple[int, ...], size: int, stone: int) -> bool:
+    return any(
+        not v and _five_at((*cells[:i], stone, *cells[i + 1 :]), size, *divmod(i, size), stone)
+        for i, v in enumerate(cells)
+    )
+
+
 def _wins_within_three_plies(cells: tuple[int, ...], size: int, stone: int) -> set[tuple[int, int]]:
     """Moves after which *stone* wins by its next move whatever the reply,
     from the full-width oracle (depth 3 = mover, reply, mover)."""
@@ -264,17 +273,62 @@ def _wins_within_three_plies(cells: tuple[int, ...], size: int, stone: int) -> s
     return wins
 
 
+# Mover lines that can become a four in one move; '.' empty, 'X' mover.
+_SHORT_WIN_SEEDS = ("..XXX..", ".XX.X..", "..XX.X.", ".XXX...")
+
+
+def _short_win_positions(seed: int, count: int):
+    """7x7 positions with 7-10 empty cells, one seeded mover line and no
+    immediate five for either side: any short win must be a four first."""
+    rng = random.Random(seed)
+    size = 7
+    while count:
+        mover = rng.choice((1, 2))
+        dr, dc = rng.choice(((0, 1), (1, 0), (1, 1), (1, -1)))
+        r0 = rng.randrange(size) if dr == 0 else 0
+        c0 = rng.randrange(size) if dc == 0 else (0 if dc == 1 else size - 1)
+        line = [(r0 + k * dr) * size + (c0 + k * dc) for k in range(7)]
+        grid: list[int | None] = [None] * (size * size)
+        for i, ch in zip(line, rng.choice(_SHORT_WIN_SEEDS), strict=True):
+            grid[i] = mover if ch == "X" else 0
+        rest = [i for i in range(size * size) if grid[i] is None]
+        for i in rng.sample(rest, rng.randint(1, 4)):
+            grid[i] = 0
+        empties = grid.count(0)
+        stones = size * size - empties
+        black = (stones + 1) // 2 if mover == 2 else stones // 2
+        if mover == 1 and black * 2 != stones:
+            continue  # Black to move needs equal counts
+        need_black = black - grid.count(1)
+        need_white = (stones - black) - grid.count(2)
+        rest = [i for i in range(size * size) if grid[i] is None]
+        if need_black < 0 or need_white < 0 or need_black + need_white != len(rest):
+            continue
+        fill = [1] * need_black + [2] * need_white
+        rng.shuffle(fill)
+        for i, v in zip(rest, fill, strict=True):
+            grid[i] = v
+        cells = tuple(int(v or 0) for v in grid)
+        if any(cells[i] and _five_at(cells, size, i // size, i % size, cells[i]) for i in range(len(cells))):
+            continue
+        if _immediate_fives(cells, size, 1) or _immediate_fives(cells, size, 2):
+            continue
+        count -= 1
+        yield size, cells, mover
+
+
 @pytest.mark.parametrize("settings", _SEARCH_SETTINGS)
 def test_frontier_nodes_find_every_short_win_against_the_oracle(use_jit, settings):
     """Above the futility threshold, a depth-2 node still finds every win
     the oracle sees within its horizon, and never claims a false one (#136).
 
-    The first move is a non-winning one, so the win must come from a later
+    No side has an immediate five, so the urgent-move path never answers;
+    the first move is a non-winning one, so the win must come from a later
     candidate that futility would have cut.
     """
     checked = 0
     failures = []
-    for size, cells, to_move in _positions(seed=136, count=400):
+    for size, cells, to_move in _short_win_positions(seed=136, count=300):
         wins = _wins_within_three_plies(cells, size, to_move)
         quiet = next((divmod(i, size) for i, v in enumerate(cells) if not v and divmod(i, size) not in wins), None)
         if quiet is None:
@@ -289,5 +343,5 @@ def test_frontier_nodes_find_every_short_win_against_the_oracle(use_jit, setting
         if score >= 100_000 and _value(cells, size, to_move) != 1:
             failures.append("false win " + case_json(cells, size, to_move, configuration=configuration))
         checked += bool(wins)
-    assert checked >= 50  # the corpus must exercise short wins
+    assert checked >= 50  # the corpus must exercise non-immediate short wins
     assert not failures, f"{len(failures)} failures, e.g.\n" + "\n".join(failures[:3])
