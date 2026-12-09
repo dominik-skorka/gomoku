@@ -297,11 +297,12 @@ Container builds use the existing Dockerfiles and workflow build contexts, inclu
 
 | Workflow | Trigger | Runs |
 |---|---|---|
-| `ci.yml` | PR, push to `master` | `test (3.14t)`, `test (3.14)`; optional `bench` job |
-| `web.yml` | PR, push to `master` | `web (lint, types, tests, build)` including e2e, `OpenAPI document is current`, `container images build` |
-| `perf.yml`, `review.yml` | PR touching engine or match code | Speed benchmark, blunder review |
-| `match.yml` | `match` label on a PR, or manual | Strength match |
-| `claude-security.yml` | `security-scan` label on a PR | Security scan (cost-bearing, needs approval) |
+| `ci.yml` | PR, push to `master`, manual | `test (3.14t)`, `test (3.14)`; `bench` job only on manual runs |
+| `web.yml` | PR, push to `master`, manual | `web (lint, types, tests, build)` including e2e, `OpenAPI document is current`, `container images build` |
+| `perf.yml`, `review.yml` | PR touching engine or match code, manual | Speed benchmark, blunder review |
+| `match.yml` | `match` label on a PR, manual | Strength match (up to 300 min) |
+| `claude-security.yml` | `security-scan` label on a PR | Security scan of the PR (cost-bearing, needs approval) |
+| `claude-security-scheduled.yml` | manual only (no schedule despite the name) | Whole-repository security scan, up to 360 min (cost-bearing, needs approval) |
 | `labeler.yml` | PR opened or updated | `area:*` labels |
 
 Adding any label to a PR can cancel a running strength match (#119); avoid relabelling while `match` runs.
