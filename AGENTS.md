@@ -299,7 +299,7 @@ Container builds use the existing Dockerfiles and workflow build contexts, inclu
 |---|---|---|
 | `ci.yml` | PR, push to `master`, manual | `test (3.14t)`, `test (3.14)`; `bench` job only on manual runs |
 | `web.yml` | PR, push to `master`, manual | `web (lint, types, tests, build)` including e2e, `OpenAPI document is current`, `container images build` |
-| `perf.yml`, `review.yml` | PR touching engine or match code, manual | Speed benchmark, blunder review |
+| `perf.yml`, `review.yml` | PR touching engine, match, bench or review code (see `paths` in each file), manual | Speed benchmark, blunder review |
 | `match.yml` | `match` label on a PR, manual | Strength match (up to 300 min) |
 | `claude-security.yml` | `security-scan` label on a PR | Security scan of the PR (cost-bearing, needs approval) |
 | `claude-security-scheduled.yml` | manual only (no schedule despite the name) | Whole-repository security scan, up to 360 min (cost-bearing, needs approval) |
@@ -307,7 +307,7 @@ Container builds use the existing Dockerfiles and workflow build contexts, inclu
 
 Adding any label to a PR can cancel a running strength match (#119); avoid relabelling while `match` runs.
 
-Required checks: read them from the live ruleset (`gh api repos/{owner}/{repo}/rulesets`) and `.github/workflows/`; verify them for the exact accepted PR head and for the merge commit. A skipped optional benchmark is not a passing benchmark. The security scan is opt-in (`security-scan` label) and needs approval.
+Required checks: read them from the live ruleset (`gh api repos/{owner}/{repo}/rulesets`) and `.github/workflows/`; verify them for the exact accepted PR head and for the merge commit. A skipped optional benchmark is not a passing benchmark. The security scans are opt-in (`security-scan` label or manual dispatch) and need approval.
 
 ## P4. Benchmarks and engine strength
 
