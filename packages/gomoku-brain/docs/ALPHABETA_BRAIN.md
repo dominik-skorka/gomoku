@@ -377,9 +377,9 @@ three, and split threes (outside the default attack space).  Threat
 extensions, LMR and quiescence move generation still classify unbroken
 fours only (`_is_four_threat_move`); quiescence covers the mover's split
 fours through its VCF probe.  Counting split fours in threat ordering,
-extensions and LMR was measured and left out (#168).  Futility runs after the branching cap; at
-shallow nodes the cap keeps the mover's fours (see Move Ordering), but an
-exact three ranked past it is never reached.
+extensions and LMR was measured and left out (#168).  Futility runs after
+the branching cap; at shallow nodes the cap keeps the mover's fours (see
+Move Ordering), but an exact three ranked past it is never reached.
 
 ---
 
