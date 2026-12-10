@@ -954,8 +954,11 @@ def is_four_threat(
     unbroken runs only, blocked or not.  Split fours (``XXX_X``,
     ``XX_XX``) are left out on purpose — quiescence also plays every cell
     where the opponent would make such a four, and counting split fours
-    there nearly tripled its node count without a measurable gain.  The
-    threat searches (VCF, PNS) use :func:`makes_four_threat` instead.
+    there nearly tripled its node count without a measurable gain.  In
+    threat ordering, extensions and LMR, counting them changed a few moves
+    with no tactical gain and, for extensions and LMR, cost 24 % more nodes
+    (#168).  The threat searches (VCF, PNS) use :func:`makes_four_threat`
+    instead.
     """
     for d in range(dirs.shape[0]):
         dr = dirs[d, 0]
