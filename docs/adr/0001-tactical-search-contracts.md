@@ -113,7 +113,7 @@ decided per consumer.  It does not change the exact detectors.
 A cached search result is valid only for the context it was computed in:
 position, side, attacker, threat space and depth.  Within that context:
 
-- the VCF/VCT caches (`_ThreatCache`, keyed by `(zobrist, attacker)`) reuse
+- the VCF/VCT caches (`_ThreatCache`, keyed by `(zobrist, attacker, space)`) reuse
   a proof at the same or greater remaining depth and a disproof only at the
   same or smaller depth;
 - the alpha-beta transposition table reuses bounds and exact scores at the
@@ -123,10 +123,11 @@ position, side, attacker, threat space and depth.  Within that context:
   decision.  The MCTS tree, kept across moves with `reuse_tree`, is the
   existing exception and is not a tactical cache.
 
-The threat space is not part of the VCF/VCT cache key.  Today the rule
-"one cache sees one space" holds by convention: every `own_space` query
-has our stone as attacker, every `opponent_space` query the opponent.
-#167 makes it structural.
+The threat space is part of the VCF/VCT cache key (#167), so one cache may
+serve several spaces and a result from one space is never reused in
+another.  Before #167 this held only by convention: every `own_space`
+query had our stone as attacker, every `opponent_space` query the
+opponent.
 
 ### 4. Budget ownership
 
@@ -157,8 +158,8 @@ shared budget.
 - Open follow-ups: #138 (callers keep `UNKNOWN` apart, including threat
   brain step 6; possible `SAFE` rename and diagnostics wording),
   #139 (transposition-table reuse with threat extensions), #140 (shared
-  budget), #141 (constrained defensive search), #167 (cache scoping),
-  #168 (split fours per consumer).
+  budget), #141 (constrained defensive search), #168 (split fours per
+  consumer).  #167 (cache scoping) is done.
 - Revisit this decision if profiling shows duplicated detection to be a
   material bottleneck, or if a stronger architecture (an incremental
   threat board, DFPN) is demonstrated.

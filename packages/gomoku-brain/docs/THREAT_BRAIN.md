@@ -401,7 +401,9 @@ them produces.  The decision path recorded in the diagnostics (see
 - `"pns"` (default): Proof-Number Search with a node and time budget.
 - `"vct"`: depth-limited VCT with expanded defence enumeration.
 
-All VCF searches of one decision share a transposition cache.
+All VCF searches of one decision share a transposition cache.  Its entries
+are keyed by attacker and threat space as well as position, so the own and
+opponent searches never reuse each other's results (#167).
 
 ### Step 5 — VCF-aware search
 

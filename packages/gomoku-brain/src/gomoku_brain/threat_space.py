@@ -15,9 +15,14 @@ have different consequences:
 * Fewer **defence** replies make proofs *unsound*: the search can "prove"
   wins a reply it did not try refutes, and the brain plays them.  Each
   field's comment says what it guards against.
+
+A space is immutable and hashable: the VCF/VCT caches key their entries by
+it (#167), so its hash is computed once per instance.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
+from functools import cached_property
+from typing import override
 
 
 @dataclass(frozen=True)
@@ -55,6 +60,17 @@ class ThreatSpace:
     #: Every cell that defuses an attacker's threat to make an unblockable
     #: four next move (PNS).  Off: the #42 class of false proofs comes back.
     unblockable_four_defences: bool = True
+
+    @cached_property
+    def _hash(self) -> int:
+        return hash(tuple(getattr(self, f.name) for f in fields(self)))
+
+    @override
+    def __hash__(self) -> int:
+        # The generated hash rebuilds the field tuple on every call; the
+        # threat caches hash the space at every node.  Equal spaces still
+        # hash equal: both hash the same field values.
+        return self._hash
 
 
 #: The brain's default: the configuration measured as strongest.
