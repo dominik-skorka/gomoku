@@ -329,7 +329,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
         Every candidate is probed in static-evaluation order (see
         :meth:`_probe_breakers`); the first one after which the opponent
-        provably has no forced win is played, so the breaker is also the
+        has no forced win in its threat space is played, so the breaker is also the
         positionally strongest.  Failing that, the best candidate whose
         probe ran out of budget; failing that, block the threat's first
         move.
@@ -361,7 +361,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         """Probe candidate replies, best evaluation first, for the opponent's forced win.
 
         Returns ``(safe, unproven)``: the first candidate after which the
-        opponent provably has no forced win (VCF, then PNS or VCT), and
+        opponent has no forced win in its threat space (VCF, then PNS or
+        VCT; a scoped negative, not a safety proof), and
         the best candidate whose probe ran out of budget.  Either may be
         ``None``.  A probe that runs out of budget proves nothing, so the
         search keeps looking for a proven candidate instead of trusting
@@ -480,7 +481,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         Breaking the VCF is not enough if the opponent keeps a forced win
         that also uses three-threats, so the chosen set is probed like
         :meth:`_vct_aware_search` does (best evaluation first): a breaker
-        that provably leaves no forced win, else one whose probe ran out
+        that leaves no forced win in the threat space, else one whose probe ran out
         of budget, else the positionally best.
         """
         candidates = get_candidate_moves(state, radius=_CANDIDATE_RADIUS)

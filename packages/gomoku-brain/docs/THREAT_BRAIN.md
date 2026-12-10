@@ -238,12 +238,20 @@ best-first search through the threat-space tree.
 | Status | Meaning |
 |--------|---------|
 | `PROVED` | The attacker has a forced win; the first move is returned |
-| `DISPROVED` | The attacker has **no** forced win in threat space (exact, whatever the budget) |
-| `UNKNOWN` | The node or time budget ran out first |
+| `DISPROVED` | The attacker has **no** forced win in the searched threat space (exact within that space, whatever the budget) |
+| `UNKNOWN` | The node or time budget ran out first, or the search was stopped |
 
 `pns_threat_search()` returns only the winning move or `None`, folding the
-last two together.  Callers that use "no forced win" as a safety guarantee,
+last two together.  Callers that use "no forced win" to pick a defence,
 such as the breaker probes in the defensive steps, need the difference.
+
+`DISPROVED` (like a VCF or VCT `None`) is a **scoped negative**, not
+game-theoretic safety: the threat space leaves out quiet moves.  #78
+records a game where 8 breakers were `DISPROVED` and only one really
+held; the other seven lost to quiet replies, found by checking every
+White reply with a large PNS budget.
+The proof scope of every tactical result is recorded in
+[ADR 0001](../../../docs/adr/0001-tactical-search-contracts.md).
 
 ### Key advantage over VCT
 
@@ -411,7 +419,8 @@ When the opponent has a VCF (forced win via fours), the brain does
    evaluation first: a VCF search, then a PNS status search (VCT in
    `vct` mode) for the opponent.
 3. The first breaker after which the opponent's win is `DISPROVED` is
-   played.  Failing that, the best breaker whose probe ran out of budget
+   played (the best defence the probe can find, not a proof of safety;
+   see the [status table](#status-proved-disproved-or-unknown)).  Failing that, the best breaker whose probe ran out of budget
    (`UNKNOWN`) is played; failing that, the positionally best breaker.
 4. With no breaker at all, block the VCF's first attack cell.
 
@@ -442,6 +451,13 @@ cells.  Skipping it is the common case in quiet positions, and each search
 can cost up to `pns_time_s`.  If the opponent has a forced win, every
 candidate is probed as in step 5, points 2–3.  When no probe succeeds, the
 brain blocks the first move of the opponent's win.
+
+With `threat_search = "pns"` this step calls `pns_threat_search`, which
+folds `UNKNOWN` into `None`: an opponent search that runs out of budget is
+treated like "no forced win" and the brain moves on.  This deviates from
+the proof-scope rule in
+[ADR 0001](../../../docs/adr/0001-tactical-search-contracts.md); #138
+tracks the fix.
 
 ### Step 8 — Alpha-beta fallback
 

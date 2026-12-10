@@ -469,6 +469,15 @@ the layers above it in this table:
 cycle.  When splitting another module, move shared helpers *down* into a
 leaf module rather than importing back up.
 
+### Tactical search contracts
+
+Exact tactical detectors (fives, fours, three defences) and the selective
+policies of the search brains (pruning, ordering, threat spaces) are kept
+apart on purpose.  The rules that bind them: what no policy may prune,
+what a proof, a scoped negative and an unknown result mean, cache
+validity and budget ownership.  They are recorded in
+[ADR 0001: Tactical search contracts](adr/0001-tactical-search-contracts.md).
+
 ---
 
 ## Board Evaluation
