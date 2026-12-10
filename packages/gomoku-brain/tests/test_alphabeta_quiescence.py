@@ -29,6 +29,7 @@ from gomoku_brain.alphabeta import AlphaBetaBrain
 from gomoku_brain.alphabeta_quiescence import QuiesceCtx, get_threat_moves, quiesce
 from gomoku_brain.evaluate import evaluate_board
 from gomoku_brain.search_state import SearchState
+from gomoku_brain.threat_space import DEFAULT_THREAT_SPACE
 from search_oracle import _five_at, _positions, _value, case_json
 
 
@@ -149,7 +150,8 @@ class TestQuiesceVcfProbe:
         ctx = QuiesceCtx(qs_vcf_depth=12, eval_cache={})
         first = quiesce(state, float("-inf"), float("inf"), Stone.BLACK, ctx, 0)
         assert first == 100_000.0
-        assert (state.zobrist, int(Stone.BLACK)) in ctx.vcf_cache  # keyed by position and attacker
+        # Keyed by position, attacker and threat space (#167).
+        assert (state.zobrist, int(Stone.BLACK), DEFAULT_THREAT_SPACE) in ctx.vcf_cache
         size = len(ctx.vcf_cache)
         assert quiesce(state, float("-inf"), float("inf"), Stone.BLACK, ctx, 0) == first
         assert len(ctx.vcf_cache) == size

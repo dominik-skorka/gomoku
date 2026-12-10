@@ -371,6 +371,14 @@ More attack threats find more wins but widen the search, so the same
 `pns_nodes` proves less.  `gomoku.toml` documents each key; the defaults are
 the measured configuration.
 
+A VCF or VCT result holds only in the space it was searched in.  The
+VCF/VCT transposition caches (`threat_search._ThreatCache`) therefore key
+each entry by `(zobrist, attacker, space)`: one cache may serve the own and
+the opponent space within a decision, and a proof or disproof from one
+space is never reused in another (#167).  Equal spaces share entries.
+`ThreatSpace` is a frozen dataclass whose hash is computed once per
+instance, so the key stays cheap.
+
 ### VCF-aware positional defence
 
 When the opponent has a VCF (forced win through fours), the Threat Brain

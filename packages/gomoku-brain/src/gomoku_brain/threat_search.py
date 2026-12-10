@@ -50,10 +50,12 @@ from gomoku_brain.threat_space import DEFAULT_THREAT_SPACE, ThreatSpace
 # * proven=False -> no winning sequence within ``depth_searched`` plies.
 #                   Valid whenever the query depth is <= depth_searched.
 _CacheEntry = tuple[bool, int, "Move | None"]
-# Keyed by (zobrist, attacker): the zobrist hash encodes the side to move,
-# not the attacker, and one cache is shared by searches for both sides
-# within a decision (e.g. the opponent's VCF probed with us to move).
-_ThreatCache = dict[tuple[int, int], _CacheEntry]
+# Keyed by (zobrist, attacker, space): the zobrist hash encodes the side to
+# move, not the attacker, and one cache is shared by searches for both sides
+# within a decision (e.g. the opponent's VCF probed with us to move).  A
+# result holds only in the threat space it was computed in, so the space is
+# part of the key and one cache may serve several spaces (#167).
+_ThreatCache = dict[tuple[int, int, ThreatSpace], _CacheEntry]
 
 
 # ---------------------------------------------------------------------------
@@ -109,7 +111,8 @@ def _vcf_state(
     """Recursive VCF worker operating on a mutable :class:`SearchState`.
 
     *space* chooses the attacker's fours (``fours``, ``split_fours``) and
-    whether the defender blocks a four (``block_fours``); *cache* must only ever see one *space*.
+    whether the defender blocks a four (``block_fours``).  *cache* entries
+    are keyed by *space*, so one cache may serve several spaces.
 
     ``state`` is mutated via make/unmake during the search; on return the
     undo stack is always restored to the ply count at entry.  The public
@@ -118,7 +121,7 @@ def _vcf_state(
     if depth <= 0 or not space.fours:
         return None
 
-    zh = (state.zobrist, int(stone))
+    zh = (state.zobrist, int(stone), space)
     entry = cache.get(zh)
     if entry is not None:
         proven, stored_depth, stored_move = entry
@@ -370,12 +373,13 @@ def _vct_state(
     """Recursive VCT worker operating on a mutable :class:`SearchState`.
 
     *space* chooses the threats and replies (see :class:`ThreatSpace`);
-    ``vct_cache`` and ``vcf_cache`` must only ever see one *space*.
+    ``vct_cache`` and ``vcf_cache`` entries are keyed by *space*, so each
+    cache may serve several spaces.
     """
     if depth <= 0:
         return None
 
-    zh = (state.zobrist, int(stone))
+    zh = (state.zobrist, int(stone), space)
     entry = vct_cache.get(zh)
     if entry is not None:
         proven, stored_depth, stored_move = entry
