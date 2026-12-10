@@ -267,7 +267,10 @@ Related checks: `has_unblockable_four_grid` (any unblockable four?) and
 the same rules.  `is_four_threat` is different on purpose: an alpha-beta
 heuristic for move ordering, threat extensions and quiescence that counts
 unbroken runs of four, blocked or not.  Counting split fours there nearly
-tripled quiescence's node count without a measurable gain.  Which
+tripled quiescence's node count without a measurable gain.  In move
+ordering, threat extensions and LMR it showed no net tactical gain in a
+short review (indicative); in extensions and LMR it cost 24 % more
+main-search nodes, 37 % with ordering as well (#168).  Which
 classification each search policy uses, and which moves no policy may
 prune, is recorded in
 [ADR 0001](adr/0001-tactical-search-contracts.md).

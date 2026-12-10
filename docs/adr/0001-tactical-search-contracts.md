@@ -67,7 +67,7 @@ Each consumer's current policy, which is a choice, not a fact:
 | Futility (depth 2) | Fours (split included), blocks of unbroken fours, exact threes are exempt | on; margin 1,500, 800 early (same) | #136, #158 |
 | Branching cap, shallow nodes | The mover's fours, split included, are kept past the cap | cap 20, 10 early (same) | #160 |
 | Branching cap, deep nodes | Evaluation order; fours can be cut | same cap | measured, no change (#164) |
-| Threat-ordering tier, extensions, LMR | Unbroken runs of four or more, made or blocked (`is_four_threat`); the same rule on the JIT and Python backends.  The ordering tier also promotes double open-three forks for either side (`_split_threats`, `include_forks=True`) | tier on (on); `threat_extensions` 0 (2); `lmr` off (on) | #142; split fours to be measured in #168 |
+| Threat-ordering tier, extensions, LMR | Unbroken runs of four or more, made or blocked (`is_four_threat`); the same rule on the JIT and Python backends.  The ordering tier also promotes double open-three forks for either side (`_split_threats`, `include_forks=True`) | tier on (on); `threat_extensions` 0 (2); `lmr` off (on) | #142; split fours measured, no change (#168): no net tactical gain in a 6-game review (indicative); in extensions and LMR +24 % main-search nodes and +19 % think time |
 | Quiescence | Unbroken fours for both sides; split fours left out on purpose (nearly tripled QS nodes without a measured gain) | `qs_vcf_depth` 0 (12) | `evaluate_jit.is_four_threat`, `docs/THREATS.md` |
 | Threat solvers (VCF, VCT, PNS) | `ThreatSpace`: straight and split fours; threes per configuration; exact three defences (#137) | `gomoku.toml` | `threat_space.py`, `packages/gomoku-brain/docs/THREAT_BRAIN.md` |
 
@@ -158,8 +158,8 @@ shared budget.
 - Open follow-ups: #138 (callers keep `UNKNOWN` apart, including threat
   brain step 6; possible `SAFE` rename and diagnostics wording),
   #139 (transposition-table reuse with threat extensions), #140 (shared
-  budget), #141 (constrained defensive search), #168 (split fours per
-  consumer).  #167 (cache scoping) is done.
+  budget), #141 (constrained defensive search).  #167 (cache scoping) is
+  done; #168 (split fours per consumer) was measured and changed nothing.
 - Revisit this decision if profiling shows duplicated detection to be a
   material bottleneck, or if a stronger architecture (an incremental
   threat board, DFPN) is demonstrated.
