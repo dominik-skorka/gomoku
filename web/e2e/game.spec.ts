@@ -550,8 +550,11 @@ test("level settings: the window keeps its size between levels, no tab focused o
   await page.goto("/");
   await page.getByRole("button", { name: "Difficulty levels" }).click();
   const dialog = page.getByRole("dialog", { name: "Difficulty levels" });
-  // Opening focuses the dialog, not its first tab (Safari drew a focus ring on "Easy").
-  await expect(dialog).toBeFocused();
+  // Opening puts focus inside the dialog, but not on its first tab (Safari drew a focus ring on "Easy").
+  await expect
+    .poll(() => dialog.evaluate((d) => d.contains(document.activeElement) && document.activeElement !== d))
+    .toBe(true);
+  for (const tab of await dialog.getByRole("tab").all()) await expect(tab).not.toBeFocused();
   await dialog.getByRole("tab", { name: /Master/ }).click();
   await expect(dialog.locator("#param-pns_time_s")).toBeVisible();
   const master = await dialog.boundingBox();
@@ -560,6 +563,54 @@ test("level settings: the window keeps its size between levels, no tab focused o
   const easy = await dialog.boundingBox();
   expect(easy?.height).toBe(master?.height);
   expect(easy?.width).toBe(master?.width);
+});
+
+test("level settings: the scrollbar stays inside the rounded window, above the footer", async ({ page }) => {
+  await stubBrains(page);
+  // A short window, so the settings overflow and scroll.
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 400, height: 360 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Difficulty levels" }).click();
+  const dialog = page.getByRole("dialog", { name: "Difficulty levels" });
+  await dialog.getByRole("tab", { name: /Master/ }).click();
+  await expect(dialog.locator("#param-pns_time_s")).toBeVisible();
+  const close = dialog.getByRole("button", { name: "Close" });
+  const layout = await dialog.evaluate(
+    (d, closeTop) => {
+      const scrollers = [d, ...d.querySelectorAll("*")].filter((e) => {
+        const o = getComputedStyle(e).overflowY;
+        return (o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight;
+      });
+      return {
+        // The window itself must not scroll: a scroll container's own scrollbar
+        // ignores its border radius and sticks out of the rounded corners.
+        windowScrolls: scrollers.includes(d),
+        // The window clips its content, scrollbars included, to its rounded outline.
+        windowClips: ["hidden", "clip"].includes(getComputedStyle(d).overflowY),
+        scrollers: scrollers.length,
+        scrollerBottom: scrollers[0]?.getBoundingClientRect().bottom ?? Number.NaN,
+        closeTop,
+      };
+    },
+    (await close.boundingBox())?.y ?? Number.NaN,
+  );
+  expect(layout.windowScrolls).toBe(false);
+  expect(layout.windowClips).toBe(true);
+  expect(layout.scrollers).toBe(1);
+  // The scrolling settings end above the footer, so the scrollbar does not run beside it.
+  expect(layout.scrollerBottom).toBeLessThanOrEqual(layout.closeTop);
+  // The keyboard scrolls the settings right after opening, without tabbing into them.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Difficulty levels" }).click();
+  await expect(dialog.locator("#param-pns_time_s")).toBeVisible();
+  const scrolled = () => dialog.evaluate((d) => Math.max(...[d, ...d.querySelectorAll("*")].map((e) => e.scrollTop)));
+  expect(await scrolled()).toBe(0);
+  await page.keyboard.press("PageDown");
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  // The footer stays visible while the settings scroll.
+  await dialog.getByRole("button", { name: "Restore this level" }).scrollIntoViewIfNeeded();
+  await expect(close).toBeInViewport();
 });
 
 // --- Idle disk defragmenter (#120) ---------------------------------------
