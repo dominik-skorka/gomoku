@@ -99,6 +99,9 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
 
     @override
     def choose_move(self, board: Board, stone: Stone, session: BrainSession) -> Move:
+        # Reset per-move node counters for benchmarks / diagnostics.
+        self.node_count = 0
+        self.qs_node_count = 0
         diag = session.diag
 
         # -- Opening book (file-based, then hardcoded) -------------------
@@ -162,9 +165,6 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
 
         tt = TranspositionTable()
         best_move: Move | None = None
-        # Reset per-move node counters for benchmarks / diagnostics.
-        self.node_count = 0
-        self.qs_node_count = 0
         # History table shared across all ID iterations so it accumulates.
         history: HistoryTable = {}
         eval_cache: EvalCache = {}
@@ -287,12 +287,10 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 time_ms=search_ms,
                 aspiration_resets=aspiration_resets,
             )
-            # Collect top candidates from TT root entry and eval scores.
-            root_candidates = list(self._candidates(board, stone))
-            if len(root_candidates) > 8 and len(board.occupied) <= 8:
-                root_candidates = deduplicate_by_symmetry(board, root_candidates)
+            # Rank all root candidates before search ordering and branching caps.
             scored_cands: list[tuple[float, Move]] = []
-            for m in root_candidates[:20]:
+            is_early = state.occ_count <= self.settings.early_game_threshold
+            for m in self._generate_candidates(state, stone, is_early):
                 trial = board.place_stone(m, stone)
                 sc = self._evaluate(trial, stone)
                 scored_cands.append((sc, m))
@@ -528,6 +526,15 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         if len(slots) > _KILLER_SLOTS:
             slots.pop()
 
+    def _generate_candidates(self, state: SearchState, stone: Stone, is_early: bool) -> list[Move]:
+        """Apply the same generator and symmetry rules in search and diagnostics."""
+        generate = self._early_candidates if is_early else self._candidates
+        generated = generate(state, stone)
+        candidates = generated if isinstance(generated, list) else list(generated)
+        if candidates and state.occ_count <= 8:
+            return deduplicate_by_symmetry(state, candidates)
+        return candidates
+
     def _alphabeta(
         self,
         state: SearchState,
@@ -626,18 +633,10 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                     return beta, None
 
         # -- Candidate generation --------------------------------------------
-        occ_count = state.occ_count
-        is_early = occ_count <= self.settings.early_game_threshold
-        generate = self._early_candidates if is_early else self._candidates
-        generated = generate(state, stone)
-        # The search reorders and slices it; the built-in returns a fresh list.
-        candidates = generated if isinstance(generated, list) else list(generated)
+        is_early = state.occ_count <= self.settings.early_game_threshold
+        candidates = self._generate_candidates(state, stone, is_early)
         if not candidates:
             return 0.0, None
-
-        # Symmetry dedup: remove equivalent moves in early game.
-        if occ_count <= 8:
-            candidates = deduplicate_by_symmetry(state, candidates)
 
         # Resolve early-game adaptive parameters once.
         futility_margin = self.settings.early_game_futility_margin if is_early else self.settings.futility_margin
