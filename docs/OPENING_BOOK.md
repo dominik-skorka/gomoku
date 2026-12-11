@@ -182,8 +182,10 @@ get_move() called
 ├── File-based book loaded? ──yes──▶ lookup_file_book()
 │       ├── Canonicalise current position
 │       ├── Look up in book.positions
-│       ├── Map canonical move back via inverse transform
-│       └── Sanity-check cell is empty → return Move or None
+│       ├── Reject out-of-range canonical coordinates as a miss
+│       ├── Apply the inverse transform and reject occupied cells
+│       └── On a hit, AlphaBeta plays its immediate win, then a unique
+│           forced block, otherwise the book move
 │
 ├── (file book miss) ──▶ lookup_opening_book()  (hardcoded)
 │       ├── Board size ≠ 15 or > 4 stones → None

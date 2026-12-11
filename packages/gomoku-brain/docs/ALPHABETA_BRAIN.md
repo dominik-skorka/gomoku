@@ -428,7 +428,7 @@ separately.
 | `lmr_threshold` | 3 | 2–10 | Move index where LMR starts | Lower = more aggressive pruning |
 | `lmr_min_depth` | 3 | 2–10 | Minimum depth to apply LMR | Lower = LMR at shallower nodes too |
 | `time_limit_s` | 0.0 | 0–600 | Hard wall-clock cap per move (seconds) | 0 = unlimited; aborts ID early |
-| `opening_book` | `""` | — | Path to opening book JSON file | Book lookup before main search |
+| `opening_book` | `""` | — | Path to opening book JSON file | Valid file hits yield to immediate wins and unique forced blocks |
 
 ### Early-game parameters
 
@@ -472,6 +472,16 @@ cells add little value.
 > cost is bounded.
 
 ---
+
+### File opening book
+
+A coordinate outside the board or a move that maps to an occupied cell
+counts as a miss. AlphaBeta continues with the built-in book and normal
+search. Only a valid file hit triggers an extra tactical check. An immediate
+win takes priority, followed by a block if the opponent has exactly one
+winning cell. With several opponent winning cells, no single block suffices,
+so the book move stands. Diagnostics record `instant_win`, `instant_block`
+or `opening_book` according to the move source.
 
 ## Example Scenarios
 

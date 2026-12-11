@@ -89,13 +89,13 @@ def lookup_file_book(
     if entry is None:
         return None
 
-    # Map the canonical move back to the original orientation.
-    inv_t = _INVERSE[t]
-    actual = _transform(entry.move[0], entry.move[1], board.size, inv_t)
-    move = Move(row=actual[0], col=actual[1])
-
-    # Sanity: the cell must be empty.
-    if (move.row, move.col) in board.occupied:
+    # Reject bad file coordinates before a reflection can turn them
+    # into negative indices or Move validation can raise.
+    row, col = entry.move
+    if not (0 <= row < board.size and 0 <= col < board.size):
         return None
 
-    return move
+    row, col = _transform(row, col, board.size, _INVERSE[t])
+    if board.at(row, col) is not Stone.EMPTY:
+        return None
+    return Move(row=row, col=col)
