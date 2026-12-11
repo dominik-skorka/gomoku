@@ -387,6 +387,7 @@ function LevelEditor({ level, brains }: { level: Level; brains: readonly BrainIn
  */
 export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const levels = useLevels();
   const [selected, setSelected] = useState(config.defaultLevel);
   const brains = useQuery({
@@ -405,9 +406,11 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
     if (!d) return;
     if (open && !d.open) {
       d.showModal();
-      // Focus the dialog itself, not its first button: Safari otherwise draws
-      // its focus ring around the first level tab as if it were selected.
-      d.focus();
+      // Focus the scrolling settings, not the first button: Safari otherwise
+      // draws its focus ring around the first level tab as if it were
+      // selected. The scroller rather than the dialog, so the keyboard
+      // (PageDown, arrows) scrolls the settings straight away.
+      scrollRef.current?.focus();
     } else if (!open && d.open) d.close();
   }, [open]);
 
@@ -438,7 +441,11 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
       // corners, while an inner one is clipped to them (#172).
       className="m-auto h-[min(calc(100dvh-2rem),46rem)] w-[min(100vw-2rem,34rem)] flex-col overflow-hidden rounded-3xl border border-line bg-surface-strong p-0 text-fg shadow-2xl outline-none open:flex"
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-5 sm:p-6">
+      <div
+        ref={scrollRef}
+        tabIndex={-1}
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-5 outline-none sm:p-6"
+      >
         <h2 id="levels-title" className="text-xl font-bold tracking-tight">
           {t.levelSettings}
         </h2>
