@@ -1,9 +1,14 @@
-"""AlphaBetaBrain reports what its root VCF pre-check actually decided."""
+"""AlphaBeta root decisions, diagnostic rankings and per-move counters."""
+
+import json
+import tomllib
+from pathlib import Path
 
 import pytest
 from gomoku.board import Board
 from gomoku.diagnostics import MoveDiagnostics, set_move_diagnostics
 from gomoku.models import Move, Stone
+from gomoku.strategies import get_evaluator
 from gomoku_brain.alphabeta import AlphaBetaBrain
 
 # Black's open three on row 7 (cols 4-6); White's stones are in the corners.
@@ -78,3 +83,68 @@ class TestVcfBreakerProbe:
         move = self._move(10_000)
         status, _ = pns_threat_status(self._board().place_stone(move, Stone.WHITE), Stone.BLACK, max_nodes=200_000)
         assert status is PNSStatus.DISPROVED
+
+
+def _position(moves):
+    board = Board(size=15)
+    stone = Stone.BLACK
+    for row, col in moves:
+        board = board.place_stone(Move(row=row, col=col), stone)
+        stone = stone.opponent()
+    return board, stone
+
+
+def _record(brain, board, stone):
+    diag = MoveDiagnostics(move_number=len(board.occupied) + 1, stone=stone)
+    set_move_diagnostics(diag)
+    try:
+        move = brain.get_move(board, stone)
+    finally:
+        set_move_diagnostics(None)
+    assert diag.chosen_move == move
+    return diag
+
+
+def test_rank_all_root_candidates_before_truncating():
+    root = Path(__file__).resolve().parents[3]
+    corpus = root / "packages/gomoku-cli/src/gomoku_cli/bench_positions.json"
+    board, stone = _position(json.loads(corpus.read_text())["positions"][3]["moves"])
+    settings = tomllib.loads((root / "gomoku.toml").read_text())["brains"]["alphabeta"]
+    settings.pop("type")
+    settings["time_limit_s"] = 0
+    brain = AlphaBetaBrain(**settings)
+    chosen = brain.get_move(board, stone)
+    diag = _record(brain, board, stone)
+    assert diag.chosen_move == chosen
+
+    # Enumerate the radius-two neighbourhood independently, in row-major order.
+    evaluate = get_evaluator(settings["evaluator"])
+    scores = []
+    for row in range(board.size):
+        for col in range(board.size):
+            move = Move(row=row, col=col)
+            if board.is_valid_move(move) and any(max(abs(row - r), abs(col - c)) <= 2 for r, c in board.occupied):
+                scores.append((move, evaluate(board.place_stone(move, stone), stone)))
+    scores.sort(key=lambda pair: pair[1], reverse=True)
+    assert len(scores) == 102
+    assert scores[0] == (Move(row=11, col=4), 3050)
+    assert [(entry.move, entry.score) for entry in diag.top_candidates] == scores[:10]
+    assert diag.alternative_best == (diag.top_candidates[0] if chosen != scores[0][0] else None)
+
+
+def test_early_ranking_uses_radius_one_and_symmetry_even_for_small_sets():
+    # A corner stone has three neighbours, two equivalent by reflection.
+    board, stone = _position([(0, 0)])
+    diag = _record(AlphaBetaBrain(depth=1, early_game_radius=1), board, stone)
+    assert {item.move.position for item in diag.top_candidates} == {"B1", "B2"}
+
+
+@pytest.mark.parametrize("shortcut", ["opening_book", "instant_win"])
+def test_shortcuts_reset_both_node_counts(shortcut):
+    brain = AlphaBetaBrain(depth=1, vcf_depth=20)
+    brain.get_move(*_position([(0, 0)]))
+    assert brain.node_count > 0 and brain.qs_node_count > 0
+    moves = [(7, 7)] if shortcut == "opening_book" else [(7, 3), (7, 2), (7, 4), (1, 1), (7, 5), (2, 2), (7, 6), (3, 3)]
+    diag = _record(brain, *_position(moves))
+    assert diag.decision_path == shortcut
+    assert (brain.node_count, brain.qs_node_count) == (0, 0)

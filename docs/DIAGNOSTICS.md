@@ -199,6 +199,20 @@ warm when they're disabled.
 | **AlphaBetaBrain** | `"opening_book"`, `"alphabeta"`; root VCF pre-check: `"instant_win"`, `"vcf_win"` (own forced win), `"vcf_breaker"`, `"vcf_block_no_breaker"` (defences against the opponent's VCF).  Recordings from earlier versions show `"vcf_precheck"` for all four | TT size / hits / probes, depth, main and QS nodes, aspiration resets, top candidates (`score_type="eval"`), `alternative_best`, our/opp threats |
 | **MCTSBrain** | `"mcts"`, `"mcts_vcf_gated"`, `"single_candidate"`, `"instant_win"`, `"instant_block"` | Iterations, root visits (`nodes_searched`), top candidates as average-value winrates (`score_type="winrate"`), `alternative_best` |
 
+### AlphaBeta candidate scores and node counts
+
+After a main search, AlphaBeta scores every move from the applicable root
+generator after symmetry reduction, before any search ordering, pruning or
+branching cap. It evaluates the resulting position from the mover's
+perspective and keeps up to ten moves in descending static score order.
+Ties retain generator order. This extra scoring runs only with diagnostics
+enabled. The search can choose a different move after looking ahead.
+In that case `alternative_best` records the first static candidate.
+
+Main and quiescence node counters reset at the start of each decision.
+A book hit or tactical shortcut that bypasses the main search leaves both
+at zero, even when the same brain instance just completed a search.
+
 ---
 
 ## Reading Diagnostics
