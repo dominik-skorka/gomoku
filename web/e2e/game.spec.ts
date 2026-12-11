@@ -565,7 +565,7 @@ test("level settings: the window keeps its size between levels, no tab focused o
   expect(easy?.width).toBe(master?.width);
 });
 
-test("level settings: the scrollbar stays inside the rounded window, above the footer", async ({ page }) => {
+test("level settings: the scrollbar stays inside the rounded window, between title and footer", async ({ page }) => {
   await stubBrains(page);
   // A short window, so the settings overflow and scroll.
   await page.setViewportSize({ width: page.viewportSize()?.width ?? 400, height: 360 });
@@ -588,7 +588,10 @@ test("level settings: the scrollbar stays inside the rounded window, above the f
         // The window clips its content, scrollbars included, to its rounded outline.
         windowClips: ["hidden", "clip"].includes(getComputedStyle(d).overflowY),
         scrollers: scrollers.length,
+        scrollerTop: scrollers[0]?.getBoundingClientRect().top ?? Number.NaN,
         scrollerBottom: scrollers[0]?.getBoundingClientRect().bottom ?? Number.NaN,
+        windowTop: d.getBoundingClientRect().top,
+        cornerRadius: Number.parseFloat(getComputedStyle(d).borderTopRightRadius),
         closeTop,
       };
     },
@@ -599,6 +602,10 @@ test("level settings: the scrollbar stays inside the rounded window, above the f
   expect(layout.scrollers).toBe(1);
   // The scrolling settings end above the footer, so the scrollbar does not run beside it.
   expect(layout.scrollerBottom).toBeLessThanOrEqual(layout.closeTop);
+  // They start below the top rounded corner, so the corner does not clip the
+  // top of the scrollbar (#174).
+  expect(layout.cornerRadius).toBeGreaterThan(0);
+  expect(layout.scrollerTop - layout.windowTop).toBeGreaterThanOrEqual(layout.cornerRadius);
   // The keyboard scrolls the settings right after opening, without tabbing into them.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -608,9 +615,14 @@ test("level settings: the scrollbar stays inside the rounded window, above the f
   expect(await scrolled()).toBe(0);
   await page.keyboard.press("PageDown");
   await expect.poll(scrolled).toBeGreaterThan(0);
-  // The footer stays visible while the settings scroll.
+  // The title and the footer stay visible while the settings scroll.
   await dialog.getByRole("button", { name: "Restore this level" }).scrollIntoViewIfNeeded();
   await expect(close).toBeInViewport();
+  const title = dialog.getByRole("heading", { name: "Difficulty levels" });
+  await expect(title).toBeInViewport({ ratio: 1 });
+  // The title sits above the scrolling settings, not inside them.
+  const titleBox = await title.boundingBox();
+  expect((titleBox?.y ?? Number.NaN) + (titleBox?.height ?? Number.NaN)).toBeLessThanOrEqual(layout.scrollerTop);
 });
 
 // --- Idle disk defragmenter (#120) ---------------------------------------

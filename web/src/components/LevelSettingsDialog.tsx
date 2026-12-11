@@ -441,14 +441,20 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
       // corners, while an inner one is clipped to them (#172).
       className="m-auto h-[min(calc(100dvh-2rem),46rem)] w-[min(100vw-2rem,34rem)] flex-col overflow-hidden rounded-3xl border border-line bg-surface-strong p-0 text-fg shadow-2xl outline-none open:flex"
     >
+      {/* Title outside the scrolling settings: it stays on screen, and the
+          scrollbar starts below the top rounded corner instead of being
+          clipped by it (#174). */}
+      <div className="shrink-0 border-b border-line px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
+        <h2 id="levels-title" className="text-xl font-bold tracking-tight">
+          {t.levelSettings}
+        </h2>
+      </div>
+
       <div
         ref={scrollRef}
         tabIndex={-1}
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-5 outline-none sm:p-6"
       >
-        <h2 id="levels-title" className="text-xl font-bold tracking-tight">
-          {t.levelSettings}
-        </h2>
         <p className="text-xs text-muted">{t.settingsNote}</p>
 
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t.levelSettings}>
