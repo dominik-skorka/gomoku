@@ -15,6 +15,18 @@ if TYPE_CHECKING:
 
 _RADIUS = 2
 
+# Board.size is at most 25. Share frozen values across sizes and threads,
+# never the mutable candidate lists. No cache writes during search.
+_POOL_SIZE = 25
+_MOVES = tuple(tuple(Move(row=r, col=c) for c in range(_POOL_SIZE)) for r in range(_POOL_SIZE))
+
+
+def _move(row: int, col: int) -> Move:
+    if 0 <= row < _POOL_SIZE and 0 <= col < _POOL_SIZE:
+        return _MOVES[row][col]
+    # External BoardView implementations need not share Board's size limit.
+    return Move(row=row, col=col)
+
 
 def _get_candidates_python(board: BoardView, radius: int) -> list[Move]:
     """Pure-Python candidate generation."""
@@ -26,7 +38,7 @@ def _get_candidates_python(board: BoardView, radius: int) -> list[Move]:
                 nr, nc = r + dr, c + dc
                 if 0 <= nr < size and 0 <= nc < size and (nr, nc) not in board.occupied:
                     candidates.add((nr, nc))
-    return [Move(row=r, col=c) for r, c in sorted(candidates)]
+    return [_move(r, c) for r, c in sorted(candidates)]
 
 
 def get_candidate_moves(board: BoardView, radius: int = _RADIUS) -> list[Move]:
@@ -40,15 +52,14 @@ def get_candidate_moves(board: BoardView, radius: int = _RADIUS) -> list[Move]:
     occ_count = getattr(board, "occ_count", None)
     if occ_count == 0 or (occ_count is None and not board.occupied):
         center = board.size // 2
-        return [Move(row=center, col=center)]
+        return [_move(center, center)]
 
     from gomoku_brain.search_state import SearchState
 
     if radius == 2 and isinstance(board, SearchState):
         # SearchState at the default radius: reuse the zobrist-memoised
-        # scan context, and memoise the Move list alongside it — building
-        # a pydantic Move per candidate is the dominant cost of this
-        # function.  A copy is returned because callers slice / re-order.
+        # scan context and memoise the list alongside it. Return a copy
+        # because callers slice and reorder their candidates.
         from gomoku_brain.threat_detect import _scan_context
 
         ctx = _scan_context(board)
@@ -57,7 +68,7 @@ def get_candidate_moves(board: BoardView, radius: int = _RADIUS) -> list[Move]:
             moves = board._ctx_moves[ply]
             if moves is None:
                 _grid, _size, cand_arr, _dirs = ctx
-                moves = [Move(row=int(cand_arr[i, 0]), col=int(cand_arr[i, 1])) for i in range(cand_arr.shape[0])]
+                moves = [_move(int(cand_arr[i, 0]), int(cand_arr[i, 1])) for i in range(cand_arr.shape[0])]
                 board._ctx_moves[ply] = moves
             return list(moves)
 
@@ -69,7 +80,7 @@ def get_candidate_moves(board: BoardView, radius: int = _RADIUS) -> list[Move]:
 
         black, white, size = board_to_bitboard(board)
         result = get_candidates_bb(black, white, size, radius)
-        return [Move(row=int(result[i, 0]), col=int(result[i, 1])) for i in range(result.shape[0])]
+        return [_move(int(result[i, 0]), int(result[i, 1])) for i in range(result.shape[0])]
 
     from gomoku_brain.evaluate import _should_use_jit
 
@@ -80,7 +91,7 @@ def get_candidate_moves(board: BoardView, radius: int = _RADIUS) -> list[Move]:
         grid = board_to_grid(board)
         occ = occupied_coords(board)
         result = get_candidates_grid(grid, board.size, occ, radius)
-        return [Move(row=int(result[i, 0]), col=int(result[i, 1])) for i in range(result.shape[0])]
+        return [_move(int(result[i, 0]), int(result[i, 1])) for i in range(result.shape[0])]
 
     return _get_candidates_python(board, radius)
 
