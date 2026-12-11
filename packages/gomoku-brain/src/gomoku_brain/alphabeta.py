@@ -108,6 +108,23 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
 
             book_move = lookup_file_book(self._file_book, board, stone)
             if book_move is not None:
+                from gomoku_brain.threat_detect import _find_winning_move, probe_immediate
+
+                tactic, tag = probe_immediate(board, stone)
+                # With two winning cells no single block saves the game.
+                # Preserve the book choice unless the defence is forced.
+                if (
+                    tactic is not None
+                    and tag is not None
+                    and (
+                        tag == "instant_win"
+                        or _find_winning_move(board.place_stone(tactic, stone), stone.opponent()) is None
+                    )
+                ):
+                    if diag is not None:
+                        diag.decision_path = tag
+                        diag.chosen_move = tactic
+                    return tactic
                 logfire.info("File opening book: {move}", move=str(book_move))
         if book_move is None:
             book_move = lookup_opening_book(board, stone)
