@@ -433,9 +433,12 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
       tabIndex={-1}
       // A fixed height, so switching to a level with few settings does not
       // shrink the window; the settings scroll, the footer stays at the bottom.
-      className="m-auto h-[min(calc(100dvh-2rem),46rem)] w-[min(100vw-2rem,34rem)] overflow-y-auto overscroll-contain rounded-3xl border border-line bg-surface-strong p-0 text-fg shadow-2xl outline-none"
+      // The window clips instead of scrolling: a scroll container's own
+      // scrollbar ignores its border radius and would stick out of the rounded
+      // corners, while an inner one is clipped to them (#172).
+      className="m-auto h-[min(calc(100dvh-2rem),46rem)] w-[min(100vw-2rem,34rem)] flex-col overflow-hidden rounded-3xl border border-line bg-surface-strong p-0 text-fg shadow-2xl outline-none open:flex"
     >
-      <div className="flex min-h-full flex-col gap-4 p-5 pb-0 sm:p-6 sm:pb-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-5 sm:p-6">
         <h2 id="levels-title" className="text-xl font-bold tracking-tight">
           {t.levelSettings}
         </h2>
@@ -477,19 +480,19 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
           </div>
         )}
         {brains.data && level && <LevelEditor key={level.id} level={level} brains={brains.data} />}
+      </div>
 
-        {/* Footer stays on screen while the parameter list scrolls. */}
-        <div className="sticky bottom-0 -mx-5 mt-auto grid grid-cols-2 gap-2 border-t border-line bg-surface-strong px-5 py-4 sm:-mx-6 sm:flex sm:px-6">
-          <Button className="h-9 px-3 text-xs" onClick={resetAllLevels} disabled={Object.keys(changes).length === 0}>
-            {t.restoreAll}
-          </Button>
-          <Button className="h-9 px-3 text-xs" onClick={download} title="config.json">
-            {t.exportConfig}
-          </Button>
-          <Button variant="primary" className="col-span-2 sm:ml-auto" onClick={onClose}>
-            {t.close}
-          </Button>
-        </div>
+      {/* Footer outside the scrolling settings: it stays on screen and the scrollbar ends above it. */}
+      <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-line bg-surface-strong px-5 py-4 sm:flex sm:px-6">
+        <Button className="h-9 px-3 text-xs" onClick={resetAllLevels} disabled={Object.keys(changes).length === 0}>
+          {t.restoreAll}
+        </Button>
+        <Button className="h-9 px-3 text-xs" onClick={download} title="config.json">
+          {t.exportConfig}
+        </Button>
+        <Button variant="primary" className="col-span-2 sm:ml-auto" onClick={onClose}>
+          {t.close}
+        </Button>
       </div>
     </dialog>
   );
