@@ -528,8 +528,16 @@ Instead of evaluating all ~225 cells on a 15×15 board, only cells **within
 `radius`** of at least one occupied cell are considered.  On an empty board
 the center cell is returned.
 
-This reduces candidates from ~225 to ~10–40 in typical mid-game positions —
-a massive branching factor reduction critical for search performance.
+The candidate module creates a fixed tuple of 25 × 25 frozen `Move`
+values at import. All supported board sizes share these 625 coordinates
+for the module's lifetime. Threads only read the pool. Coordinates beyond
+that range from external `BoardView` implementations use ordinary `Move`
+construction without growing the pool.
+
+Each call still returns its own list in generator order. A caller can
+sort or trim the list without affecting other searches or the per-ply
+`SearchState` memo. Compare moves by value, regardless of how they were
+constructed.
 
 ---
 
