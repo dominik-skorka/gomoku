@@ -53,13 +53,14 @@ def test_proved_three_beats_the_horizon_move(shipped, symmetry):
     assert diag.chosen_move == move
 
 
-def test_mandatory_block_precedes_probe(shipped, monkeypatch):
-    # Replacing I10 with E5 gives Black an immediate five at E8.
+@pytest.mark.parametrize(("replace", "expected"), [("I5", "E8"), ("I10", "I10")])
+def test_immediate_tactics_precede_probe(shipped, monkeypatch, replace, expected):
+    # Black threatens E8. Vacating I10 also lets White win immediately.
     def unexpected(*args, **kwargs):
-        pytest.fail("the VCF defence must take precedence")
+        pytest.fail("immediate tactics must take precedence")
 
     monkeypatch.setattr("gomoku_brain.alphabeta.selective_pns", unexpected)
-    assert shipped.get_move(_position(PREFIX.replace("I10", "E5")), Stone.WHITE) == _move("E8", 0)
+    assert shipped.get_move(_position(PREFIX.replace(replace, "E5")), Stone.WHITE) == _move(expected, 0)
 
 
 @pytest.mark.parametrize("outcome", ["UNKNOWN", "DISPROVED"])
