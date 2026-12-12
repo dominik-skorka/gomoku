@@ -114,7 +114,7 @@ def validate_game(record: match.GameRecord, opening: list, index: int, black: bo
         type(record.opening) is not int
         or record.opening != index
         or record.a_is_black is not black
-        or record.moves[:7] != opening
+        or list(map(tuple, record.moves[:7])) != list(map(tuple, opening))
         or not 7 < len(record.moves) <= 150
     ):
         raise ValueError("Unexpected game, colour or opening")

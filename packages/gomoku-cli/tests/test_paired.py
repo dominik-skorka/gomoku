@@ -188,3 +188,41 @@ def test_workflow_contract():
         "needs: [prepare, batch]",
     ):
         assert part in workflow
+
+
+def test_resume_native_manifest_with_json_games(source):
+    manifest, batches, _, _ = source
+    manifest["openings"] = [[tuple(cell) for cell in line] for line in manifest["openings"]]
+    restored = actions.recover(CONFIG, manifest, 3)
+    assert restored["batches"]["alphabeta-0"] == batches["alphabeta-0"]
+
+
+def test_free_threaded_build_with_gil_fails_both_modes(monkeypatch):
+    import sys
+    import sysconfig
+
+    from gomoku_cli.match_worker import _runtime
+
+    monkeypatch.setattr(sysconfig, "get_config_var", lambda name: 1)
+    monkeypatch.setattr(sys, "_is_gil_enabled", lambda: True)
+    version = ".".join(map(str, sys.version_info[:3]))
+    for expected in [version, version + "t"]:
+        with pytest.raises(ValueError, match="GIL"):
+            _runtime(expected, {})
+
+
+def test_failed_batch_keeps_only_diagnostics(tmp_path, monkeypatch):
+    manifest, batches = fixture()
+    monkeypatch.chdir(tmp_path)
+
+    def invalid(*args, on_game, **kwargs):
+        games = [match.GameRecord(**g) for g in batches["alphabeta-0"]["games"]]
+        games[0].reason = "illegal move"
+        on_game(games[0])
+        return games
+
+    monkeypatch.setattr(match, "play_schedule", invalid)
+    with pytest.raises(ValueError, match="outcome"):
+        actions.play(CONFIG, manifest, "alphabeta-0", 3)
+    assert "illegal move" in Path("partial.jsonl").read_text()
+    assert not Path("checkpoint.json").exists()

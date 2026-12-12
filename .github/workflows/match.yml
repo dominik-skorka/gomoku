@@ -167,6 +167,14 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diagnostic-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.key }}
+          path: partial.jsonl
+          retention-days: 14
+          if-no-files-found: ignore
+
   aggregate:
     needs: [prepare, batch]
     if: always() && !cancelled() && needs.prepare.result == 'success'

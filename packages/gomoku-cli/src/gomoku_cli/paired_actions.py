@@ -159,7 +159,13 @@ def play(config: Comparison, manifest: Payload, key: str, run_id: int) -> None:
                 raise ValueError("Worker settings changed")
             runtime.append(worker.runtime)
 
-    games = match.play_schedule(*config.specs(brain), openings, ids, on_workers=record_workers)
+    # Partial games are diagnostic evidence only. Recovery reads checkpoint.json.
+    with Path("partial.jsonl").open("w") as stream:
+
+        def save_game(record: match.GameRecord) -> None:
+            print(json.dumps(asdict(record)), file=stream, flush=True)
+
+        games = match.play_schedule(*config.specs(brain), openings, ids, on_workers=record_workers, on_game=save_game)
     raw = [asdict(game) for game in games]
     payload = {
         "key": key,
