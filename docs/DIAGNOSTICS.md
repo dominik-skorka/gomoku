@@ -204,7 +204,8 @@ warm when they're disabled.
 After a main search, AlphaBeta scores every move from the applicable root
 generator after symmetry reduction, before any search ordering, pruning or
 branching cap. It evaluates the resulting position from the mover's
-perspective and keeps up to ten moves in descending static score order.
+perspective and keeps up to the configured number of moves (ten by default)
+in descending static score order.
 Ties retain generator order. This extra scoring runs only with diagnostics
 enabled. The search can choose a different move after looking ahead.
 In that case `alternative_best` records the first static candidate.
@@ -366,6 +367,16 @@ enabled = false          # Set to true for always-on diagnostics
 directory = "recordings" # Output directory
 top_candidates = 10      # Max candidate moves to record per entry
 ```
+
+AlphaBeta ranks all generated root candidates before recording the first
+`top_candidates` entries (default 10, range 1–50). Shorter lists are kept
+in full. Shortcuts such as opening-book moves can skip the ranking.
+This limit does not affect search width (`max_candidates`), move selection
+or `alternative_best`.
+
+For AlphaBeta, CLI play and match/review workers use the session limit
+unless the brain alias sets its own `top_candidates`. An explicit CLI
+override such as `alphabeta,top_candidates=3` takes precedence over both.
 
 ### CLI flags
 

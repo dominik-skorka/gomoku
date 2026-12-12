@@ -13,7 +13,7 @@ from gomoku.settings import GomokuSettings, KeyboardBrainSettings
 from gomoku_brain import BRAINS, available_brains, register_brain, resolve_brain
 from rich.console import Console
 
-from gomoku_cli.brain_spec import apply_overrides, parse_brain_spec
+from gomoku_cli.brain_spec import parse_brain_spec, resolve_session_brain
 from gomoku_cli.display import render_board, render_result
 from gomoku_cli.keyboard import KeyboardProvider
 
@@ -23,20 +23,14 @@ console = Console()
 register_brain("keyboard", KeyboardProvider, KeyboardBrainSettings)
 
 
-def _resolve(name: str, overrides: dict, settings: GomokuSettings) -> tuple[str, dict]:
-    """``(brain type, settings)`` of brain *name* with *overrides* applied."""
-    brain_type, kwargs = resolve_brain(name, settings.brains)
-    return brain_type, apply_overrides(BRAINS[brain_type].settings_cls, kwargs, overrides)
-
-
 def _make_provider(name: str, overrides: dict, settings: GomokuSettings) -> Player:
-    brain_type, kwargs = _resolve(name, overrides, settings)
+    brain_type, kwargs = resolve_session_brain(name, overrides, settings)
     return BRAINS[brain_type].brain_cls(**kwargs)
 
 
 def _player_settings(name: str, overrides: dict, settings: GomokuSettings) -> dict:
     """The settings dict a provider plays with."""
-    return _resolve(name, overrides, settings)[1]
+    return resolve_session_brain(name, overrides, settings)[1]
 
 
 @click.group()

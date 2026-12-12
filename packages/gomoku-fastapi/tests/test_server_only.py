@@ -147,3 +147,14 @@ class TestHelpers:
         assert "opening_book" in values["fallback"]  # the input is not changed
         assert "opening_book" not in public_schema(AlphaBetaBrainSettings)["properties"]
         assert "depth" in public_schema(AlphaBetaBrainSettings)["properties"]
+
+
+def test_diagnostics_limit_stays_out_of_public_brain_settings(client):
+    brains = client.get("/v1/brains").json()["brains"]
+    for brain in brains:
+        if brain["name"] in {"alphabeta", "threat"}:
+            assert "top_candidates" not in str(brain["settings_schema"])
+    assert "top_candidates" not in client.get("/v1/brains/alphabeta/settings").json()["settings"]
+    response = _move(client, "alphabeta", {"top_candidates": 3})
+    assert response.status_code == 422
+    assert response.json()["detail"]["server_only"] == ["top_candidates"]

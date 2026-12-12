@@ -502,6 +502,6 @@ enabled = false
 # Default: "recordings"
 directory = "recordings"
 
-# Maximum number of top candidate moves to record per move entry.
+# AlphaBeta recording limit after ranking. Search width is controlled separately by max_candidates.
 # Default: 10 | Valid range: 1–50
 top_candidates = 10

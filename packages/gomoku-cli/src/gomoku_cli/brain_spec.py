@@ -19,6 +19,7 @@ import tomllib
 import types
 from typing import Any, Union, get_args, get_origin
 
+from gomoku.settings import GomokuSettings
 from pydantic import BaseModel, ValidationError
 
 
@@ -156,3 +157,18 @@ def describe(overrides: dict[str, Any], prefix: str = "") -> str:
         else:
             parts.append(f"{prefix}{key}={value if not isinstance(value, bool) else str(value).lower()}")
     return ",".join(p for p in parts if p)
+
+
+def resolve_session_brain(name: str, overrides: dict[str, Any], settings: GomokuSettings) -> tuple[str, dict[str, Any]]:
+    """Apply CLI overrides over explicit alias settings, session limits and model defaults."""
+    from gomoku_brain import BRAINS, resolve_brain
+
+    brain_type, kwargs = resolve_brain(name, settings.brains)
+    model = BRAINS[brain_type].settings_cls
+    # Older revisions may lack the field. resolve_brain already filled model
+    # defaults, so only the raw alias tells us whether the limit was explicit.
+    if brain_type == "alphabeta" and "top_candidates" in model.model_fields:
+        alias = settings.brains.aliases().get(name)
+        if not isinstance(alias, dict) or "top_candidates" not in alias:
+            kwargs["top_candidates"] = settings.diagnostics.top_candidates
+    return brain_type, apply_overrides(model, kwargs, overrides)

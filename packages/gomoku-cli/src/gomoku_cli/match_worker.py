@@ -63,13 +63,12 @@ def main() -> None:
     from gomoku.board import Board
     from gomoku.models import Move, Stone
     from gomoku.settings import GomokuSettings
-    from gomoku_brain import BRAINS, resolve_brain
+    from gomoku_brain import BRAINS
 
-    from gomoku_cli.brain_spec import apply_overrides
+    from gomoku_cli.brain_spec import resolve_session_brain
 
     try:
-        brain_type, base_settings = resolve_brain(args.brain, GomokuSettings().brains)
-        base_settings = apply_overrides(BRAINS[brain_type].settings_cls, base_settings, json.loads(args.overrides))
+        brain_type, base_settings = resolve_session_brain(args.brain, json.loads(args.overrides), GomokuSettings())
     except ValueError as exc:
         pipe.write(json.dumps({"error": f"{type(exc).__name__}: {exc}"}) + "\n")
         return
