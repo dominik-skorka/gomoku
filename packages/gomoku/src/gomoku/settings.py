@@ -203,6 +203,12 @@ class AlphaBetaBrainSettings(BaseBrainSettings):
         description="Path to an opening book JSON file (server configuration only).",
         json_schema_extra=SERVER_ONLY,
     )
+    selective_pns_nodes: int = Field(
+        default=0,
+        ge=0,
+        le=1_000_000,
+        description="PNS budget for competing live threes after VCF checks. Requires vcf_depth > 0. Zero disables.",
+    )
     vcf_breaker_pns_nodes: int = Field(
         default=0,
         ge=0,

@@ -73,6 +73,11 @@ depth = 4
 # Default: 0 (disabled) | Valid range: 0–40 | Typical: 20
 vcf_depth = 20
 
+# After both VCF checks, probe competing live threes against counter-fours.
+# Up to 5 s, capped at half the remaining search time when limited.
+# Default: 0 (disabled) | Valid range: 0–1_000_000
+selective_pns_nodes = 200_000
+
 # When the opponent has a VCF, PNS budget per VCF breaker for checking it
 # leaves the opponent no other forced win (breakers tried best evaluation
 # first, vcf_breaker_time_s seconds in all).  0 picks by evaluation only.
@@ -173,7 +178,7 @@ time_limit_s = 120.0
 evaluator = "pattern_open3"
 
 # -----------------------------------------------------------------------------
-# Brain: alphabeta_depth_6 — Deeper alpha-beta variant (stronger, slower)
+# Brain: alphabeta_depth_6 — Deeper alpha-beta variant with more aggressive reductions
 # -----------------------------------------------------------------------------
 [brains.alphabeta_depth_6]
 type = "alphabeta"
@@ -183,6 +188,16 @@ depth = 6
 
 # Root-level VCF depth. Default: 0 | Typical: 20
 vcf_depth = 20
+
+# Root VCF can select a defence before the depth-6 search starts.
+# As in [brains.alphabeta], probe multiple breakers for follow-up threats.
+# The node budget applies per breaker and the time budget spans the probes.
+vcf_breaker_pns_nodes = 10_000
+vcf_breaker_time_s = 2.0
+probe_threads = 1
+
+# Use the same open-three bonus as [brains.alphabeta] in the main search.
+evaluator = "pattern_open3"
 
 # Quiescence VCF depth. Default: 0
 # Compromise: 6 gives meaningful tactical vision without blowing the time budget.
