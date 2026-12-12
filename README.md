@@ -315,6 +315,55 @@ benchmark below runs on the same pull requests (`.github/workflows/perf.yml`).
 Results are in the run summary and as `review.json` / `match.json` /
 `bench-*.json` artifacts.
 
+#### Resumable paired comparisons
+
+Run **Strength match** manually. The default `legacy` mode uses `base` and
+`games` as before. In paired modes, select a trusted workflow branch and
+supply the full 40-character engine commit from master history as `base`.
+Both sides use that revision and its TOML. The CLI, locked environment and
+opening generator come from the selected workflow commit.
+
+| Input | Meaning |
+| --- | --- |
+| `mode` | `alphabeta`, `threat`, `both`, or `smoke` |
+| `paired_games` | Even games per brain, 2–300, default 4 |
+| `batch` | 1–15 opening pairs per job, default 15, at most 100 jobs total |
+| `threads_a`, `threads_b` | Override only probe_threads, 1–64, defaults 1 and 4 |
+| `seed` | 0–4294967295, default 1 |
+| `python` | 3.14.10t (default) or 3.14.10 with the engine JIT enabled |
+| `resume` | Previous completed, failed or cancelled run ID, blank for a fresh run |
+
+For example, the following smoke dispatch plays one pair per brain after
+six review games per brain. FAIL blocks the comparison. WARN is recorded.
+
+```bash
+gh workflow run match.yml --ref master -f mode=smoke -f base=65c2bef590455d653326f2e93f0f650ede6b3715
+```
+
+Smoke uses four games per brain in one-pair batches. After the deliberate
+pause, repeat the dispatch with `-f resume=RUN_ID` to play the second pair.
+For a full comparison choose `both`, `paired_games=300` and `batch=15`.
+Each of the 20 jobs runs one game at a time on standard Ubuntu runners,
+up to four jobs in parallel. Both colours of each opening share a runner.
+Runner variation can affect timed choices. Check public-repository billing
+and runner availability before dispatching long comparisons.
+
+**Recovery.** Use a fresh dispatch on the same ref and unchanged workflow
+commit with identical comparison inputs and the latest source run ID.
+Use this procedure instead of GitHub's rerun button. Keep the successful
+plan artifact and completed batch artifacts for up to 14 days. The plan
+includes the review evidence and any previously recovered games.
+An interrupted job can lose its whole batch. If preparation failed, evidence
+expired, or validation fails, start a fresh comparison. Never combine samples
+from incompatible runs.
+
+Inspect the aggregate job summary and download the `combined` artifact for
+the full records. Partial runs report coverage only. Each brain uses the
+original paired estimator across every global opening ID. Positive B−A Elo
+favours B. For #189 the unrounded lower 95% bound must exceed −20 Elo.
+The legacy weaker-engine test is a separate criterion. Smoke samples serve
+only to verify the workflow.
+
 ### `bench` — Catch speed regressions
 
 ```bash

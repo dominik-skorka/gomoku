@@ -153,7 +153,16 @@ def main() -> None:
     warm += [[centre + 1, centre + 1], [centre - 1, centre]]
     brain_for({}).get_move(*position(warm))
 
-    pipe.write(json.dumps({"ready": True, "brain": args.brain}) + "\n")
+    ready: dict[str, Any] = {"ready": True, "brain": args.brain}
+    if expected := os.environ.get("GOMOKU_MATCH_PYTHON"):
+        from gomoku_brain.evaluate import _should_use_jit
+
+        version = ".".join(map(str, sys.version_info[:3])) + ("" if sys._is_gil_enabled() else "t")
+        if version != expected or not _should_use_jit():
+            pipe.write(json.dumps({"error": f"Expected {expected} with JIT, got {version}"}) + "\n")
+            return
+        ready["runtime"] = {"python": version, "jit": True, "cpu": os.cpu_count(), "settings": base_settings}
+    pipe.write(json.dumps(ready) + "\n")
 
     for line in sys.stdin:
         line = line.strip()

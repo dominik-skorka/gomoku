@@ -223,6 +223,7 @@ class Engine:
             bufsize=1,
         )
         ready = self._read(timeout_s=600.0)  # start-up includes JIT compilation
+        self.runtime = ready.get("runtime")
         if "error" in ready:
             self.close()
             msg = f"Engine {spec.label}: {ready['error']}"
@@ -427,11 +428,38 @@ def run_match(
     """Play *games* games (rounded up to an even number) and return them."""
     pairs = (games + 1) // 2
     openings = generate_openings(pairs, seed, size, opening_stones, opening_spread, quiet_openings)
+    return play_schedule(
+        spec_a,
+        spec_b,
+        openings,
+        range(pairs),
+        size=size,
+        max_moves=max_moves,
+        jobs=jobs,
+        move_timeout_s=move_timeout_s,
+        on_game=on_game,
+    )
+
+
+def play_schedule(
+    spec_a: EngineSpec,
+    spec_b: EngineSpec,
+    openings: list[list[tuple[int, int]]],
+    pair_ids: range,
+    *,
+    on_workers: Callable[[Engine, Engine], None] | None = None,
+    size: int = 15,
+    max_moves: int = 150,
+    jobs: int = 1,
+    move_timeout_s: float = 600.0,
+    on_game: Callable[[GameRecord], None] | None = None,
+) -> list[GameRecord]:
+    """Play complete colour pairs, preserving their IDs in the full opening list."""
     repo = find_repo()
     source_a = resolve_source(spec_a, repo)
     source_b = resolve_source(spec_b, repo)
 
-    schedule = [(i, a_black) for i in range(pairs) for a_black in (True, False)]
+    schedule = [(i, a_black) for i in pair_ids for a_black in (True, False)]
     local = threading.local()
     engines: list[Engine] = []
     lock = threading.Lock()
@@ -441,6 +469,8 @@ def run_match(
             created = (Engine(spec_a, source_a, size, move_timeout_s), Engine(spec_b, source_b, size, move_timeout_s))
             with lock:
                 engines.extend(created)
+            if on_workers:
+                on_workers(*created)
             local.pair = created
         return local.pair
 

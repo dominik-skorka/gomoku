@@ -11,19 +11,47 @@ on:
   workflow_dispatch:
     inputs:
       base:
-        description: "Baseline revision"
+        description: "Legacy baseline or required full engine SHA for paired mode"
         default: "origin/master"
       games:
-        description: "Games (even)"
+        description: "Legacy games (even)"
         default: "300"
+      mode:
+        type: choice
+        description: "Legacy match or paired comparison (smoke pauses after one batch per brain)"
+        options: [legacy, smoke, alphabeta, threat, both]
+        default: legacy
+      paired_games:
+        description: "Even games per brain for paired mode"
+        default: "4"
+      batch:
+        description: "Pairs per batch (smoke uses one)"
+        default: "15"
+      seed:
+        description: "Opening seed"
+        default: "1"
+      threads_a:
+        description: "A probe threads"
+        default: "1"
+      threads_b:
+        description: "B probe threads"
+        default: "4"
+      python:
+        type: choice
+        description: "Paired worker Python"
+        options: ["3.14.10t", "3.14.10"]
+        default: "3.14.10t"
+      resume:
+        description: "Optional source run ID for a new paired dispatch"
+        required: false
 
 concurrency:
-  group: match-${{ github.event.pull_request.number || github.ref }}
+  group: match-${{ (github.event_name == 'workflow_dispatch' && inputs.mode != 'legacy' && github.run_id) || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   match:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'match'
+    if: (github.event_name == 'workflow_dispatch' && inputs.mode == 'legacy') || github.event.label.name == 'match'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
@@ -65,3 +93,98 @@ jobs:
             review.json
             match.json
           if-no-files-found: ignore
+
+  prepare:
+    name: paired-plan
+    if: github.event_name == 'workflow_dispatch' && inputs.mode != 'legacy'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions: &read
+      contents: read
+      actions: read
+    outputs:
+      keys: ${{ steps.plan.outputs.keys }}
+    env: &comparison
+      MATCH_INPUTS: ${{ toJSON(inputs) }}
+      UV_PYTHON: ${{ inputs.python }}
+      PYTHONHASHSEED: "1"
+    steps:
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - &uv
+        uses: astral-sh/setup-uv@v5
+      - &sync
+        run: uv sync --all-packages --frozen
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --frozen python -m gomoku_cli.paired_actions prepare
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-review
+          path: review-*.json
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-${{ github.run_id }}-${{ github.run_attempt }}-plan
+          path: checkpoint.json
+          retention-days: 14
+          if-no-files-found: error
+
+  batch:
+    name: paired-${{ matrix.key }}
+    needs: prepare
+    if: needs.prepare.outputs.keys != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions: *read
+    env: *comparison
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        key: ${{ fromJSON(needs.prepare.outputs.keys) }}
+    steps:
+      - *checkout
+      - *uv
+      - *sync
+      - &plan
+        uses: actions/download-artifact@v4
+        with:
+          name: paired-${{ github.run_id }}-${{ github.run_attempt }}-plan
+          path: plan
+      - env:
+          BATCH_KEY: ${{ matrix.key }}
+        run: uv run --frozen python -m gomoku_cli.paired_actions play
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.key }}
+          path: checkpoint.json
+          retention-days: 14
+          if-no-files-found: error
+
+  aggregate:
+    needs: [prepare, batch]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions: *read
+    env: *comparison
+    steps:
+      - *checkout
+      - *uv
+      - *sync
+      - *plan
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --frozen python -m gomoku_cli.paired_actions aggregate
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('combined.json') != ''
+        with:
+          name: combined
+          path: combined.json
+          retention-days: 14
+          if-no-files-found: error
