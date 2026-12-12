@@ -74,7 +74,7 @@ depth = 4
 vcf_depth = 20
 
 # After both VCF checks, probe competing live threes against counter-fours.
-# At most 5 s per probe, separate from the main search deadline.
+# Up to 5 s, capped at half the remaining search time when limited.
 # Default: 0 (disabled) | Valid range: 0–1_000_000
 selective_pns_nodes = 200_000
 

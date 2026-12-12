@@ -33,7 +33,7 @@ from gomoku_brain.threat_detect import _find_winning_move
 from gomoku_brain.threat_search import _vcf, classify_vcf_breakers
 
 
-def selective_pns(board: Board, stone: Stone, nodes: int) -> Move | None:
+def selective_pns(board: Board, stone: Stone, nodes: int, deadline: float) -> Move | None:
     """Check competing live-three attacks when counter-fours can hide a win.
 
     Called only after both root VCF checks. Count distinct attack cells:
@@ -50,7 +50,12 @@ def selective_pns(board: Board, stone: Stone, nodes: int) -> Move | None:
     if len(attacks) < 2:
         return None
 
-    status, move = pns_threat_status(board, stone, max_nodes=nodes, max_time_s=5.0)
+    # Reserve half the remaining search time for ordinary search if
+    # the proof is inconclusive. The solver checks time between expansions.
+    budget = min(5.0, (deadline - time.monotonic()) / 2) if deadline else 5.0
+    if budget <= 0:
+        return None
+    status, move = pns_threat_status(board, stone, max_nodes=nodes, max_time_s=budget)
     return move if status is PNSStatus.PROVED else None
 
 

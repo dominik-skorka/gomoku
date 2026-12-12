@@ -94,4 +94,4 @@ def test_gate_requires_counter_four_and_distinct_attacks(monkeypatch, counter, d
     monkeypatch.setattr("gomoku_brain.threat_detect._has_any_four_threat", lambda *args: counter)
     monkeypatch.setattr("gomoku_brain.threat_detect._find_three_threats", threes)
     monkeypatch.setattr("gomoku_brain.pns.pns_threat_status", unexpected)
-    assert selective_pns(_position(PREFIX), Stone.WHITE, 42) is None
+    assert selective_pns(_position(PREFIX), Stone.WHITE, 42, 0.0) is None

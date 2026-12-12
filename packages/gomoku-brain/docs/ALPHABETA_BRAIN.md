@@ -72,9 +72,10 @@ alpha-beta reaches the winning continuation. The filter can miss wins.
 It only decides whether to start PNS, which searches its usual threat space.
 
 Only a `PROVED` result with a move short-circuits the search (`pns_win`).
-Otherwise iterative deepening starts normally. The probe has its own 5 s
-deadline before the main search timer starts. A move can therefore take
-longer than `time_limit_s`. Only the shipped depth-4 profile enables this
+Otherwise iterative deepening starts normally. The probe gets up to 5 s,
+limited to half the remaining `time_limit_s` when set. Iterative deepening
+uses the same deadline, including any API cap. Earlier VCF checks stay
+outside this deadline. Only the shipped depth-4 profile enables this
 probe. The depth-6 profile and Threat fallback leave it off.
 
 In [#195](https://github.com/dominik-skorka/gomoku/issues/195#issuecomment-7650670754),
@@ -450,7 +451,7 @@ separately.
 | `lmr` | false | — | Enable Late Move Reduction | Later moves searched at reduced depth |
 | `lmr_threshold` | 3 | 2–10 | Move index where LMR starts | Lower = more aggressive pruning |
 | `lmr_min_depth` | 3 | 2–10 | Minimum depth to apply LMR | Lower = LMR at shallower nodes too |
-| `time_limit_s` | 0.0 | 0–600 | Iterative deepening deadline in seconds after root checks | 0 = unlimited; aborts ID early |
+| `time_limit_s` | 0.0 | 0–600 | Shared selective PNS and search deadline in seconds after VCF | 0 = unlimited; aborts ID early |
 | `opening_book` | `""` | — | Path to opening book JSON file | Valid file hits yield to immediate wins and unique forced blocks |
 
 ### Early-game parameters
