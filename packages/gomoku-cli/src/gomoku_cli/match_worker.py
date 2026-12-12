@@ -68,8 +68,12 @@ def main() -> None:
     from gomoku_cli.brain_spec import apply_overrides
 
     try:
-        brain_type, base_settings = resolve_brain(args.brain, GomokuSettings().brains)
+        local_settings = GomokuSettings()
+        brain_type, base_settings = resolve_brain(args.brain, local_settings.brains)
         base_settings = apply_overrides(BRAINS[brain_type].settings_cls, base_settings, json.loads(args.overrides))
+        # Carry the session's recording limit into the brain (issue #192).
+        if "top_candidates" in BRAINS[brain_type].settings_cls.model_fields:
+            base_settings.setdefault("top_candidates", local_settings.diagnostics.top_candidates)
     except ValueError as exc:
         pipe.write(json.dumps({"error": f"{type(exc).__name__}: {exc}"}) + "\n")
         return

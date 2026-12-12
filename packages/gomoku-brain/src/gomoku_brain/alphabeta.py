@@ -295,7 +295,12 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 sc = self._evaluate(trial, stone)
                 scored_cands.append((sc, m))
             scored_cands.sort(key=lambda x: x[0], reverse=True)
-            diag.top_candidates = [CandidateInfo(move=m, score=sc, score_type="eval") for sc, m in scored_cands[:10]]
+            # The recorded ranking follows the configured limit (`diagnostics.top_candidates`
+            # carried into the brain settings); issue #192.
+            diag.top_candidates = [
+                CandidateInfo(move=m, score=sc, score_type="eval")
+                for sc, m in scored_cands[: self.settings.top_candidates]
+            ]
             # Alternative-best: the top-ranked candidate when it differs
             # from the move we actually chose.  Analyzers flag this as a
             # potential blunder when the gap is large.

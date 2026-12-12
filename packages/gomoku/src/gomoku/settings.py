@@ -169,6 +169,12 @@ class AlphaBetaBrainSettings(BaseBrainSettings):
     """Settings for the alpha-beta brain."""
 
     depth: int = Field(default=4, ge=1, le=10)
+    top_candidates: int = Field(
+        default=10,
+        ge=1,
+        le=50,
+        description="Candidates the diagnostics ranking records per decision (issue #192).",
+    )
     vcf_depth: int = Field(default=0, ge=0, le=40)
     qs_vcf_depth: int = Field(default=0, ge=0, le=40)
     threat_ordering: bool = Field(default=True)

@@ -24,9 +24,20 @@ register_brain("keyboard", KeyboardProvider, KeyboardBrainSettings)
 
 
 def _resolve(name: str, overrides: dict, settings: GomokuSettings) -> tuple[str, dict]:
-    """``(brain type, settings)`` of brain *name* with *overrides* applied."""
+    """``(brain type, settings)`` of brain *name* with *overrides* applied.
+
+    A brain that records a candidate ranking takes its limit from this
+    session's ``diagnostics.top_candidates``, so the configured value
+    reaches the recorder (issue #192). An explicit ``top_candidates`` in
+    the brain alias or in *overrides* wins over the diagnostics setting.
+    """
     brain_type, kwargs = resolve_brain(name, settings.brains)
-    return brain_type, apply_overrides(BRAINS[brain_type].settings_cls, kwargs, overrides)
+    validated = apply_overrides(BRAINS[brain_type].settings_cls, kwargs, overrides)
+    if "top_candidates" in BRAINS[brain_type].settings_cls.model_fields:
+        alias = settings.brains.aliases().get(name) or {}
+        if "top_candidates" not in overrides and "top_candidates" not in alias:
+            validated["top_candidates"] = settings.diagnostics.top_candidates
+    return brain_type, validated
 
 
 def _make_provider(name: str, overrides: dict, settings: GomokuSettings) -> Player:
