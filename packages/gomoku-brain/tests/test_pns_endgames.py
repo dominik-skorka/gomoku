@@ -41,3 +41,29 @@ def test_proved_move_wins_against_every_reply(rows, expected, use_jit, monkeypat
         assert values[move] == 1
     else:
         assert status is PNSStatus.DISPROVED
+
+
+@pytest.mark.parametrize("use_jit", [False, True])
+def test_forced_blocks_leave_unresolved_replies_at_the_node_limit(use_jit, monkeypatch):
+    """Either extension of XXX.. forces the other cell, then the line is dead."""
+    from gomoku_brain.search_state import SearchState
+
+    monkeypatch.setattr(evaluate, "_use_jit", use_jit)
+    monkeypatch.setattr(threat_detect, "_SCAN_KIT", None)
+    board = Board(size=5)
+    for row, col, stone in (
+        (2, 0, Stone.BLACK),
+        (0, 0, Stone.WHITE),
+        (2, 1, Stone.BLACK),
+        (0, 4, Stone.WHITE),
+        (2, 2, Stone.BLACK),
+    ):
+        board = board.place_stone(Move(row=row, col=col), stone)
+    state = SearchState.from_board(board, Stone.BLACK)
+    initial = state.ply, state.zobrist, state.grid.tobytes()
+
+    # Root, two extensions and two forced blocks. Neither block alone
+    # proves or disproves the attack until the continuation is searched.
+    for budget, expected in ((5, PNSStatus.UNKNOWN), (6, PNSStatus.DISPROVED)):
+        assert pns_threat_status(state, Stone.BLACK, max_nodes=budget) == (expected, None)
+        assert (state.ply, state.zobrist, state.grid.tobytes()) == initial
