@@ -25,7 +25,7 @@ from gomoku_brain.alphabeta_ordering import (
     _split_threats,
 )
 from gomoku_brain.alphabeta_quiescence import EvalCache, QuiesceCtx, quiesce
-from gomoku_brain.alphabeta_root import root_vcf
+from gomoku_brain.alphabeta_root import root_vcf, selective_pns
 from gomoku_brain.base import Brain
 from gomoku_brain.brain_base import BrainSession
 from gomoku_brain.opening import deduplicate_by_symmetry, lookup_opening_book
@@ -156,6 +156,14 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                     diag.chosen_move = vcf_move
                     diag.notes.append(f"VCF found at depth {self.settings.vcf_depth}")
                 return vcf_move
+
+            if self.settings.selective_pns_nodes:
+                attack = selective_pns(board, stone, self.settings.selective_pns_nodes)
+                if attack is not None:
+                    if diag is not None:
+                        diag.decision_path = "pns_win"
+                        diag.chosen_move = attack
+                    return attack
 
         # -- Build the mutable SearchState used throughout the search ---
         # make/unmake on this single object replaces per-node Board /

@@ -33,6 +33,27 @@ from gomoku_brain.threat_detect import _find_winning_move
 from gomoku_brain.threat_search import _vcf, classify_vcf_breakers
 
 
+def selective_pns(board: Board, stone: Stone, nodes: int) -> Move | None:
+    """Check competing live-three attacks when counter-fours can hide a win.
+
+    Called only after both root VCF checks. Count distinct attack cells:
+    a double three at a single cell is just one candidate. A failed or
+    incomplete proof leaves ordinary alpha-beta selection unchanged.
+    """
+    from gomoku_brain.pns import PNSStatus, pns_threat_status
+    from gomoku_brain.threat_detect import _find_three_threats, _has_any_four_threat, _scan_context
+
+    ctx = _scan_context(board)
+    if not _has_any_four_threat(board, stone.opponent(), ctx):
+        return None
+    attacks = {(m.row, m.col) for m, _ in _find_three_threats(board, stone, ctx)}
+    if len(attacks) < 2:
+        return None
+
+    status, move = pns_threat_status(board, stone, max_nodes=nodes, max_time_s=5.0)
+    return move if status is PNSStatus.PROVED else None
+
+
 def root_vcf(
     board: Board,
     stone: Stone,

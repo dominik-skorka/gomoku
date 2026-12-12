@@ -73,6 +73,11 @@ depth = 4
 # Default: 0 (disabled) | Valid range: 0–40 | Typical: 20
 vcf_depth = 20
 
+# After both VCF checks, probe competing live threes against counter-fours.
+# At most 5 s per probe, separate from the main search deadline.
+# Default: 0 (disabled) | Valid range: 0–1_000_000
+selective_pns_nodes = 200_000
+
 # When the opponent has a VCF, PNS budget per VCF breaker for checking it
 # leaves the opponent no other forced win (breakers tried best evaluation
 # first, vcf_breaker_time_s seconds in all).  0 picks by evaluation only.

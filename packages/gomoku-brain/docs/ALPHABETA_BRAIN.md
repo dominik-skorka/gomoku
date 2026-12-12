@@ -62,12 +62,34 @@ scoped negative, not a proof that the breaker is safe (quiet moves are
 outside the threat space).  A probe that runs out of budget or is stopped
 proves nothing.
 
+### Selective root PNS
+
+After both VCF checks return no move, `selective_pns_nodes > 0` enables
+one additional proof search. It requires two distinct moves creating a
+live straight three and at least one opponent four-threat move (including
+split fours). These counterattacks can consume the extensions before
+alpha-beta reaches the winning continuation. The filter can miss wins.
+It only decides whether to start PNS, which searches its usual threat space.
+
+Only a `PROVED` result with a move short-circuits the search (`pns_win`).
+Otherwise iterative deepening starts normally. The probe has its own 5 s
+deadline before the main search timer starts. A move can therefore take
+longer than `time_limit_s`. Only the shipped depth-4 profile enables this
+probe. The depth-6 profile and Threat fallback leave it off.
+
+In [#195](https://github.com/dominik-skorka/gomoku/issues/195#issuecomment-7650670754),
+White's I8 survives the root cap but loses to H8 in the depth-4 evaluation.
+The independently checked strategy after I8 includes a split four and a
+later live three beyond the ordinary quiescence search.
+
 ---
 
 ## Architecture
 
 ```
 get_move()
+│
+├── Opening book, root VCF checks, optional selective PNS
 │
 ├── Create shared state: TT, history table, eval cache
 │
@@ -416,6 +438,7 @@ separately.
 | --------- | ------- | ----- | -------- | -------------------- |
 | `depth` | 4 | 1–10 | Maximum search depth (plies) | Stronger but exponentially slower |
 | `vcf_depth` | 0 | 0–40 | Root-level VCF pre-check depth | Detects forced wins before main search |
+| `selective_pns_nodes` | 0 | 0–1,000,000 | Root PNS after VCF checks (requires `vcf_depth > 0`) | 200,000 for the depth-4 profile, 0 disables |
 | `vcf_breaker_pns_nodes` | 0 | 0–1,000,000 | When the opponent has a VCF: PNS budget per breaker for checking it leaves no other forced win (0: pick the best-evaluated breaker) | Fewer breakers that still lose to three-threats; `gomoku.toml` uses 10,000 (+56 Elo) |
 | `vcf_breaker_time_s` | 2.0 | 0.1–60 | Time cap for all breaker probes of one move | Probes more breakers |
 | `probe_threads` | 1 | 1–64 | Threads probing breakers in parallel; the breaker picked is the one a single thread would pick from the same results | More breakers probed in time, on a free-threaded Python (`python3.14t`) only |
@@ -427,7 +450,7 @@ separately.
 | `lmr` | false | — | Enable Late Move Reduction | Later moves searched at reduced depth |
 | `lmr_threshold` | 3 | 2–10 | Move index where LMR starts | Lower = more aggressive pruning |
 | `lmr_min_depth` | 3 | 2–10 | Minimum depth to apply LMR | Lower = LMR at shallower nodes too |
-| `time_limit_s` | 0.0 | 0–600 | Hard wall-clock cap per move (seconds) | 0 = unlimited; aborts ID early |
+| `time_limit_s` | 0.0 | 0–600 | Iterative deepening deadline in seconds after root checks | 0 = unlimited; aborts ID early |
 | `opening_book` | `""` | — | Path to opening book JSON file | Valid file hits yield to immediate wins and unique forced blocks |
 
 ### Early-game parameters
@@ -463,7 +486,7 @@ cells add little value.
 | Default / balanced        | `depth=4, vcf_depth=20, threat_ordering=true`     |
 | Tactical strength         | `depth=4, vcf_depth=20, qs_vcf_depth=12, threat_extensions=2` |
 | Maximum strength          | `depth=6, vcf_depth=20, qs_vcf_depth=6, lmr=true, null_move_pruning=true, time_limit_s=120` |
-| Timed tournament          | Set `time_limit_s` to ensure moves finish within budget |
+| Timed tournament          | Allow for pre-checks in addition to `time_limit_s` |
 
 > **Note:** Each additional depth level roughly multiplies search time by the
 > effective branching factor (~8–15 with pruning).  The improvements (TT,
