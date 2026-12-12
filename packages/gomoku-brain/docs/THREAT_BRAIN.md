@@ -352,6 +352,12 @@ function PNS(board, attacker, max_nodes):
   instead of all candidates (~100+), keeping the tree tractable.
 - **Immediate-win pruning**: If any child is an immediate five-in-a-row,
   expansion stops early.
+- **Immediate wins after defence**: If the attacker has no winning cell,
+  adding a defender stone cannot create one. After a forced block, the
+  check for a second winning cell already covers the resulting position.
+  In both cases a new nonterminal OR child starts at 1/1 without another
+  scan. Shared children retain their proof numbers. This reasoning applies
+  only to the attacker. The defender can still complete five with the reply.
 - **Defender-win pruning**: At AND nodes, if a defender move creates an
   immediate five for the defender, that single child disproves the subtree.
 

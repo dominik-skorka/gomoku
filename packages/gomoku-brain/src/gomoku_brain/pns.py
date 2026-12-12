@@ -589,8 +589,8 @@ def _expand(
                     # (rare but possible: defender had own 4-in-a-row through
                     # the block cell).  Disprove this OR-child.
                     _mark(child, False)
-                elif is_new:
-                    _evaluate_leaf(child, state, attacker, ctx)
+                # The post-block scan already ruled out an attacker win.
+                # New OR children start at 1/1, transpositions keep their values.
                 _link(node, child, atk_win)
                 _update_ancestors(node)
                 return created
@@ -617,8 +617,8 @@ def _expand(
                     _link(node, child, cand)
                     _update_ancestors(node)
                     return created
-                if is_new:
-                    _evaluate_leaf(child, state, attacker, ctx)
+                # No attacker win existed before this reply. Adding a defender
+                # stone cannot create one, so a new OR child stays at 1/1.
                 _link(node, child, cand)
             finally:
                 state.unmake()
