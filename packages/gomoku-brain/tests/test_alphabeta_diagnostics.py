@@ -143,14 +143,15 @@ def _record(brain, board, stone):
     return diag
 
 
-def test_rank_all_root_candidates_before_truncating():
+@pytest.mark.parametrize("limit", [1, 3, 10, 20, 50])
+def test_rank_all_root_candidates_before_truncating(limit):
     root = Path(__file__).resolve().parents[3]
     corpus = root / "packages/gomoku-cli/src/gomoku_cli/bench_positions.json"
     board, stone = _position(json.loads(corpus.read_text())["positions"][3]["moves"])
     settings = tomllib.loads((root / "gomoku.toml").read_text())["brains"]["alphabeta"]
     settings.pop("type")
     settings["time_limit_s"] = 0
-    brain = AlphaBetaBrain(**settings)
+    brain = AlphaBetaBrain(top_candidates=limit, **settings)
     chosen = brain.get_move(board, stone)
     diag = _record(brain, board, stone)
     assert diag.chosen_move == chosen
@@ -166,7 +167,7 @@ def test_rank_all_root_candidates_before_truncating():
     scores.sort(key=lambda pair: pair[1], reverse=True)
     assert len(scores) == 102
     assert scores[0] == (Move(row=11, col=4), 3050)
-    assert [(entry.move, entry.score) for entry in diag.top_candidates] == scores[:10]
+    assert [(entry.move, entry.score) for entry in diag.top_candidates] == scores[:limit]
     assert diag.alternative_best == (diag.top_candidates[0] if chosen != scores[0][0] else None)
 
 

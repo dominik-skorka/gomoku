@@ -173,6 +173,7 @@ class AlphaBetaBrainSettings(BaseBrainSettings):
         default=10,
         ge=1,
         le=50,
+        json_schema_extra=SERVER_ONLY,
         description="Candidates the diagnostics ranking records per decision (issue #192).",
     )
     vcf_depth: int = Field(default=0, ge=0, le=40)
