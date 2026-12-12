@@ -62,3 +62,39 @@ class TestBuildBrain:
     def test_zero_disables_cap(self):
         brain = build_brain("alphabeta", {"time_limit_s": 100.0}, _settings(0.0))
         assert brain.settings.time_limit_s == 100.0
+
+
+def test_selective_pns_shares_server_deadline(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+    from gomoku.board import Board
+    from gomoku.models import Move, Stone
+    from gomoku_brain import alphabeta, alphabeta_root
+    from gomoku_brain.pns import PNSStatus
+
+    brain = build_brain("alphabeta", {"vcf_depth": 20, "selective_pns_nodes": 200000}, _settings(0.1))
+    clock = SimpleNamespace(now=10.0)
+    timer = SimpleNamespace(monotonic=lambda: clock.now)
+    monkeypatch.setattr(alphabeta, "time", timer)
+    monkeypatch.setattr(alphabeta_root, "time", timer)
+    monkeypatch.setattr(alphabeta, "lookup_opening_book", lambda *_: None)
+    monkeypatch.setattr(alphabeta, "root_vcf", lambda *_: None)
+    monkeypatch.setattr("gomoku_brain.threat_detect._has_any_four_threat", lambda *_: True)
+    moves = [Move(row=7, col=c) for c in (7, 8)]
+    monkeypatch.setattr("gomoku_brain.threat_detect._find_three_threats", lambda *_: [(m, []) for m in moves])
+    budgets = []
+
+    def unresolved(*args, max_time_s, **kwargs):
+        budgets.append(max_time_s)
+        clock.now += max_time_s
+        return PNSStatus.UNKNOWN, None
+
+    def search(*args, deadline, **kwargs):
+        assert deadline == pytest.approx(10.1)
+        return 100000.0, moves[0]
+
+    monkeypatch.setattr("gomoku_brain.pns.pns_threat_status", unresolved)
+    monkeypatch.setattr(alphabeta.AlphaBetaBrain, "_alphabeta", search)
+    assert brain.get_move(Board(size=15), Stone.BLACK) == moves[0]
+    assert budgets == pytest.approx([0.05])

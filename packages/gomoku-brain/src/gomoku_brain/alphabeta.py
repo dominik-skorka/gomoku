@@ -25,7 +25,7 @@ from gomoku_brain.alphabeta_ordering import (
     _split_threats,
 )
 from gomoku_brain.alphabeta_quiescence import EvalCache, QuiesceCtx, quiesce
-from gomoku_brain.alphabeta_root import root_vcf
+from gomoku_brain.alphabeta_root import root_vcf, selective_pns
 from gomoku_brain.base import Brain
 from gomoku_brain.brain_base import BrainSession
 from gomoku_brain.opening import deduplicate_by_symmetry, lookup_opening_book
@@ -157,6 +157,18 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                     diag.notes.append(f"VCF found at depth {self.settings.vcf_depth}")
                 return vcf_move
 
+        # Share the effective time limit (including the API cap) across
+        # selective PNS and iterative deepening. Zero means unlimited.
+        limit = self.settings.time_limit_s
+        deadline = time.monotonic() + limit if limit > 0 else 0.0
+        if self.settings.vcf_depth > 0 and self.settings.selective_pns_nodes:
+            attack = selective_pns(board, stone, self.settings.selective_pns_nodes, deadline)
+            if attack is not None:
+                if diag is not None:
+                    diag.decision_path = "pns_win"
+                    diag.chosen_move = attack
+                return attack
+
         # -- Build the mutable SearchState used throughout the search ---
         # make/unmake on this single object replaces per-node Board /
         # _GridBoard allocations.  All helpers duck-type it via
@@ -173,11 +185,6 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         )
         prev_score: float | None = None
         aspiration_resets = 0
-
-        # Time management: 0 means unlimited.  Deadline is independent
-        # of the brain_session timer because it gates the search itself
-        # (not just diagnostics reporting).
-        deadline = (time.monotonic() + self.settings.time_limit_s) if self.settings.time_limit_s > 0 else 0.0
 
         # Static eval before the move (for diagnostics).
         if diag is not None:
