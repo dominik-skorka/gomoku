@@ -172,7 +172,12 @@ When the attacker plays a three-threat, the defender's response set includes:
    defender, creates a new four-threat.  This catches moves like creating a
    counter-four from a distant cell, which the original VCT missed.
 
-The expanded defence set is computed by `_vct_defence_moves()`.
+VCT scans the pre-attack board once for threes. It groups the results by
+attack cell in strongest-first order and combines the replies from every
+direction. With `block_threes` off it keeps each attack with an empty set
+of natural replies. If `counter_fours` is enabled, `_vct_defence_moves_state()`
+temporarily plays the attack before checking counter-threats. The combined
+replies are deduplicated and sorted by row and column.
 
 > **History:** The original VCT only considered the two end cells.  In a real
 > game (threat vs alphabeta), VCT declared G11 a forced win at move 43, but
@@ -191,7 +196,7 @@ function VCT(board, attacker, depth):
     if result != None: return result
 
     # Phase 2 — try three-threats
-    for each three-threat (attack) of attacker:
+    for each distinct attack and its grouped three defences:
         board' = board + attack
 
         if attack wins: return attack

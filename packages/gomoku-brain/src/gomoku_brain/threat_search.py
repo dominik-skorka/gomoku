@@ -271,12 +271,26 @@ def classify_vcf_breakers(
     return durable, breakers
 
 
+def _vct_three_replies(
+    state: SearchState, stone: Stone, ctx: _ScanCtx | None, space: ThreatSpace
+) -> dict[Move, set[tuple[int, int]]]:
+    """Group directions by attack, preserving the detector's strongest-first order."""
+    replies: dict[Move, set[tuple[int, int]]] = {}
+    for attack, defences in _find_three_threats(state, stone, ctx, space.split_threes):
+        cells = replies.setdefault(attack, set())
+        if space.block_threes:
+            cells.update((move.row, move.col) for move in defences)
+    return replies
+
+
 def _vct_defence_moves_state(
     state: SearchState,
     attack_move: Move,
     stone: Stone,
     ctx: _ScanCtx | None = None,
     space: ThreatSpace = DEFAULT_THREAT_SPACE,
+    *,
+    three_replies: set[tuple[int, int]] | None = None,
 ) -> list[Move]:
     """Compute the full defence set for a three-threat played by *stone*.
 
@@ -297,15 +311,10 @@ def _vct_defence_moves_state(
 
     opp = stone.opponent()
 
-    # Natural defences of the three: every cell that stops all its live
-    # fours (the ends, plus the far cell when one side is short of room;
-    # for a split three also the gap).
-    end_cells: set[tuple[int, int]] = set()
-    if space.block_threes:
-        for atk, defs in _find_three_threats(state, stone, ctx, space.split_threes):
-            if atk == attack_move:
-                for d in defs:
-                    end_cells.add((d.row, d.col))
+    # An empty set is an already computed result, including when blocks are off.
+    if three_replies is None and space.block_threes:
+        three_replies = _vct_three_replies(state, stone, ctx, space).get(attack_move)
+    end_cells = set(three_replies) if three_replies and space.block_threes else set()
     if not space.counter_fours:
         return [Move(row=r, col=c) for r, c in sorted(end_cells)]
 
@@ -398,11 +407,10 @@ def _vct_state(
     # attacker enumeration, per-attack defence sets (computed pre-attack),
     # and the post-attack opponent win probes (opponent hasn't moved).
     ctx = _scan_context(state)
-    three_threats = _find_three_threats(state, stone, ctx, space.split_threes) if space.threes else []
+    replies = _vct_three_replies(state, stone, ctx, space) if space.threes else {}
     opp = stone.opponent()
-    for attack, _naive_defences in three_threats:
-        # Defence set is computed on the *pre-attack* state.
-        defence_moves = _vct_defence_moves_state(state, attack, stone, ctx, space)
+    for attack, cells in replies.items():
+        defence_moves = _vct_defence_moves_state(state, attack, stone, ctx, space, three_replies=cells)
 
         state.make(attack.row, attack.col, stone)
         try:
