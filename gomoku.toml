@@ -173,7 +173,7 @@ time_limit_s = 120.0
 evaluator = "pattern_open3"
 
 # -----------------------------------------------------------------------------
-# Brain: alphabeta_depth_6 — Deeper alpha-beta variant (stronger, slower)
+# Brain: alphabeta_depth_6 — Deeper alpha-beta variant with more aggressive reductions
 # -----------------------------------------------------------------------------
 [brains.alphabeta_depth_6]
 type = "alphabeta"
@@ -183,6 +183,16 @@ depth = 6
 
 # Root-level VCF depth. Default: 0 | Typical: 20
 vcf_depth = 20
+
+# Root VCF can select a defence before the depth-6 search starts.
+# As in [brains.alphabeta], probe multiple breakers for follow-up threats.
+# The node budget applies per breaker and the time budget spans the probes.
+vcf_breaker_pns_nodes = 10_000
+vcf_breaker_time_s = 2.0
+probe_threads = 1
+
+# Use the same open-three bonus as [brains.alphabeta] in the main search.
+evaluator = "pattern_open3"
 
 # Quiescence VCF depth. Default: 0
 # Compromise: 6 gives meaningful tactical vision without blowing the time budget.

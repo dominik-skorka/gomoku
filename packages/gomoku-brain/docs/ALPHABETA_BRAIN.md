@@ -595,11 +595,25 @@ uv run gomoku play --black alphabeta --white threat --opening-book books/15x15.j
 
 ### gomoku.toml
 
+Aliases are independent. Both shipped AlphaBeta profiles use the
+`pattern_open3` evaluator for the main search and probe multiple VCF
+breakers with PNS. Root VCF can return before iterative deepening, so
+increasing depth alone cannot catch a follow-up threat on that path.
+Probing costs extra time when there are several defences. Each breaker
+gets up to 10,000 nodes, with a shared two-second probe budget. A PNS
+disproof applies only to the searched threat space.
+
+Selected settings from the two profiles:
+
 ```toml
 [brains.alphabeta]
 type = "alphabeta"
 depth = 4
 vcf_depth = 20
+vcf_breaker_pns_nodes = 10_000
+vcf_breaker_time_s = 2.0
+probe_threads = 1
+evaluator = "pattern_open3"
 qs_vcf_depth = 12
 threat_ordering = true
 threat_extensions = 2
@@ -615,6 +629,10 @@ time_limit_s = 120.0
 type = "alphabeta"
 depth = 6
 vcf_depth = 20
+vcf_breaker_pns_nodes = 10_000
+vcf_breaker_time_s = 2.0
+probe_threads = 1
+evaluator = "pattern_open3"
 qs_vcf_depth = 6
 threat_ordering = true
 threat_extensions = 2

@@ -8,7 +8,9 @@ import pytest
 from gomoku.board import Board
 from gomoku.diagnostics import MoveDiagnostics, set_move_diagnostics
 from gomoku.models import Move, Stone
+from gomoku.settings import BrainSettings
 from gomoku.strategies import get_evaluator
+from gomoku_brain import resolve_brain
 from gomoku_brain.alphabeta import AlphaBetaBrain
 
 # Black's open three on row 7 (cols 4-6); White's stones are in the corners.
@@ -47,6 +49,29 @@ def test_root_vcf_decision_path_is_kept(moves, path, cells):
     assert (move.row, move.col) in cells
 
 
+@pytest.fixture
+def shipped_brains():
+    config = Path(__file__).resolve().parents[3] / "gomoku.toml"
+    return BrainSettings.model_validate(tomllib.loads(config.read_text())["brains"])
+
+
+def test_shipped_breaker_settings(shipped_brains):
+    for name, depth in (("alphabeta_depth_6", 6), ("alphabeta", 4)):
+        kind, settings = resolve_brain(name, shipped_brains)
+        assert kind == "alphabeta"
+        assert settings["depth"] == depth
+        assert settings["vcf_breaker_pns_nodes"] == 10_000
+        assert settings["vcf_breaker_time_s"] == 2.0
+        assert settings["probe_threads"] == 1
+        assert settings["evaluator"] == "pattern_open3"
+
+    _, threat = resolve_brain("threat", shipped_brains)
+    fallback = threat["fallback"]
+    assert fallback["depth"] == 5
+    assert fallback["vcf_depth"] == fallback["vcf_breaker_pns_nodes"] == 0
+    assert fallback["evaluator"] == "pattern_open3"
+
+
 class TestVcfBreakerProbe:
     """From `gomoku review` of the alpha-beta brain: White must break
     Black's VCF.  The best-evaluated breaker still lets Black win with
@@ -69,6 +94,19 @@ class TestVcfBreakerProbe:
         # A generous time cap keeps the test independent of machine speed.
         brain = AlphaBetaBrain(depth=4, vcf_depth=20, vcf_breaker_pns_nodes=nodes, vcf_breaker_time_s=60.0)
         return brain.get_move(self._board(), Stone.WHITE)
+
+    def test_depth_six_alias_breaks_the_follow_up(self, shipped_brains):
+        from gomoku_brain.pns import PNSStatus, pns_threat_status
+
+        _, settings = resolve_brain("alphabeta_depth_6", shipped_brains)
+        # Keep the shipped node budget but allow for cold JIT on slower runners.
+        settings["vcf_breaker_time_s"] = 60.0
+        board = self._board()
+        move = AlphaBetaBrain(**settings).get_move(board, Stone.WHITE)
+        status, _ = pns_threat_status(
+            board.place_stone(move, Stone.WHITE), Stone.BLACK, max_nodes=200_000, max_time_s=30.0
+        )
+        assert (str(move), status) == ("J8", PNSStatus.DISPROVED)
 
     def test_without_the_probe_the_evaluation_picks_a_losing_breaker(self):
         from gomoku_brain.pns import PNSStatus, pns_threat_status
