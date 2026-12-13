@@ -29,7 +29,7 @@ resorting to general search.  It chains together *threats* — moves the opponen
 | Brain name      | `threat`                                          |
 | Algorithm       | VCF + (PNS or VCT) with alpha-beta fallback       |
 | Default search  | `threat_search=pns` (configurable: `pns` or `vct`)|
-| Built-in defaults | `vcf_depth=20`, `vct_depth=12`, `pns_nodes=10000`, `pns_time_s=5.0`, `depth=4` |
+| Built-in defaults | `time_limit_s=0.0`, `vcf_depth=20`, `vct_depth=12`, `pns_nodes=10000`, `pns_time_s=5.0`, `depth=4` |
 | Shipped `gomoku.toml` | `pns_nodes=120000`; fallback `depth=5`, `max_candidates=12`, `eval_ordering_depth=11` (see [Parameters](#parameters)) |
 | Strength        | Strongest brain in the workspace                  |
 | Best at         | Endgame / tactical positions                      |
@@ -450,7 +450,7 @@ When the opponent has a VCF (forced win via fours), the brain does
    (`UNKNOWN`) is played; failing that, the positionally best breaker.
 4. With no breaker at all, block the VCF's first attack cell.
 
-The breaker loop has its own `pns_time_s` budget. In PNS mode each
+The breaker loop gets up to `pns_time_s` within the remaining move time. In PNS mode each
 candidate gets half the node budget and at most half the time budget
 for its PNS call, capped by the remaining loop time even below 50 ms.
 The preliminary VCF and subsequent PNS or VCT share that deadline.
@@ -497,22 +497,34 @@ review passed. Results apply to these budgets and runner conditions.
 > later one picked the positionally best breaker without the probe in
 > point 2, and walked into the opponent's three-based forced win.
 
+### Move timing
+
+`time_limit_s` starts before root detection. Both perspectives, VCF,
+PNS or VCT, breaker workers, fork ranking and fallback share one
+monotonic deadline. Zero disables the overall CLI limit. The API
+caps unlimited or longer requests at `api.max_time_limit_s` (default
+10 s, zero disables clamping). A 10 ms move still limits a PNS stage
+whose smallest configurable time is 100 ms.
+
+On expiry the brain can retain a confirmed defence or block a known
+attack. Without a result it checks for an immediate win or mandatory
+block and otherwise plays a legal move nearest the centre. Cancellation
+is cooperative. A running kernel, cold JIT compilation and joining
+workers can delay return beyond the deadline.
+
 ### Step 6 — VCT-aware search
 
 If the opponent has no VCF, the brain runs the same threat search as in
 step 4 for the opponent.  That search is skipped when the opponent lacks
 the material for a forced win: at least one four-threat or two live-three
-cells. In PNS mode the opponent search gets a fresh `pns_time_s` budget,
-independent of step 4. If the opponent has a forced win, every
-candidate is probed as in step 5, points 2–3.  When no probe succeeds, the
-brain blocks the first move of the opponent's win.
+cells. The opponent's PNS stage gets up to `pns_time_s` within the
+remaining move time. If it proves a win, the brain probes candidates
+as in step 5 and otherwise blocks the first move of the proven win
+when no probe succeeds.
 
-With `threat_search = "pns"` this step calls `pns_threat_search`, which
-folds `UNKNOWN` into `None`: an opponent search that runs out of budget is
-treated like "no forced win" and the brain moves on.  This deviates from
-the proof-scope rule in
-[ADR 0001](../../../docs/adr/0001-tactical-search-contracts.md); #138
-tracks the fix.
+`pns_threat_status` distinguishes `UNKNOWN` from `DISPROVED`. After
+an inconclusive stage the brain may continue while time remains.
+An interrupted probe provides no proof of safety.
 
 ### Step 8 — Alpha-beta fallback
 
@@ -524,11 +536,9 @@ table preserves depth 5 through `brains.threat.depth`, but drops the
 other fallback tuning. Removing both the table and the top-level depth
 restores the built-in depth 4.
 
-The fallback starts its own [search budget](ALPHABETA_BRAIN.md#move-timing).
-Its omitted `time_limit_s` resolves to 0 in the CLI (no search deadline).
-The API applies `api.max_time_limit_s` separately to the fallback and
-to `pns_time_s`. With the default 10 s cap the fallback gets 10 s and
-PNS stays at 5 s per stage. Neither value bounds the full request.
+The [fallback budget](ALPHABETA_BRAIN.md#move-timing) inherits the
+remaining move time. A positive `fallback.time_limit_s` can shorten it.
+Zero or omission adds no further limit.
 
 Its own VCF pre-check is left off: steps 3 and 5 have already shown that
 neither side has a VCF.  The fallback includes a Zobrist transposition
@@ -548,6 +558,7 @@ when a setting is left out; the shipped `gomoku.toml` changes some:
 | `vcf_depth`     | 20       | 20            | Max plies for VCF search        | Finds longer four-chains       |
 | `vct_depth`     | 12       | 12            | Max plies for VCT search        | Finds longer three/four-chains |
 | `pns_nodes`     | 10,000   | **120,000**   | Distinct positions PNS may create | Proves/disproves more positions |
+| `time_limit_s`  | 0.0 | 0.0 | Whole move in seconds, 0 disables the overall CLI limit | Allows more total search time when capped |
 | `pns_time_s`    | 5.0      | 5.0           | Cooperative budget per PNS stage or probe loop (seconds)   | Allows longer proof search     |
 | `probe_threads` | 1        | unset (see above) | Threads probing breakers in parallel | More breakers probed in time (free-threaded Python only) |
 | `threat_search` | `"pns"`  | `"pns"`       | Algorithm: `"pns"` or `"vct"`   | Selects the algorithm of steps 4 and 6 |
@@ -778,6 +789,7 @@ The shipped alias:
 ```toml
 [brains.threat]
 type = "threat"
+time_limit_s = 0.0      # whole move, unlimited before API clamping
 depth = 5               # fallback depth when there is no fallback table
 vcf_depth = 20
 vct_depth = 12
@@ -843,6 +855,7 @@ ThreatBrain(
     vct_depth: int = 12,         # VCT search depth (plies)
     threat_search: str = "pns",  # "pns" or "vct"
     pns_nodes: int = 10_000,     # PNS budget (distinct positions)
+    time_limit_s: float = 0.0,  # whole move (seconds)
     pns_time_s: float = 5.0,     # PNS time budget (seconds)
     fallback: dict | None = None,  # AlphaBetaBrain kwargs for the fallback;
                                    # its "depth" replaces the top-level depth

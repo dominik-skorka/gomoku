@@ -66,7 +66,7 @@ SessionStoreDep = Annotated[SessionStore, Depends(get_session_store)]
 def _cap_time_budget(brain_type: str, kwargs: dict[str, Any], cap: float) -> dict[str, Any]:
     """Clamp the search time budget in *kwargs* to *cap* seconds (``cap > 0``).
 
-    ``time_limit_s == 0`` means "unlimited" for alpha-beta and MCTS, so it is
+    ``time_limit_s == 0`` means "unlimited" for alpha-beta, threat and MCTS, so it is
     replaced by the cap rather than min()-ed.  The threat brain carries
     its alpha-beta tuning under ``fallback``; when none is configured an
     entry holding only the cap is added (the fallback keeps the
@@ -77,14 +77,16 @@ def _cap_time_budget(brain_type: str, kwargs: dict[str, Any], cap: float) -> dic
     def capped(limit: float) -> float:
         return min(limit, cap) if limit > 0 else cap
 
-    if brain_type in ("alphabeta", "mcts"):
+    if brain_type in ("alphabeta", "mcts", "threat"):
         kwargs["time_limit_s"] = capped(kwargs.get("time_limit_s", 0.0))
-    elif brain_type == "threat":
+    if brain_type == "threat":
         fallback = dict(kwargs.get("fallback") or {})
         fallback["time_limit_s"] = capped(fallback.get("time_limit_s", 0.0))
         kwargs["fallback"] = fallback
         if "pns_time_s" in kwargs:
-            kwargs["pns_time_s"] = min(kwargs["pns_time_s"], cap)
+            # Keep the stage setting valid. A shorter API deadline is
+            # enforced at runtime by the enclosing move budget.
+            kwargs["pns_time_s"] = min(kwargs["pns_time_s"], max(0.1, cap))
     return kwargs
 
 

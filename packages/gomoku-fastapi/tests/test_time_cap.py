@@ -97,3 +97,45 @@ def test_selective_pns_shares_server_deadline(monkeypatch):
     monkeypatch.setattr(alphabeta.AlphaBetaBrain, "_alphabeta", search)
     assert brain.get_move(Board(size=15), Stone.BLACK) == moves[0]
     assert budgets == pytest.approx([0.05])
+
+
+def test_threat_fallback_inherits_elapsed_time(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+    from gomoku.board import Board
+    from gomoku.models import Move, Stone
+    from gomoku_brain import alphabeta, threat
+    from gomoku_brain.pns import PNSStatus
+
+    brain = build_brain("threat", None, _settings(1.0))
+    clock = SimpleNamespace(now=10.0)
+    for module in (threat, alphabeta):
+        monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock.now))
+
+    def spend(*args, **kwargs):
+        clock.now += 0.75
+        return PNSStatus.UNKNOWN, None
+
+    def search(board, stone, session, budget):
+        assert budget.remaining() == pytest.approx(0.25)
+        return Move(row=4, col=4)
+
+    monkeypatch.setattr(threat, "pns_threat_status", spend)
+    monkeypatch.setattr(brain._fallback, "_search_move", search)
+    assert brain.get_move(Board(size=9), Stone.BLACK) == Move(row=4, col=4)
+
+
+def test_threat_sub_100ms_api_cap():
+    from gomoku_fastapi.deps import effective_brain_settings
+
+    settings = _settings(0.01)
+    brain = build_brain("threat", {"pns_time_s": 1.0}, settings)
+    assert brain.settings.time_limit_s == 0.01
+    assert effective_brain_settings("threat", settings)[1]["time_limit_s"] == 0.01
+
+
+def test_threat_move_limit_preserves_shorter_requests_and_disabled_cap():
+    for cap, requested, expected in [(1, 0, 1), (1, 2, 1), (1, 0.5, 0.5), (0, 2, 2), (0, 0, 0)]:
+        brain = build_brain("threat", {"time_limit_s": requested}, _settings(cap))
+        assert brain.settings.time_limit_s == expected

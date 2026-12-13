@@ -21,16 +21,16 @@ from gomoku.board import Board
 from gomoku.models import Move, Stone
 from gomoku.settings import ThreatBrainSettings
 
-from gomoku_brain.alphabeta import AlphaBetaBrain
+from gomoku_brain.alphabeta import AlphaBetaBrain, _emergency_move
 from gomoku_brain.alphabeta_ordering import _scored_moves
 from gomoku_brain.base import Brain
-from gomoku_brain.brain_base import BrainSession
+from gomoku_brain.brain_base import BrainSession, brain_session
 from gomoku_brain.candidates import get_candidate_moves
 from gomoku_brain.evaluate import find_fork_cells
 from gomoku_brain.pns import PNSStatus, pns_threat_status
 from gomoku_brain.pns import pns_threat_search as pns_threat_search
 from gomoku_brain.probe import Verdict, probe_in_order
-from gomoku_brain.search_budget import SearchBudget
+from gomoku_brain.search_budget import UNLIMITED, SearchBudget, SearchTimeout
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.threat_detect import (
     _count_distinct_three_cells,
@@ -45,6 +45,7 @@ from gomoku_brain.threat_detect import (
     probe_immediate,
 )
 from gomoku_brain.threat_search import (
+    BreakerTimeout,
     _state_is_win,
     _ThreatCache,
     _vcf,
@@ -128,6 +129,18 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
     @override
     def choose_move(self, board: Board, stone: Stone, session: BrainSession) -> Move:
+        budget = SearchBudget.start(self.settings.time_limit_s, time.monotonic)
+        try:
+            return self._search_move(board, stone, session, budget)
+        except SearchTimeout:
+            return _emergency_move(board, stone, session, "threat_timeout")
+
+    def _fallback_move(self, board: Board, stone: Stone, budget: SearchBudget) -> Move:
+        budget.checkpoint()
+        with brain_session(self._fallback.name, stone=str(stone), **self._fallback.span_attributes()) as session:
+            return self._fallback.choose_move(board, stone, session, parent_budget=budget)
+
+    def _search_move(self, board: Board, stone: Stone, session: BrainSession, budget: SearchBudget) -> Move:
         from gomoku.diagnostics import ThreatInfo
 
         diag = session.diag
@@ -161,6 +174,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         # Collect threat landscape for diagnostics on the search-bound
         # paths (VCF / PNS / VCT / fork / fallback).  The instant-win
         # and instant-block shortcuts above return without it.
+        budget.checkpoint()
         if diag is not None:
             ctx = _scan_context(state)
             our_fours = _find_four_threats(state, stone, ctx)
@@ -183,7 +197,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         vcf_cache: _ThreatCache = {}
 
         # 2) Try VCF — very fast, deep search
-        move = _vcf_state(state, stone, self.settings.vcf_depth, cache=vcf_cache, space=self.own_space)
+        move = _vcf_state(state, stone, self.settings.vcf_depth, cache=vcf_cache, space=self.own_space, budget=budget)
         if move is not None:
             logfire.info("VCF found winning move: {move}", move=str(move))
             if diag is not None:
@@ -202,6 +216,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 stone,
                 max_nodes=self.settings.pns_nodes,
                 max_time_s=self.settings.pns_time_s,
+                budget=budget,
                 space=self.own_space,
             )
             if diag is not None:
@@ -213,7 +228,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                     diag.chosen_move = move
                 return move
         else:
-            move = _vct(state, stone, self.settings.vct_depth, vcf_cache=vcf_cache, space=self.own_space)
+            move = _vct(state, stone, self.settings.vct_depth, vcf_cache=vcf_cache, space=self.own_space, budget=budget)
             if move is not None:
                 logfire.info("VCT found winning move: {move}", move=str(move))
                 if diag is not None:
@@ -226,12 +241,15 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 diag.notes.append(f"Own VCT: no win found through depth {self.settings.vct_depth}")
 
         # 4) Check if opponent has a VCF threat
-        opp_vcf = _vcf_state(opp_state, opp, self.settings.vcf_depth, cache=vcf_cache, space=self.opponent_space)
+        budget.checkpoint()
+        opp_vcf = _vcf_state(
+            opp_state, opp, self.settings.vcf_depth, cache=vcf_cache, space=self.opponent_space, budget=budget
+        )
         if opp_vcf is not None:
             if diag is not None:
                 diag.opp_threats = diag.opp_threats.model_copy(update={"vcf_result": "win"})
                 diag.notes.append(f"Opponent has VCF at {opp_vcf}")
-            result = self._vcf_aware_search(board, state, stone, opp_vcf, vcf_cache)
+            result = self._vcf_aware_search(board, state, stone, opp_vcf, vcf_cache, budget)
             if diag is not None:
                 diag.decision_path = diag.decision_path or "vcf_aware_search"
                 diag.chosen_move = result
@@ -241,7 +259,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             diag.notes.append(f"Opponent VCF: {self._vcf_miss(self.opponent_space)}")
 
         # 5) Check if opponent has a VCT / PNS threat
-        opp_vct_move = self._check_opponent_vct(board, state, opp_state, stone, vcf_cache, session)
+        opp_vct_move = self._check_opponent_vct(board, state, opp_state, stone, vcf_cache, session, budget)
         if opp_vct_move is not None:
             if diag is not None:
                 diag.decision_path = "vct_aware_search"
@@ -249,7 +267,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             return opp_vct_move
 
         # 6) Check for opponent fork points (converging threat lines)
-        fork_move = self._block_fork(state, stone)
+        budget.checkpoint()
+        fork_move = self._block_fork(state, stone, budget)
         if fork_move is not None:
             if diag is not None:
                 diag.decision_path = "block_fork"
@@ -261,7 +280,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         if diag is not None:
             diag.notes.append("Falling back to alpha-beta")
             # Don't set decision_path here — alpha-beta will set its own
-        return self._fallback.get_move(board, stone)
+        return self._fallback_move(board, stone, budget)
 
     def _vcf_miss(self, space: ThreatSpace) -> str:
         """VCF skips the search entirely when the attacker cannot use fours."""
@@ -277,6 +296,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         stone: Stone,
         vcf_cache: _ThreatCache,
         session: BrainSession,
+        budget: SearchBudget,
     ) -> Move | None:
         """Check if the opponent has a forced VCT win and try to break it.
 
@@ -317,6 +337,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 opp,
                 max_nodes=self.settings.pns_nodes,
                 max_time_s=self.settings.pns_time_s,
+                budget=budget,
                 space=self.opponent_space,
             )
             if diag is not None:
@@ -326,7 +347,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             if status is not PNSStatus.PROVED:
                 return None
         else:
-            opp_threat = _vct(opp_state, opp, self.settings.vct_depth, vcf_cache=vcf_cache, space=self.opponent_space)
+            opp_threat = _vct(
+                opp_state, opp, self.settings.vct_depth, vcf_cache=vcf_cache, space=self.opponent_space, budget=budget
+            )
 
             if diag is not None:
                 result = "win" if opp_threat is not None else "no win found"
@@ -339,7 +362,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             search=self.settings.threat_search,
             move=str(opp_threat),
         )
-        return self._vct_aware_search(board, state, stone, opp_threat, vcf_cache)
+        return self._vct_aware_search(board, state, stone, opp_threat, vcf_cache, budget)
 
     def _vct_aware_search(
         self,
@@ -348,6 +371,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         stone: Stone,
         opp_threat_move: Move,
         vcf_cache: _ThreatCache,
+        budget: SearchBudget = UNLIMITED,
     ) -> Move:
         """Pick the best move when the opponent has a VCT/PNS forced win.
 
@@ -359,8 +383,13 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         move.
         """
         candidates = get_candidate_moves(state, radius=_CANDIDATE_RADIUS)
-        scored = _scored_moves(state, candidates, stone)
-        scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCT-aware search")
+        try:
+            scored = _scored_moves(state, candidates, stone, budget)
+        except SearchTimeout:
+            if board.is_valid_move(opp_threat_move):
+                return opp_threat_move
+            raise
+        scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCT-aware search", budget)
         if scoped is not None:
             return scoped
         if unproven is not None:
@@ -372,7 +401,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         )
         if board.is_valid_move(opp_threat_move):
             return opp_threat_move
-        return self._fallback.get_move(board, stone)
+        return self._fallback_move(board, stone, budget)
 
     def _probe_breakers(
         self,
@@ -381,6 +410,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         scored: list[tuple[float, Move]],
         vcf_cache: _ThreatCache,
         label: str,
+        budget: SearchBudget | None = None,
     ) -> tuple[Move | None, Move | None]:
         """Probe candidate replies, best evaluation first, for the opponent's forced win.
 
@@ -404,7 +434,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         # and writes are thread-safe); a result one thread stores is
         # simply reused by the others.
         vct_probe_cache: _ThreatCache = {}
-        stage = SearchBudget.start(self.settings.pns_time_s, time.monotonic)
+        parent = budget if budget is not None else SearchBudget(clock=time.monotonic)
+        stage = parent.child(self.settings.pns_time_s)
 
         def probe(after: SearchState, stop: threading.Event | None) -> Verdict:
             worker = stage.with_stop(stop)
@@ -464,6 +495,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         self,
         state: SearchState,
         stone: Stone,
+        budget: SearchBudget,
     ) -> Move | None:
         """Block opponent fork points — cells where >= 2 threat lines converge.
 
@@ -486,7 +518,10 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
         # Multiple fork cells — block the most dangerous one
         # (the one giving opponent the highest eval after placing there)
-        return _scored_moves(state, forks, stone)[0][1]
+        try:
+            return _scored_moves(state, forks, stone, budget)[0][1]
+        except SearchTimeout:
+            return forks[0]
 
     # -- VCF-aware search ---------------------------------------------------
 
@@ -497,6 +532,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         stone: Stone,
         opp_vcf_move: Move,
         vcf_cache: _ThreatCache,
+        budget: SearchBudget = UNLIMITED,
     ) -> Move:
         """Pick the best move when the opponent has a VCF.
 
@@ -514,9 +550,18 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         of budget, else the positionally best.
         """
         candidates = get_candidate_moves(state, radius=_CANDIDATE_RADIUS)
-        durable, breakers = classify_vcf_breakers(
-            state, candidates, stone, self.settings.vcf_depth, cache=vcf_cache, space=self.opponent_space
-        )
+        try:
+            durable, breakers = classify_vcf_breakers(
+                state,
+                candidates,
+                stone,
+                self.settings.vcf_depth,
+                cache=vcf_cache,
+                space=self.opponent_space,
+                budget=budget,
+            )
+        except BreakerTimeout as exc:
+            return exc.defence or opp_vcf_move
 
         if not breakers:
             logfire.info(
@@ -525,7 +570,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             )
             if board.is_valid_move(opp_vcf_move):
                 return opp_vcf_move
-            return self._fallback.get_move(board, stone)
+            return self._fallback_move(board, stone, budget)
 
         effective = durable if durable else breakers
         logfire.info(
@@ -538,8 +583,11 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         if len(effective) == 1:
             return effective[0]
 
-        scored = _scored_moves(state, effective, stone)
-        scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCF-aware search")
+        try:
+            scored = _scored_moves(state, effective, stone, budget)
+        except SearchTimeout:
+            return effective[0]
+        scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCF-aware search", budget)
         if scoped is not None:
             return scoped
         if unproven is not None:
