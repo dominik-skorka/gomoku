@@ -70,6 +70,17 @@ class TTEntry(NamedTuple):
     best_move: Move | None
 
 
+class _SearchEntry(NamedTuple):
+    """Flat hot-path record. TTEntry still unpacks into five values."""
+
+    key: int
+    depth: int
+    score: float
+    flag: BoundType
+    best_move: Move | None
+    ext_left: int
+
+
 # Default capacity of one TT generation (see :class:`TranspositionTable`).
 # At roughly 250 B per entry the worst case (two full generations) stays
 # around 250 MB, which a long ``time_limit_s`` search can no longer exceed.
@@ -93,13 +104,21 @@ class TranspositionTable:
         if max_entries < 1:
             raise ValueError("max_entries must be >= 1")
         self.max_entries = max_entries
-        self._current: dict[int, TTEntry] = {}
-        self._old: dict[int, TTEntry] = {}
+        self._current: dict[int, _SearchEntry] = {}
+        self._old: dict[int, _SearchEntry] = {}
         # Lightweight counters for diagnostics; they never affect search behaviour.
         self.hits: int = 0
         self.probes: int = 0
 
-    def probe(self, key: int) -> TTEntry | None:
+    def probe(self, key: int, *, ext_left: int = 0) -> TTEntry | None:
+        """Return a five-field entry only for the requested allowance."""
+        entry = self.probe_search(key)
+        if entry is None or entry.ext_left != ext_left:
+            return None
+        return TTEntry(entry.key, entry.depth, entry.score, entry.flag, entry.best_move)
+
+    def probe_search(self, key: int) -> _SearchEntry | None:
+        """Count position hits, including entries useful only for ordering."""
         self.probes += 1
         entry = self._current.get(key)
         if entry is None:
@@ -112,16 +131,18 @@ class TranspositionTable:
             return entry
         return None
 
-    def store(self, key: int, depth: int, score: float, flag: BoundType, best_move: Move | None) -> None:
+    def store(
+        self, key: int, depth: int, score: float, flag: BoundType, best_move: Move | None, *, ext_left: int = 0
+    ) -> None:
         existing = self._current.get(key)
         if existing is None:
             existing = self._old.get(key)
         # Depth-preferred replacement: keep deeper entries.
         if existing is not None and existing.key == key and existing.depth > depth:
             return
-        self._insert(key, TTEntry(key, depth, score, flag, best_move))
+        self._insert(key, _SearchEntry(key, depth, score, flag, best_move, ext_left))
 
-    def _insert(self, key: int, entry: TTEntry) -> None:
+    def _insert(self, key: int, entry: _SearchEntry) -> None:
         if len(self._current) >= self.max_entries and key not in self._current:
             self._old = self._current
             self._current = {}

@@ -188,19 +188,30 @@ A dict-based transposition table stores previously searched positions:
 | `score`     | Evaluation score                             |
 | `flag`      | Bound type: `EXACT`, `LOWER`, or `UPPER`     |
 | `best_move` | Best move found at this position             |
+| `ext_left`  | Remaining threat extensions at node entry    |
 
 **Replacement policy:** depth-preferred — an entry is only overwritten if the
 new search is at equal or greater depth.
 
-**Probe logic:** If the stored depth ≥ current depth:
+**Probe logic:** A score requires both stored depth ≥ requested depth and
+equal `ext_left`. Extensions apply only to qualifying moves at depth ≥ 2,
+so even equal sums of depth and allowance can give different horizons.
+For a compatible entry:
 
 - `EXACT` → return immediately (no search needed).
 - `LOWER` → tighten α (`alpha = max(alpha, stored_score)`).
 - `UPPER` → tighten β (`beta = min(beta, stored_score)`).
 - If α ≥ β after tightening → cutoff.
 
-Even when the stored depth is too shallow for a cutoff, the `best_move` is
-extracted for move ordering.
+A shallower entry or one with a different allowance supplies only a move
+hint. This can affect candidate selection and late move reductions. Hit
+counters include these position matches. Search reads the internal record
+directly. The five-field `TTEntry` returned by `probe` requires a matching
+allowance (default zero).
+
+Winning scores use `100_000 + depth` at the winning node, negated on each
+return. A deeper compatible entry keeps its original score. Reuse can thus
+differ from a fresh shallower search, including the depth bonus.
 
 ---
 
