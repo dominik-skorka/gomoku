@@ -72,6 +72,8 @@ def test_position_19_keeps_a_completed_defence(position_19, clock, monkeypatch):
     brain = AlphaBetaBrain(vcf_depth=20, time_limit_s=1)
     move = brain.get_move(position_19, Stone.BLACK)
     assert clock.now == 11
+    # B6 is the first fully classified durable breaker in board order.
+    assert move == Move(row=5, col=1)
     # Blocking O7 alone leaves a forced win at K10.
     assert _vcf(position_19.place_stone(move, Stone.BLACK), Stone.WHITE, 20) is None
 
