@@ -535,3 +535,69 @@ class TestVcfBreakerChoice:
         assert move == Move(row=4, col=9)  # J5, not H5
         status, _ = pns_threat_status(board.place_stone(move, Stone.BLACK), Stone.WHITE, max_nodes=50_000)
         assert status is PNSStatus.DISPROVED
+
+
+@pytest.mark.parametrize("opponent", ["PROVED", "DISPROVED", "UNKNOWN", "skipped"])
+def test_root_pns_scope_and_continuation(monkeypatch, opponent):
+    import gomoku_brain.threat as threat
+    from gomoku.diagnostics import MoveDiagnostics
+    from gomoku_brain.brain_base import BrainSession
+    from gomoku_brain.pns import PNSStatus
+
+    brain = ThreatBrain()
+    diag = MoveDiagnostics(move_number=1, stone=Stone.BLACK)
+    fork = Move(row=4, col=4)
+    defence = Move(row=2, col=3)
+    calls = []
+
+    def search(state, stone, **kwargs):
+        calls.append(stone)
+        if stone == Stone.BLACK:
+            return PNSStatus.UNKNOWN, None
+        return PNSStatus[opponent], defence if opponent == "PROVED" else None
+
+    monkeypatch.setattr(threat, "pns_threat_status", search)
+    monkeypatch.setattr(threat, "_has_any_four_threat", lambda *args: opponent != "skipped")
+    monkeypatch.setattr(brain, "_block_fork", lambda *args: fork)
+    monkeypatch.setattr(brain, "_vct_aware_search", lambda *args: defence)
+    move = brain.choose_move(Board(size=9), Stone.BLACK, BrainSession(diag=diag, _t0=0))
+    assert calls == ([Stone.BLACK] if opponent == "skipped" else [Stone.BLACK, Stone.WHITE])
+    assert move == (defence if opponent == "PROVED" else fork)
+    assert diag.decision_path == ("vct_aware_search" if opponent == "PROVED" else "block_fork")
+    assert "Own PNS: UNKNOWN" in diag.notes
+    assert f"Opponent PNS: {opponent}" in diag.notes
+
+
+def test_depth_limited_misses_are_not_pns_disproofs(monkeypatch):
+    import gomoku_brain.threat as threat
+    from gomoku.diagnostics import MoveDiagnostics
+    from gomoku_brain.brain_base import BrainSession
+
+    brain = ThreatBrain(threat_search="vct", vcf_depth=4, vct_depth=2)
+    diag = MoveDiagnostics(move_number=1, stone=Stone.BLACK)
+    monkeypatch.setattr(threat, "_has_any_four_threat", lambda *args: True)
+    monkeypatch.setattr(brain, "_block_fork", lambda *args: Move(row=4, col=4))
+    brain.choose_move(Board(size=9), Stone.BLACK, BrainSession(diag=diag, _t0=0))
+    for side in ("Own", "Opponent"):
+        assert f"{side} VCF: no win found through depth 4" in diag.notes
+        assert f"{side} VCT: no win found through depth 2" in diag.notes
+
+
+@pytest.mark.parametrize("outcome", ["PROVED", "DISPROVED", "UNKNOWN"])
+def test_own_pns_only_plays_a_proof(monkeypatch, outcome):
+    import gomoku_brain.threat as threat
+    from gomoku.diagnostics import MoveDiagnostics
+    from gomoku_brain.brain_base import BrainSession
+    from gomoku_brain.pns import PNSStatus
+
+    brain = ThreatBrain()
+    diag = MoveDiagnostics(move_number=1, stone=Stone.BLACK)
+    proof = Move(row=3, col=4)
+    fallback = Move(row=4, col=4)
+    result = (PNSStatus[outcome], proof if outcome == "PROVED" else None)
+    monkeypatch.setattr(threat, "pns_threat_status", lambda *args, **kwargs: result)
+    monkeypatch.setattr(brain._fallback, "get_move", lambda *args: fallback)
+    move = brain.choose_move(Board(size=9), Stone.BLACK, BrainSession(diag=diag, _t0=0))
+    assert f"Own PNS: {outcome}" in diag.notes
+    assert move == (proof if outcome == "PROVED" else fallback)
+    assert ("Falling back to alpha-beta" in diag.notes) == (outcome != "PROVED")

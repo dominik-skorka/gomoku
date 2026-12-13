@@ -505,3 +505,43 @@ class TestUnblockableFourDefencesKernel:
                     checked += 1
                     with_threat += bool(expected)
         assert with_threat > 50, (checked, with_threat)  # the threats did occur
+
+
+def test_scoped_disproof_can_miss_a_quiet_win():
+    """A small #78 analogue. Neither winning first move is a forcing attack."""
+    from gomoku_brain.pns import PNSStatus, pns_threat_status
+    from search_oracle import _five_at, _value
+
+    rows = ("2121122", "2100012", "1100012", "1100011", "2211122", "2211121", "2212222")
+    cells = tuple(map(int, "".join(rows)))
+    assert not any(v and _five_at(cells, 7, i // 7, i % 7, v) for i, v in enumerate(cells))
+    wins = {divmod(i, 7) for i, v in enumerate(cells) if not v and _value((*cells[:i], 1, *cells[i + 1 :]), 7, 2) == -1}
+    assert wins == {(1, 3), (1, 4)}
+    assert not any(_five_at(cells, 7, i // 7, i % 7, 1) for i, v in enumerate(cells) if not v)
+    board = Board(size=7, grid=[[Stone(int(c)) for c in row] for row in rows])
+    from gomoku_brain.threat_detect import _find_four_threats, _find_three_threats
+
+    threats = _find_four_threats(board, Stone.BLACK) + _find_three_threats(board, Stone.BLACK)
+    assert wins.isdisjoint((move.row, move.col) for move, _ in threats)
+    assert pns_threat_status(board, Stone.BLACK) == (PNSStatus.DISPROVED, None)
+
+
+def test_interrupted_pns_does_not_poison_a_retry(monkeypatch):
+    import threading
+    from types import SimpleNamespace
+
+    from gomoku_brain import pns
+    from gomoku_brain.search_state import SearchState
+
+    board = _place(Board(size=9), [(4, 3), (4, 4), (4, 5)], Stone.BLACK)
+    state = SearchState.from_board(board, Stone.BLACK)
+    key = state.zobrist
+    stop = threading.Event()
+    stop.set()
+    assert pns.pns_threat_status(state, Stone.BLACK, stop=stop) == (pns.PNSStatus.UNKNOWN, None)
+    with monkeypatch.context() as patch:
+        ticks = iter([0.0, 2.0])
+        patch.setattr(pns, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+        assert pns.pns_threat_status(state, Stone.BLACK, max_time_s=1) == (pns.PNSStatus.UNKNOWN, None)
+    assert state.zobrist == key
+    assert pns.pns_threat_status(state, Stone.BLACK)[0] is pns.PNSStatus.PROVED

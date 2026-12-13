@@ -205,3 +205,25 @@ class TestFailIfWeaker:
         result = CliRunner().invoke(cli, args)
         assert result.exit_code == status, result.output
         assert ("significantly weaker" in result.output) == bool(status)
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "expected"),
+    [
+        ("UNKNOWN", "PROVED", "PROVED"),
+        ("UNKNOWN", "DISPROVED", "UNKNOWN"),
+        ("DISPROVED", "UNKNOWN", "UNKNOWN"),
+        ("DISPROVED", "DISPROVED", "DISPROVED"),
+    ],
+)
+def test_opening_status_preserves_uncertainty(monkeypatch, first, second, expected):
+    from gomoku.models import Stone
+    from gomoku_brain import pns
+    from gomoku_cli import match
+
+    def search(board, stone, **kwargs):
+        return pns.PNSStatus[first if stone == Stone.BLACK else second], None
+
+    monkeypatch.setattr(pns, "pns_threat_status", search)
+    assert match._opening_status([], 15) is pns.PNSStatus[expected]
+    assert match._is_tactical([], 15) is (expected == "PROVED")

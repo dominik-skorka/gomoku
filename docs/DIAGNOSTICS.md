@@ -139,6 +139,21 @@ The central data structure, one per move:
 | `vcf_result` | `str \| None` | `"win"` or `"loss"` if VCF found a result |
 | `vct_result` | `str \| None` | `"win"` or `"loss"` if VCT found a result |
 
+### Reading tactical results
+
+Threat records the side and search in free-form `notes`. For example,
+`Opponent PNS: UNKNOWN` means that the search ended without a resolution.
+`DISPROVED` excludes a win in the configured threat space only. A
+`skipped` note means the material filter bypassed the search. VCF and
+VCT misses report the depth horizon. A missing note or a null result
+field alone does not establish which searches ran.
+
+The `pns_win` and `vct_aware_search` decision paths keep their existing
+names. The latter can follow an opponent PNS proof. Proofs depend on
+the configured defender replies. When interpreting a review warning,
+compare the oracle's search space with the engine's before concluding
+that a proof was invalid.
+
 ### CandidateInfo
 
 | Field | Type | Description |

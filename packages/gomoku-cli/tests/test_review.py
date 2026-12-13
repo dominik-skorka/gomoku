@@ -127,6 +127,8 @@ class TestDetection:
         review = review_game(0, _record(moves), 2, FakeOracle(table), {}, SIZE, escalate=False)
         assert [(b.ply, b.kind, b.better) for b in review.blunders] == [(3, "losing_move", (7, 6))]
 
+        assert "no win in the searched space after G8" in review.blunders[0].detail
+
     def test_already_lost_position_is_not_a_blunder(self):
         moves = [(7, 7), (0, 0), (7, 8), (14, 14)]
         cells = [(r, c) for r in range(SIZE) for c in range(SIZE)]

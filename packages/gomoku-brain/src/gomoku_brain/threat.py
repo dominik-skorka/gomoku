@@ -27,7 +27,8 @@ from gomoku_brain.base import Brain
 from gomoku_brain.brain_base import BrainSession
 from gomoku_brain.candidates import get_candidate_moves
 from gomoku_brain.evaluate import find_fork_cells
-from gomoku_brain.pns import PNSStatus, pns_threat_search, pns_threat_status
+from gomoku_brain.pns import PNSStatus, pns_threat_status
+from gomoku_brain.pns import pns_threat_search as pns_threat_search
 from gomoku_brain.probe import Verdict, probe_in_order
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.threat_detect import (
@@ -99,7 +100,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
     """Player using VCF / VCT or PNS with alpha-beta fallback.
 
     *threat_search* selects the algorithm used after VCF:
-    - ``"pns"`` (default): Proof-Number Search — sound, covers all defender moves.
+    - ``"pns"`` (default): Proof-Number Search — proofs depend on the configured defender replies.
     - ``"vct"`` : depth-limited VCT — faster but weaker (expanded defence set).
     """
 
@@ -194,16 +195,21 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 diag.our_threats = diag.our_threats.model_copy(update={"vcf_result": "win"})
             return move
 
+        if diag is not None:
+            diag.notes.append(f"Own VCF: no win found through depth {self.settings.vcf_depth}")
+
         # 3) Try broader threat search (PNS or VCT)
         if self.settings.threat_search == "pns":
-            move = pns_threat_search(
+            status, move = pns_threat_status(
                 state,
                 stone,
                 max_nodes=self.settings.pns_nodes,
                 max_time_s=self.settings.pns_time_s,
                 space=self.own_space,
             )
-            if move is not None:
+            if diag is not None:
+                diag.notes.append(f"Own PNS: {status.name}")
+            if status is PNSStatus.PROVED and move is not None:
                 logfire.info("PNS found winning move: {move}", move=str(move))
                 if diag is not None:
                     diag.decision_path = "pns_win"
@@ -219,8 +225,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                     diag.our_threats = diag.our_threats.model_copy(update={"vct_result": "win"})
                 return move
 
-        if diag is not None:
-            diag.notes.append("No forced win found (VCF/PNS/VCT)")
+            if diag is not None:
+                diag.notes.append(f"Own VCT: no win found through depth {self.settings.vct_depth}")
 
         # 4) Check if opponent has a VCF threat
         opp_vcf = _vcf_state(opp_state, opp, self.settings.vcf_depth, cache=vcf_cache, space=self.opponent_space)
@@ -234,8 +240,11 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 diag.chosen_move = result
             return result
 
+        if diag is not None:
+            diag.notes.append(f"Opponent VCF: no win found through depth {self.settings.vcf_depth}")
+
         # 5) Check if opponent has a VCT / PNS threat
-        opp_vct_move = self._check_opponent_vct(board, state, opp_state, stone, vcf_cache)
+        opp_vct_move = self._check_opponent_vct(board, state, opp_state, stone, vcf_cache, session)
         if opp_vct_move is not None:
             if diag is not None:
                 diag.decision_path = "vct_aware_search"
@@ -266,6 +275,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         opp_state: SearchState,
         stone: Stone,
         vcf_cache: _ThreatCache,
+        session: BrainSession,
     ) -> Move | None:
         """Check if the opponent has a forced VCT win and try to break it.
 
@@ -294,25 +304,38 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         space = self.opponent_space
         has_four = space.fours and _has_any_four_threat(state, opp, ctx, space.split_fours)
         threes = _count_distinct_three_cells(state, opp, 2, ctx, space.split_threes) if space.threes else 0
+        diag = session.diag
         if not has_four and threes < 2:
+            if diag is not None:
+                diag.notes.append(f"Opponent {self.settings.threat_search.upper()}: skipped")
             return None
 
         if self.settings.threat_search == "pns":
-            opp_threat = pns_threat_search(
+            status, opp_threat = pns_threat_status(
                 opp_state,
                 opp,
                 max_nodes=self.settings.pns_nodes,
                 max_time_s=self.settings.pns_time_s,
                 space=self.opponent_space,
             )
+            if diag is not None:
+                diag.notes.append(f"Opponent PNS: {status.name}")
+            # Only a positive result triggers defence. An unfinished search
+            # continues to the same fork/fallback policy as a scoped miss.
+            if status is not PNSStatus.PROVED:
+                return None
         else:
             opp_threat = _vct(opp_state, opp, self.settings.vct_depth, vcf_cache=vcf_cache, space=self.opponent_space)
 
+            if diag is not None:
+                result = "win" if opp_threat is not None else "no win found"
+                diag.notes.append(f"Opponent VCT: {result} through depth {self.settings.vct_depth}")
         if opp_threat is None:
             return None
 
         logfire.info(
-            "Opponent has VCT/PNS threat starting at: {move}",
+            "Opponent threat found in {search} at {move}",
+            search=self.settings.threat_search,
             move=str(opp_threat),
         )
         return self._vct_aware_search(board, state, stone, opp_threat, vcf_cache)
@@ -336,9 +359,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         """
         candidates = get_candidate_moves(state, radius=_CANDIDATE_RADIUS)
         scored = _scored_moves(state, candidates, stone)
-        safe, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCT-aware search")
-        if safe is not None:
-            return safe
+        scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCT-aware search")
+        if scoped is not None:
+            return scoped
         if unproven is not None:
             return unproven
 
@@ -360,7 +383,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
     ) -> tuple[Move | None, Move | None]:
         """Probe candidate replies, best evaluation first, for the opponent's forced win.
 
-        Returns ``(safe, unproven)``: the first candidate after which the
+        Returns ``(scoped, unproven)``: the first candidate after which the
         opponent has no forced win in its threat space (VCF, then PNS or
         VCT; a scoped negative, not a safety proof), and
         the best candidate whose probe ran out of budget.  Either may be
@@ -399,11 +422,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                     vcf_depth=self.settings.vcf_depth,
                     check_root_counterattacks=True,
                 )
-                if status is PNSStatus.PROVED:
-                    return Verdict.LOST
-                if status is PNSStatus.UNKNOWN:
-                    return Verdict.UNPROVEN
-                return Verdict.SAFE
+                return Verdict.from_pns(status)
             found = _vct_state(
                 after,
                 opp,
@@ -412,21 +431,22 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 vcf_cache=vcf_cache,
                 space=self.opponent_space,
             )
-            return Verdict.LOST if found is not None else Verdict.SAFE
+            return Verdict.LOST if found is not None else Verdict.NO_WIN_IN_SCOPE
 
         result = probe_in_order(state, stone, scored, probe, deadline, self.settings.probe_threads)
         if result.timed_out:
             logfire.info("{label}: time budget exhausted after {n} candidates", label=label, n=result.probed)
-        if result.safe is not None:
+        if result.no_win_in_scope is not None:
             logfire.info(
-                "{label}: first durable breaker {move} after {n} probes",
+                "{label}: no win in {search} scope after {move} ({n} probes)",
+                search=self.settings.threat_search,
                 label=label,
-                move=str(result.safe),
+                move=str(result.no_win_in_scope),
                 n=result.probed,
             )
-            return result.safe, result.unproven
+            return result.no_win_in_scope, result.unproven
         if result.unproven is not None:
-            logfire.info("{label}: no proven breaker, best unproven {move}", label=label, move=str(result.unproven))
+            logfire.info("{label}: no scoped negative, best unproven {move}", label=label, move=str(result.unproven))
         return None, result.unproven
 
     # -- Fork detection -----------------------------------------------------
@@ -510,9 +530,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             return effective[0]
 
         scored = _scored_moves(state, effective, stone)
-        safe, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCF-aware search")
-        if safe is not None:
-            return safe
+        scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCF-aware search")
+        if scoped is not None:
+            return scoped
         if unproven is not None:
             return unproven
         return scored[0][1]

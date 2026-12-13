@@ -10,7 +10,7 @@ proof of safety: a quiet reply outside the threat space can still win
 With ``threads`` > 1 the candidates are checked in parallel, each thread
 on its own copy of the position (:meth:`SearchState.fork`).  The answer is
 the one the serial loop would give from the same probe results: the
-*first* safe candidate in evaluation order, not the first to finish, and
+*first* scoped negative in evaluation order, not the first to finish, and
 the first unproven one before it.  So more threads change the move only
 through time: within the same deadline they probe more candidates (and a
 probe finishing sooner or later can still change its own result).
@@ -30,6 +30,7 @@ from enum import Enum, auto
 
 from gomoku.models import Move, Stone
 
+from gomoku_brain.pns import PNSStatus
 from gomoku_brain.search_state import SearchState
 
 
@@ -37,8 +38,18 @@ class Verdict(Enum):
     """What a probe found out about the opponent's forced win."""
 
     SAFE = auto()  # none in the searched threat space (scoped, not a safety proof): play this candidate
+    NO_WIN_IN_SCOPE = SAFE  # Keep the canonical name and value for existing callers.
     LOST = auto()  # the opponent has one: skip this candidate
     UNPROVEN = auto()  # the probe ran out of budget or was stopped: proves nothing
+
+    @staticmethod
+    def from_pns(status: PNSStatus) -> Verdict:
+        """Map the opponent's search to a verdict for the defending move."""
+        if status is PNSStatus.PROVED:
+            return Verdict.LOST
+        if status is PNSStatus.DISPROVED:
+            return Verdict.NO_WIN_IN_SCOPE
+        return Verdict.UNPROVEN
 
 
 # ``probe(state, stop)`` runs on *state* with the candidate already played
@@ -50,13 +61,22 @@ Probe = Callable[[SearchState, threading.Event | None], Verdict]
 class ProbeResult:
     """Outcome of :func:`probe_in_order`."""
 
-    __slots__ = ("probed", "safe", "timed_out", "unproven")
+    __slots__ = ("no_win_in_scope", "probed", "timed_out", "unproven")
 
     def __init__(self) -> None:
-        self.safe: Move | None = None  # first safe candidate
+        self.no_win_in_scope: Move | None = None
         self.unproven: Move | None = None  # first unproven candidate before it
         self.probed = 0  # candidates whose probe started
         self.timed_out = False  # the deadline stopped the loop
+
+    @property
+    def safe(self) -> Move | None:
+        """Legacy name for the first scoped negative."""
+        return self.no_win_in_scope
+
+    @safe.setter
+    def safe(self, move: Move | None) -> None:
+        self.no_win_in_scope = move
 
 
 def probe_in_order(
@@ -70,7 +90,7 @@ def probe_in_order(
     """Probe *candidates* (``(score, move)``, best first) for *stone*.
 
     Each candidate is played on *state* for *stone* and handed to *probe*.
-    Stops at the first ``SAFE`` verdict, or when *deadline*
+    Stops at the first ``NO_WIN_IN_SCOPE`` verdict, or when *deadline*
     (``time.monotonic()``) passes before a probe starts.  *state* is left
     as it was.  See the module docstring for ``threads``.
     """
@@ -97,8 +117,8 @@ def _serial(
             verdict = probe(state, None)
         finally:
             state.unmake()
-        if verdict is Verdict.SAFE:
-            result.safe = move
+        if verdict is Verdict.NO_WIN_IN_SCOPE:
+            result.no_win_in_scope = move
             return result
         if verdict is Verdict.UNPROVEN and result.unproven is None:
             result.unproven = move
@@ -122,7 +142,7 @@ def _parallel(
 
     def run(move: Move) -> Verdict | None:
         # None: not started (deadline passed, or an earlier candidate
-        # was already judged SAFE).
+        # was already preferred).
         if stop.is_set() or time.monotonic() > deadline:
             return None
         own = states.get()
@@ -141,7 +161,7 @@ def _parallel(
         # (better-evaluated) candidates are always probed first.
         futures = [pool.submit(run, move) for _score, move in candidates]
         try:
-            # Read verdicts in candidate order: a safe candidate counts
+            # Read verdicts in candidate order: a scoped negative counts
             # only once every better one has been ruled out, exactly as
             # in the serial loop.
             for future, (_score, move) in zip(futures, candidates, strict=True):
@@ -150,8 +170,8 @@ def _parallel(
                     result.timed_out = not stop.is_set()
                     break
                 result.probed += 1
-                if verdict is Verdict.SAFE:
-                    result.safe = move
+                if verdict is Verdict.NO_WIN_IN_SCOPE:
+                    result.no_win_in_scope = move
                     break
                 if verdict is Verdict.UNPROVEN and result.unproven is None:
                     result.unproven = move

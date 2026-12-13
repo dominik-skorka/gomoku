@@ -129,3 +129,13 @@ def test_fork_copies_the_position():
     assert state.is_empty(4, 4)
     copy.unmake()
     assert copy.zobrist == state.zobrist
+
+
+def test_scoped_verdict_preserves_compatibility():
+    from gomoku_brain.pns import PNSStatus
+
+    assert Verdict.NO_WIN_IN_SCOPE is Verdict.SAFE
+    assert Verdict.NO_WIN_IN_SCOPE.name == "SAFE"
+    assert Verdict.from_pns(PNSStatus.PROVED) is Verdict.LOST
+    assert Verdict.from_pns(PNSStatus.UNKNOWN) is Verdict.UNPROVEN
+    assert Verdict.from_pns(PNSStatus.DISPROVED) is Verdict.NO_WIN_IN_SCOPE

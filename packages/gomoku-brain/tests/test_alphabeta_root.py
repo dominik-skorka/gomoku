@@ -63,3 +63,15 @@ class TestAlphaBetaUsesRootVcf:
         brain = AlphaBetaBrain(depth=2, vcf_depth=4)
         move = brain.get_move(b, Stone.BLACK)
         assert (move.row, move.col) in {(7, 2), (7, 7)}
+
+
+def test_breaker_prefers_scoped_negative_to_unknown(monkeypatch):
+    from gomoku_brain import pns
+    from gomoku_brain.alphabeta_root import _probe_breakers
+    from gomoku_brain.search_state import SearchState
+
+    state = SearchState.from_board(Board(size=9), Stone.BLACK)
+    moves = [(float(-i), Move(row=4, col=i)) for i in range(3)]
+    statuses = iter([pns.PNSStatus.UNKNOWN, pns.PNSStatus.PROVED, pns.PNSStatus.DISPROVED])
+    monkeypatch.setattr(pns, "pns_threat_status", lambda *args, **kwargs: (next(statuses), None))
+    assert _probe_breakers(state, Stone.BLACK, moves, 100, 10.0) == moves[2][1]

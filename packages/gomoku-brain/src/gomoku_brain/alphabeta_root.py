@@ -182,7 +182,7 @@ def _probe_breakers(
 
     The same check the threat brain makes in ``ThreatBrain._probe_breakers``.
     """
-    from gomoku_brain.pns import PNSStatus, pns_threat_status
+    from gomoku_brain.pns import pns_threat_status
     from gomoku_brain.probe import Verdict, probe_in_order
 
     opp = stone.opponent()
@@ -191,12 +191,12 @@ def _probe_breakers(
     def probe(after: SearchState, stop: threading.Event | None) -> Verdict:
         remaining = max(0.0, deadline - time.monotonic())
         status, _ = pns_threat_status(after, opp, max_nodes=pns_nodes, max_time_s=remaining, stop=stop)
-        if status is PNSStatus.DISPROVED:
-            return Verdict.SAFE
-        return Verdict.UNPROVEN if status is PNSStatus.UNKNOWN else Verdict.LOST
+        return Verdict.from_pns(status)
 
     result = probe_in_order(state, stone, scored, probe, deadline, threads)
-    if result.safe is not None:
-        logfire.info("VCF breaker {move} leaves the opponent no forced win", move=str(result.safe))
-        return result.safe
+    if result.no_win_in_scope is not None:
+        logfire.info(
+            "VCF breaker {move} leaves no win in the searched PNS threat space", move=str(result.no_win_in_scope)
+        )
+        return result.no_win_in_scope
     return result.unproven

@@ -181,13 +181,13 @@ def test_brain_settings_reach_the_searches(monkeypatch):
     assert brain.split_forks
 
     seen = []
-    real = threat_mod.pns_threat_search
+    real = threat_mod.pns_threat_status
 
     def spy(*args, **kwargs):
         seen.append(kwargs.get("space"))
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(threat_mod, "pns_threat_search", spy)
+    monkeypatch.setattr(threat_mod, "pns_threat_status", spy)
     board = _board([(7, 7), (7, 8)], [(8, 8)])
     brain.get_move(board, Stone.WHITE)
     assert seen and seen[0] == brain.own_space
