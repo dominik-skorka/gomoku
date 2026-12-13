@@ -437,8 +437,11 @@ When the opponent has a VCF (forced win via fours), the brain does
    (`UNKNOWN`) is played; failing that, the positionally best breaker.
 4. With no breaker at all, block the VCF's first attack cell.
 
-Each probe gets half of `pns_nodes` and `pns_time_s`.  The whole probe
-loop is capped at `pns_time_s`.
+The breaker loop has its own `pns_time_s` budget. In PNS mode each
+candidate gets half the node budget and at most half the time budget
+for its PNS call. The time allowance also accounts for the remaining
+loop budget, with a 50 ms floor. VCF runs first, and work already in
+progress can overrun the loop deadline.
 
 With `probe_threads` > 1 the breakers are probed in parallel
 (`gomoku_brain/probe.py`), each thread on its own copy of the position
@@ -483,8 +486,8 @@ review passed. Results apply to these budgets and runner conditions.
 If the opponent has no VCF, the brain runs the same threat search as in
 step 4 for the opponent.  That search is skipped when the opponent lacks
 the material for a forced win: at least one four-threat or two live-three
-cells.  Skipping it is the common case in quiet positions, and each search
-can cost up to `pns_time_s`.  If the opponent has a forced win, every
+cells. In PNS mode the opponent search gets a fresh `pns_time_s` budget,
+independent of step 4. If the opponent has a forced win, every
 candidate is probed as in step 5, points 2–3.  When no probe succeeds, the
 brain blocks the first move of the opponent's win.
 
@@ -499,8 +502,19 @@ tracks the fix.
 
 With nothing forcing on the board, an `AlphaBetaBrain` picks the move.
 It is configured by the `fallback` table (same keys as `[brains.alphabeta]`)
-or, without one, runs with default settings at the top-level `depth`.  Its
-own VCF pre-check is left off: steps 3 and 5 have already shown that
+or, without one, runs with default settings at the top-level `depth`.
+The shipped `fallback.depth = 5` takes precedence. Removing the entire
+table preserves depth 5 through `brains.threat.depth`, but drops the
+other fallback tuning. Removing both the table and the top-level depth
+restores the built-in depth 4.
+
+The fallback starts its own [search budget](ALPHABETA_BRAIN.md#move-timing).
+Its omitted `time_limit_s` resolves to 0 in the CLI (no search deadline).
+The API applies `api.max_time_limit_s` separately to the fallback and
+to `pns_time_s`. With the default 10 s cap the fallback gets 10 s and
+PNS stays at 5 s per stage. Neither value bounds the full request.
+
+Its own VCF pre-check is left off: steps 3 and 5 have already shown that
 neither side has a VCF.  The fallback includes a Zobrist transposition
 table, iterative deepening, principal variation search, quiescence search,
 history heuristic, aspiration windows, futility pruning and evaluation
@@ -518,10 +532,10 @@ when a setting is left out; the shipped `gomoku.toml` changes some:
 | `vcf_depth`     | 20       | 20            | Max plies for VCF search        | Finds longer four-chains       |
 | `vct_depth`     | 12       | 12            | Max plies for VCT search        | Finds longer three/four-chains |
 | `pns_nodes`     | 10,000   | **120,000**   | Distinct positions PNS may create | Proves/disproves more positions |
-| `pns_time_s`    | 5.0      | 5.0           | Time budget for PNS (seconds)   | Allows longer proof search     |
+| `pns_time_s`    | 5.0      | 5.0           | Cooperative budget per PNS stage or probe loop (seconds)   | Allows longer proof search     |
 | `probe_threads` | 1        | unset (see above) | Threads probing breakers in parallel | More breakers probed in time (free-threaded Python only) |
 | `threat_search` | `"pns"`  | `"pns"`       | Algorithm: `"pns"` or `"vct"`   | Selects the algorithm of steps 4 and 6 |
-| `depth`         | 4        | 5 (ignored)   | Fallback depth without a `fallback` table | Better positional play |
+| `depth`         | 4        | 5 (overridden)   | Fallback depth without a `fallback` table | Better positional play |
 | `fallback`      | none     | **table**     | `AlphaBetaBrain` settings for the fallback (its `depth` replaces the top-level one) | — |
 | `threats`       | defaults | defaults      | Threat spaces of the searches (tables below) | — |
 
@@ -619,8 +633,9 @@ it.
 
 > **Note:** `vcf_depth` is cheap to increase (narrow tree). `vct_depth` is
 > expensive (exponential branching). `pns_nodes` scales linearly with memory
-> but search time depends on position complexity; `pns_time_s` provides a hard
-> wall-clock cap.  The fallback's depth affects only the alpha-beta fallback
+> but search time depends on position complexity. PNS checks the clock
+> between expansions, so a stage can exceed `pns_time_s`. The fallback's
+> depth affects only the alpha-beta fallback
 > and has the same cost profile as the standalone `alphabeta` brain.
 
 ---
