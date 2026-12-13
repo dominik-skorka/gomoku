@@ -72,9 +72,14 @@ cap itself to zero disables clamping.
 
 Root VCF runs before the clock for this budget starts. Its breaker
 probes share a separate `vcf_breaker_time_s` budget (2 s in both
-profiles). If the pre-check returns a move, the main search never starts.
-Otherwise selective PNS, when enabled, and iterative deepening share
-one deadline. Alpha-beta checks the clock at nodes with at least two
+profiles). The API cap does not apply to this budget. If the pre-check
+returns a move, the main search never starts.
+
+Otherwise selective PNS and iterative deepening share one deadline.
+When triggered, selective PNS gets the smaller of 5 s and half the
+time remaining before that deadline. Without a deadline it gets 5 s.
+
+Alpha-beta checks the clock at nodes with at least two
 plies remaining. Shallow work and quiescence can continue past the
 deadline. A timeout interrupts the current iteration and retains the
 best move from completed work. Total move time can exceed the setting.
@@ -89,11 +94,10 @@ alpha-beta reaches the winning continuation. The filter can miss wins.
 It only decides whether to start PNS, which searches its usual threat space.
 
 Only a `PROVED` result with a move short-circuits the search (`pns_win`).
-Otherwise iterative deepening starts normally. The probe gets up to 5 s,
-limited to half the remaining `time_limit_s` when set. Iterative deepening
-uses the same deadline, including any API cap. Earlier VCF checks stay
-outside this deadline. Only the shipped depth-4 profile enables this
-probe. The depth-6 profile and Threat fallback leave it off.
+Otherwise iterative deepening starts normally. See [Move timing](#move-timing)
+for the shared deadline and probe budget. Only the shipped depth-4
+profile enables this probe. The depth-6 profile and Threat fallback
+leave it off.
 
 In [#195](https://github.com/dominik-skorka/gomoku/issues/195#issuecomment-7650670754),
 White's I8 survives the root cap but loses to H8 in the depth-4 evaluation.
