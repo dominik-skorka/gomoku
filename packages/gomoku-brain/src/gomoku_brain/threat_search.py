@@ -34,7 +34,7 @@ from gomoku.models import Move, Stone
 
 from gomoku_brain.candidates import get_candidate_moves
 from gomoku_brain.directions import DIRECTIONS as _DIRECTIONS
-from gomoku_brain.search_budget import UNLIMITED, SearchBudget
+from gomoku_brain.search_budget import UNLIMITED, SearchBudget, SearchTimeout
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.threat_detect import (
     _find_four_threats,
@@ -206,6 +206,14 @@ def _vcf(
 # ---------------------------------------------------------------------------
 
 
+class BreakerTimeout(SearchTimeout):
+    """Carry one confirmed defence without exposing an incomplete candidate set."""
+
+    def __init__(self, defence: Move | None) -> None:
+        super().__init__()
+        self.defence = defence
+
+
 def classify_vcf_breakers(
     board: Board | SearchState,
     candidates: list[Move],
@@ -244,36 +252,42 @@ def classify_vcf_breakers(
     breakers: list[Move] = []
     durable: list[Move] = []
 
-    for move in candidates:
-        budget.checkpoint()
-        state.make(move.row, move.col, stone)
-        try:
-            if _vcf_state(state, opp, vcf_depth, cache=cache, space=space, budget=budget) is not None:
-                continue
-            breakers.append(move)
-
-            block = _find_winning_move(state, stone) if space.counter_fours else None
-            if block is None:
-                durable.append(move)
-                continue
-
-            state.make(block.row, block.col, opp)
+    try:
+        for move in candidates:
+            budget.checkpoint()
+            state.make(move.row, move.col, stone)
             try:
-                if state.occ_count == state.size**2 or _find_winning_move(state, stone) is not None:
+                if _vcf_state(state, opp, vcf_depth, cache=cache, space=space, budget=budget) is not None:
+                    continue
+                breakers.append(move)
+
+                block = _find_winning_move(state, stone) if space.counter_fours else None
+                if block is None:
                     durable.append(move)
                     continue
-                for reply in get_candidate_moves(state):
-                    state.make(reply.row, reply.col, stone)
-                    try:
-                        if _vcf_state(state, opp, vcf_depth, cache=cache, space=space, budget=budget) is None:
-                            durable.append(move)
-                            break
-                    finally:
-                        state.unmake()
+
+                state.make(block.row, block.col, opp)
+                try:
+                    if state.occ_count == state.size**2 or _find_winning_move(state, stone) is not None:
+                        durable.append(move)
+                        continue
+                    for reply in get_candidate_moves(state):
+                        state.make(reply.row, reply.col, stone)
+                        try:
+                            if _vcf_state(state, opp, vcf_depth, cache=cache, space=space, budget=budget) is None:
+                                durable.append(move)
+                                break
+                        finally:
+                            state.unmake()
+                finally:
+                    state.unmake()
             finally:
                 state.unmake()
-        finally:
-            state.unmake()
+    except SearchTimeout as exc:
+        # A move enters breakers only after its VCF check completes. A later
+        # timeout during the counter-four check cannot certify durability.
+        confirmed = durable or breakers
+        raise BreakerTimeout(confirmed[0] if confirmed else None) from exc
 
     return durable, breakers
 

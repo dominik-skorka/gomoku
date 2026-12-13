@@ -30,7 +30,7 @@ from gomoku_brain.candidates import get_candidate_moves
 from gomoku_brain.search_budget import UNLIMITED, SearchBudget, SearchTimeout
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.threat_detect import _find_winning_move
-from gomoku_brain.threat_search import _vcf, classify_vcf_breakers
+from gomoku_brain.threat_search import BreakerTimeout, _vcf, classify_vcf_breakers
 
 
 def selective_pns(board: Board, stone: Stone, nodes: int, budget: SearchBudget) -> Move | None:
@@ -122,8 +122,12 @@ def root_vcf(
     candidates = get_candidate_moves(board, radius=2)
     try:
         durable, breakers = classify_vcf_breakers(board, candidates, stone, vcf_depth, budget=budget)
-    except SearchTimeout:
-        # Keep the known threat cell when classification is incomplete.
+    except BreakerTimeout as exc:
+        if exc.defence is not None:
+            if diag is not None:
+                diag.decision_path = "vcf_breaker"
+                diag.notes.append("Deadline during classification; using a confirmed VCF breaker")
+            return exc.defence
         if diag is not None:
             diag.decision_path = "vcf_precheck"
             diag.notes.append("Deadline during breaker classification; blocking the known threat")

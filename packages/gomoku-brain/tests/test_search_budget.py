@@ -18,7 +18,8 @@ def clock(monkeypatch):
     return clock
 
 
-def test_position_19_breakers_share_the_move_deadline(clock, monkeypatch):
+@pytest.fixture
+def position_19():
     # bench_positions.json[19], Black to move. Keep the real VCF and ranking.
     board = Board(size=15)
     for i, (row, col) in enumerate(
@@ -53,6 +54,30 @@ def test_position_19_breakers_share_the_move_deadline(clock, monkeypatch):
     ):
         board = board.place_stone(Move(row=row, col=col), Stone.BLACK if i % 2 == 0 else Stone.WHITE)
 
+    return board
+
+
+def test_position_19_keeps_a_completed_defence(position_19, clock, monkeypatch):
+    from gomoku_brain.threat_search import _vcf
+
+    generate = alphabeta_root.get_candidate_moves
+
+    def expire_before_last(*args, **kwargs):
+        candidates = generate(*args, **kwargs)
+        yield from candidates[:-1]
+        clock.now += 1
+        yield candidates[-1]
+
+    monkeypatch.setattr(alphabeta_root, "get_candidate_moves", expire_before_last)
+    brain = AlphaBetaBrain(vcf_depth=20, time_limit_s=1)
+    move = brain.get_move(position_19, Stone.BLACK)
+    assert clock.now == 11
+    # Blocking O7 alone leaves a forced win at K10.
+    assert _vcf(position_19.place_stone(move, Stone.BLACK), Stone.WHITE, 20) is None
+
+
+def test_position_19_breakers_share_the_move_deadline(position_19, clock, monkeypatch):
+    board = position_19
     rank = alphabeta_root._scored_moves
 
     def elapsed(*args, **kwargs):
