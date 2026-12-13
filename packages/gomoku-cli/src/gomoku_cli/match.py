@@ -36,6 +36,7 @@ from typing import Any
 from gomoku.board import Board
 from gomoku.models import Move, Stone
 from gomoku.rules import check_winner
+from gomoku_brain.pns import PNSStatus
 
 from gomoku_cli.brain_spec import describe, parse_overrides, split_parts
 
@@ -120,7 +121,8 @@ def generate_openings(
     the centre.  The colour swap already cancels any bias in an opening,
     but an opening that is tactically decided teaches nothing: both
     engines win it as the favoured colour.  With *quiet* set, openings
-    in which either colour has a forced win by threats are rejected.
+    are rejected only if a probe proves a win for either colour. An
+    unresolved probe does not exclude an opening.
 
     The defaults (7 stones, so White moves first after the opening, drawn
     from a 7x7 area) were picked by same-engine self-play: over 40 games
@@ -154,17 +156,27 @@ def generate_openings(
 
 
 def _is_tactical(moves: list[tuple[int, int]], size: int) -> bool:
-    """True if either colour, given the move, has a forced win by threats."""
-    from gomoku_brain.pns import pns_threat_search
+    """Exclude only proved wins, preserving historical seeded openings."""
+    return _opening_status(moves, size) is PNSStatus.PROVED
+
+
+def _opening_status(moves: list[tuple[int, int]], size: int) -> PNSStatus:
+    """Can either colour prove a win in the opening filter's threat space?"""
+    from gomoku_brain.pns import pns_threat_status
 
     board = Board(size=size)
     stone = Stone.BLACK
     for row, col in moves:
         board = board.place_stone(Move(row=row, col=col), stone)
         stone = stone.opponent()
-    return any(
-        pns_threat_search(board, s, max_nodes=3_000, max_time_s=5.0) is not None for s in (Stone.BLACK, Stone.WHITE)
-    )
+    result = PNSStatus.DISPROVED
+    for side in (Stone.BLACK, Stone.WHITE):
+        status, _ = pns_threat_status(board, side, max_nodes=3_000, max_time_s=5.0)
+        if status is PNSStatus.PROVED:
+            return status
+        if status is PNSStatus.UNKNOWN:
+            result = status
+    return result
 
 
 def _has_winner(moves: list[tuple[int, int]], size: int) -> bool:

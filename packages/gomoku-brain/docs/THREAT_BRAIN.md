@@ -255,6 +255,19 @@ game-theoretic safety: the threat space leaves out quiet moves.  #78
 records a game where 8 breakers were `DISPROVED` and only one really
 held; the other seven lost to quiet replies, found by checking every
 White reply with a large PNS budget.
+
+Threat keeps the PNS status for both sides. Only a proof with a move
+triggers an immediate attack or a directed defence. An unfinished
+opponent search and a completed negative both allow the fork check
+and alpha-beta fallback to run. The diagnostics distinguish these
+outcomes from a search skipped by the material filter.
+
+During defence, `Verdict.NO_WIN_IN_SCOPE` means that PNS returned
+`DISPROVED` or that VCT found no win through its configured depth.
+The selected move can still lose to a quiet reply. `Verdict.UNPROVEN`
+means that PNS stopped without resolving the question. A proof depends
+on the defender replies included in the configured threat space.
+
 The proof scope of every tactical result is recorded in
 [ADR 0001](../../../docs/adr/0001-tactical-search-contracts.md).
 

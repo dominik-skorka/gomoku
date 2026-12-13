@@ -60,7 +60,10 @@ runs VCF at the root before the main search (`alphabeta_root.root_vcf`):
 `DISPROVED` means no forced win **in the opponent's threat space**: a
 scoped negative, not a proof that the breaker is safe (quiet moves are
 outside the threat space).  A probe that runs out of budget or is stopped
-proves nothing.
+proves nothing. The root maps these two outcomes to
+`Verdict.NO_WIN_IN_SCOPE` and `Verdict.UNPROVEN`, respectively.
+A VCF miss only covers its configured depth. Selective PNS can
+short-circuit the main search only with a proved move.
 
 ### Move timing
 

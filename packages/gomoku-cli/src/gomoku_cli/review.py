@@ -22,11 +22,11 @@ brain's own claims through the game a fifth:
     mover played elsewhere.
 ``losing_move``
     After the move the opponent has a proven forced win, and another
-    move (shown) would have left it with none.
+    move (shown) left no win in the oracle's threat space.
 ``unsound_proof``
     The brain claimed a forced win the oracle disproves, or the oracle
     proved a win, its own move was played, and after the reply the win
-    was disproved.  Always a bug in a proof search.
+    was disproved in the searched space. Check that the spaces agree.
 ``unconverted_win``
     The brain claimed a forced win (``vcf_win``, ``pns_win``,
     ``vct_win``), but a later move of its own was no win (neither a
@@ -35,7 +35,7 @@ brain's own claims through the game a fifth:
     game, so this needs no oracle to spot.  The oracle only tells the two
     causes apart: if the win was still there when the chain broke, the
     brain failed to find it again (escalated like a missed win); if the
-    oracle disproves it there, the claim was unsound (a bug).
+    oracle returns DISPROVED there, check the claim against its search space.
 
 For every blunder except ``unsound_proof`` (and a disproved
 ``unconverted_win``) the engine is asked the same
@@ -398,7 +398,7 @@ def review_game(
                 blunder.verdict = "disputed"
                 blunder.remedy = (
                     f"the second oracle (the candidate's own search) sees {view} here; "
-                    "check by hand which search is wrong"
+                    "check the search spaces and budgets by hand"
                 )
 
     blunders += _unconverted_wins(index, record, opening_len, statuses, blunders, size)
@@ -408,12 +408,15 @@ def review_game(
             continue
         if blunder.kind == "unconverted_win" and blunder.better is None:
             if blunder.verdict == "bug":
-                blunder.remedy = "the claimed win did not exist (the oracle disproves it): a proof search is unsound"
+                blunder.remedy = "no win in the oracle threat space; check the original proof and its scope"
             else:
                 blunder.remedy = "the oracle cannot tell whether the win was still there; check by hand"
             continue
         if blunder.kind == "unsound_proof":
-            blunder.verdict, blunder.remedy = "bug", "a proof search is unsound; fix it before tuning anything"
+            blunder.verdict, blunder.remedy = (
+                "bug",
+                "check the claimed proof and compare both threat spaces before tuning",
+            )
         elif escalate:
             _escalate(blunder, moves, slots[blunder.engine], oracle, size, escalate_timeout_s)
         else:
@@ -547,25 +550,32 @@ def _classify(
                 None,
                 (
                     f"the oracle proved a win starting {cell_name(oracle_move)}, it was played, "
-                    "and after the reply the oracle disproves the win"
+                    "and after the reply the oracle finds no win in its threat space"
                 ),
             )
         if opponent_wins_next or after_reply == "DISPROVED":
-            return "missed_win", oracle_move, f"forced win starting {cell_name(oracle_move)}; gone after the reply"
+            reason = (
+                "opponent won on the reply" if opponent_wins_next else "no win in the searched space after the reply"
+            )
+            return "missed_win", oracle_move, f"forced win starting {cell_name(oracle_move)}; {reason}"
         return None
 
     if path in CLAIMED_WIN_PATHS and status == "DISPROVED":
-        return "unsound_proof", None, f"the brain claimed a forced win ({path}); the oracle disproves it"
+        return "unsound_proof", None, f"the brain claimed a forced win ({path}); no win in the oracle threat space"
 
     if status_at(ply + 1) == "PROVED":
         saving = _find_saving_move(history, played, stone, oracle, size)
         if saving is not None:
-            return "losing_move", saving, f"the opponent then wins by force; {cell_name(saving)} held"
+            return (
+                "losing_move",
+                saving,
+                f"the opponent then wins by force; no win in the searched space after {cell_name(saving)}",
+            )
     return None
 
 
 def _find_saving_move(history: list[Cell], played: Cell, stone: Stone, oracle: _Oracle, size: int) -> Cell | None:
-    """A move after which the opponent has no forced win, or None."""
+    """A scoped negative for the opponent, or None if none was found."""
     _, threat_move = oracle.status(history, stone.opponent())
     candidates = [c for c in _nearby(history, size) if c != played]
     if threat_move is not None:

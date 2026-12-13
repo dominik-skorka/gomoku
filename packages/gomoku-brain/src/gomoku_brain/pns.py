@@ -718,7 +718,7 @@ class PNSStatus(Enum):
 
     PROVED = auto()  # the attacker has a forced win
     DISPROVED = auto()  # no forced win in the searched threat space (not game-theoretic safety)
-    UNKNOWN = auto()  # the node or time budget ran out first
+    UNKNOWN = auto()  # no resolution before budget exhaustion or cancellation
 
 
 def pns_threat_status(

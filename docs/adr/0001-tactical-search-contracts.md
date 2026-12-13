@@ -94,11 +94,11 @@ decided per consumer.  It does not change the exact detectors.
   probe loops prefer a `SAFE` candidate to an `UNPROVEN` one.  Alpha-beta
   abandons an iteration that hits `time_limit_s` (`_SearchTimeout`)
   without storing its unfinished node.
-- One current consumer deviates.  `pns_threat_search` folds `UNKNOWN`
-  into `None`, and the threat brain's step 6 (`_check_opponent_vct`) uses
-  it: an opponent PNS search that runs out of `pns_nodes` or `pns_time_s`
-  is treated like "no forced win", and the brain goes on to the fork
-  block and the alpha-beta fallback.  (Step 4 uses the same wrapper for
+- At adoption, one consumer deviated.  `pns_threat_search` folds `UNKNOWN`
+  into `None`, and the threat brain's step 6 (`_check_opponent_vct`) used
+  it. An opponent PNS search that exhausted `pns_nodes` or `pns_time_s`
+  was treated like "no forced win", and the brain continued to the fork
+  block and the alpha-beta fallback.  (Step 4 used the same wrapper for
   its own win, where `None` only means "no win found" and is not used as
   safety.)  #138 requires every caller to keep the three results apart.
 - Heuristic scores are never proofs.  Quiescence returns ±100,000 only
@@ -107,6 +107,17 @@ decided per consumer.  It does not change the exact detectors.
   bound, not a value.
 - The names `Verdict.SAFE` and `DISPROVED` stay for compatibility.  Their
   docstrings state the scope.  Whether `SAFE` is renamed is left to #138.
+
+**Implementation update (2026-12-13, #138).** Threat now preserves
+the PNS status at both root calls. The move-only wrapper remains
+available for compatibility. Both brains prefer the first scoped
+negative in evaluation order over an unresolved probe. The internal
+name `Verdict.NO_WIN_IN_SCOPE` aliases `Verdict.SAFE` to preserve its
+name and value. `ProbeResult.safe` remains a compatibility accessor.
+The opening filter retains unresolved positions unless at least one
+side proves a win. This preserves the historical sampling policy.
+The small exhaustive counterexample in `test_pns.py` illustrates why
+a scoped negative cannot certify safety.
 
 ### 3. Cache validity
 
@@ -155,9 +166,7 @@ shared budget.
 - Documentation states the scope of negative results
   (`packages/gomoku-brain/docs/THREAT_BRAIN.md`, the `Verdict` and probe
   docstrings).
-- Open follow-ups: #138 (callers keep `UNKNOWN` apart, including threat
-  brain step 6; possible `SAFE` rename and diagnostics wording),
-  #139 (transposition-table reuse with threat extensions), #140 (shared
+- Open follow-ups: #139 (transposition-table reuse with threat extensions), #140 (shared
   budget), #141 (constrained defensive search).  #167 (cache scoping) is
   done; #168 (split fours per consumer) was measured and changed nothing.
 - Revisit this decision if profiling shows duplicated detection to be a
