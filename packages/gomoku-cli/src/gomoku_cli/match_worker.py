@@ -47,6 +47,28 @@ def merge(base: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
+def _runtime(expected: str, settings: dict) -> dict:
+    """Check the build separately from the live GIL state after warm-up."""
+    import sysconfig
+
+    from gomoku_brain.evaluate import _should_use_jit
+
+    free_threaded = bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
+    version = ".".join(map(str, sys.version_info[:3])) + ("t" if free_threaded else "")
+    gil = sys._is_gil_enabled()
+    if version != expected or gil == free_threaded or not _should_use_jit():
+        raise ValueError(f"Expected {expected} with matching GIL mode and JIT, got {version}, GIL={gil}")
+    return {
+        "python": version,
+        "build": sys.version,
+        "gil": gil,
+        "jit": True,
+        "cpu": os.cpu_count(),
+        "affinity": sorted(os.sched_getaffinity(0)),
+        "settings": settings,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--brain", required=True)
@@ -153,7 +175,14 @@ def main() -> None:
     warm += [[centre + 1, centre + 1], [centre - 1, centre]]
     brain_for({}).get_move(*position(warm))
 
-    pipe.write(json.dumps({"ready": True, "brain": args.brain}) + "\n")
+    ready: dict[str, Any] = {"ready": True, "brain": args.brain}
+    if expected := os.environ.get("GOMOKU_MATCH_PYTHON"):
+        try:
+            ready["runtime"] = _runtime(expected, base_settings)
+        except ValueError as exc:
+            pipe.write(json.dumps({"error": str(exc)}) + "\n")
+            return
+    pipe.write(json.dumps(ready) + "\n")
 
     for line in sys.stdin:
         line = line.strip()
