@@ -144,7 +144,8 @@ The central data structure, one per move:
 Threat records the side and search in free-form `notes`. For example,
 `Opponent PNS: UNKNOWN` means that the search ended without a resolution.
 `DISPROVED` excludes a win in the configured threat space only. A
-`skipped` note means the material filter bypassed the search. VCF and
+`skipped` note means the material filter bypassed the search. VCF reports `disabled` when the corresponding
+attack space excludes fours. Otherwise, VCF and
 VCT misses report the depth horizon. A missing note or a null result
 field alone does not establish which searches ran.
 

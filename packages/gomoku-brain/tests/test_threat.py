@@ -601,3 +601,17 @@ def test_own_pns_only_plays_a_proof(monkeypatch, outcome):
     assert f"Own PNS: {outcome}" in diag.notes
     assert move == (proof if outcome == "PROVED" else fallback)
     assert ("Falling back to alpha-beta" in diag.notes) == (outcome != "PROVED")
+
+
+@pytest.mark.parametrize("disabled", ["own", "opponent"])
+def test_disabled_vcf_is_not_a_depth_miss(monkeypatch, disabled):
+    from gomoku.diagnostics import MoveDiagnostics
+    from gomoku_brain.brain_base import BrainSession
+
+    brain = ThreatBrain(threats={disabled: {"fours": False}}, vcf_depth=4)
+    diag = MoveDiagnostics(move_number=1, stone=Stone.BLACK)
+    monkeypatch.setattr(brain, "_block_fork", lambda *args: Move(row=4, col=4))
+    brain.choose_move(Board(size=9), Stone.BLACK, BrainSession(diag=diag, _t0=0))
+    for side in ("Own", "Opponent"):
+        expected = "disabled" if side.lower() == disabled else "no win found through depth 4"
+        assert [note for note in diag.notes if note.startswith(f"{side} VCF:")] == [f"{side} VCF: {expected}"]

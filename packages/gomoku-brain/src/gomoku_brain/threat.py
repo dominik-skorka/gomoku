@@ -196,7 +196,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             return move
 
         if diag is not None:
-            diag.notes.append(f"Own VCF: no win found through depth {self.settings.vcf_depth}")
+            diag.notes.append(f"Own VCF: {self._vcf_miss(self.own_space)}")
 
         # 3) Try broader threat search (PNS or VCT)
         if self.settings.threat_search == "pns":
@@ -241,7 +241,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             return result
 
         if diag is not None:
-            diag.notes.append(f"Opponent VCF: no win found through depth {self.settings.vcf_depth}")
+            diag.notes.append(f"Opponent VCF: {self._vcf_miss(self.opponent_space)}")
 
         # 5) Check if opponent has a VCT / PNS threat
         opp_vct_move = self._check_opponent_vct(board, state, opp_state, stone, vcf_cache, session)
@@ -265,6 +265,10 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             diag.notes.append("Falling back to alpha-beta")
             # Don't set decision_path here — alpha-beta will set its own
         return self._fallback.get_move(board, stone)
+
+    def _vcf_miss(self, space: ThreatSpace) -> str:
+        """VCF skips the search entirely when the attacker cannot use fours."""
+        return f"no win found through depth {self.settings.vcf_depth}" if space.fours else "disabled"
 
     # -- Opponent VCT detection ---------------------------------------------
 
