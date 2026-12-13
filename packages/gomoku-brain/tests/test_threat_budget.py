@@ -101,3 +101,14 @@ def test_interrupted_classification_keeps_defence(monkeypatch, confirmed):
     monkeypatch.setattr(threat, "classify_vcf_breakers", interrupt)
     state = SearchState.from_board(board, Stone.BLACK)
     assert ThreatBrain()._vcf_aware_search(board, state, Stone.BLACK, attack, {}) == (defence or attack)
+
+
+def test_no_worker_dispatch_inside_reserve(clock, monkeypatch):
+    brain = ThreatBrain(probe_threads=4, time_limit_s=1)
+    state = SearchState.from_board(Board(size=9), Stone.BLACK)
+    budget = SearchBudget.start(1, lambda: clock.now)
+    clock.now += 0.98
+    candidates = [(5 - i, Move(row=i, col=1)) for i in range(4)]
+    monkeypatch.setattr(threat, "probe_in_order", lambda *args: pytest.fail("started an expired probe stage"))
+    assert brain._probe_breakers(state, Stone.BLACK, candidates, {}, "test", budget) == (None, None)
+    assert not budget.expired()

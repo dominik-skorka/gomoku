@@ -443,6 +443,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             reserve = min(0.030, self.settings.time_limit_s * 0.1)
             parent = replace(parent, deadline=parent.deadline - reserve)
         stage = parent.child(self.settings.pns_time_s)
+        if stage.expired():
+            return None, None
 
         def probe(after: SearchState, stop: threading.Event | None) -> Verdict:
             worker = stage.with_stop(stop)
