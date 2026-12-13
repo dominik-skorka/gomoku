@@ -481,9 +481,13 @@ validity and budget ownership.  They are recorded in
 AlphaBeta passes an immutable `SearchBudget` through root tactics, PNS,
 iterative deepening and quiescence. Each child inherits the monotonic
 clock and can only shorten the deadline. `SearchTimeout` unwinds partial
-searches through the existing state restoration blocks. PNS reports
-`UNKNOWN` when stopped between expansions. Threat still budgets its
-own stages independently of its AlphaBeta fallback.
+searches through the existing state restoration blocks. Probe workers add
+a stop event inherited by nested searches. PNS checks the budget while
+expanding attack and defence nodes and before propagating results.
+Cancellation discards the private search graph and returns `UNKNOWN`.
+VCF and VCT unwind without caching an interrupted node as a miss.
+The probe coordinator treats cancellation as `UNPROVEN` and joins the
+workers. Threat still budgets its stages separately from its fallback.
 
 ---
 

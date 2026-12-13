@@ -31,7 +31,7 @@ from enum import Enum, auto
 from gomoku.models import Move, Stone
 
 from gomoku_brain.pns import PNSStatus
-from gomoku_brain.search_budget import SearchBudget
+from gomoku_brain.search_budget import SearchBudget, SearchTimeout
 from gomoku_brain.search_state import SearchState
 
 
@@ -96,9 +96,16 @@ def probe_in_order(
     as it was.  See the module docstring for ``threads``.
     """
     budget = deadline if isinstance(deadline, SearchBudget) else SearchBudget(deadline, time.monotonic)
+
+    def checked_probe(after: SearchState, stop: threading.Event | None) -> Verdict:
+        try:
+            return probe(after, stop)
+        except SearchTimeout:
+            return Verdict.UNPROVEN
+
     if threads <= 1 or len(candidates) <= 1:
-        return _serial(state, stone, candidates, probe, budget)
-    return _parallel(state, stone, candidates, probe, budget, threads)
+        return _serial(state, stone, candidates, checked_probe, budget)
+    return _parallel(state, stone, candidates, checked_probe, budget, threads)
 
 
 def _serial(
@@ -124,6 +131,7 @@ def _serial(
             return result
         if verdict is Verdict.UNPROVEN and result.unproven is None:
             result.unproven = move
+    result.timed_out = budget.expired()
     return result
 
 
@@ -183,4 +191,6 @@ def _parallel(
             stop.set()
             for future in futures:
                 future.cancel()
+    if result.no_win_in_scope is None:
+        result.timed_out = budget.expired()
     return result

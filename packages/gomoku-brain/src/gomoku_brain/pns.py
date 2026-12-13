@@ -34,7 +34,7 @@ from gomoku.board import Board
 from gomoku.models import Move, Stone
 
 from gomoku_brain.candidates import get_candidate_moves
-from gomoku_brain.search_budget import SearchBudget
+from gomoku_brain.search_budget import UNLIMITED, SearchBudget, SearchTimeout
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.threat_detect import (
     _find_four_threats,
@@ -275,6 +275,7 @@ def _pns_defence_cells(
     attacker: Stone,
     ctx: _ScanCtx | None = None,
     space: ThreatSpace = DEFAULT_THREAT_SPACE,
+    budget: SearchBudget = UNLIMITED,
 ) -> list[Cell]:
     """Compute defender moves for an AND node: blocks + counter-threats.
 
@@ -372,13 +373,14 @@ def _pns_defence_cells(
     #    the attacker a four that can be blocked.  Missing those let the
     #    search "prove" wins the defender can refute.
     if space.unblockable_four_defences:
-        cells |= _unblockable_four_defences(state, attacker, ctx, space.split_fours)
+        budget.checkpoint()
+        cells |= _unblockable_four_defences(state, attacker, ctx, space.split_fours, budget)
 
     return sorted(cell for cell in cells if state.is_empty(*cell))
 
 
 def _unblockable_four_defences(
-    state: SearchState, attacker: Stone, ctx: _ScanCtx | None, split: bool = True
+    state: SearchState, attacker: Stone, ctx: _ScanCtx | None, split: bool = True, budget: SearchBudget = UNLIMITED
 ) -> set[tuple[int, int]]:
     """Cells after which the attacker no longer has an unblockable four.
 
@@ -404,6 +406,7 @@ def _unblockable_four_defences(
     cells = [(m.row, m.col) for m in get_candidate_moves(state)]
     defences: set[tuple[int, int]] = set()
     for r, c in cells:
+        budget.checkpoint()
         if not state.is_empty(r, c):
             continue
         state.make(r, c, defender)
@@ -444,6 +447,7 @@ def _expand(
     space: ThreatSpace = DEFAULT_THREAT_SPACE,
     vcf_depth: int = 20,
     check_root_counterattacks: bool = False,
+    budget: SearchBudget = UNLIMITED,
 ) -> int:
     """Generate children for ``node``; return how many new nodes were created.
 
@@ -507,6 +511,7 @@ def _expand(
                     vcf_depth,
                     cache=defender_vcf_cache,
                     space=defender_space,
+                    budget=budget,
                 )
         if defender_vcf is not None:
             assert defender_space is not None
@@ -518,9 +523,11 @@ def _expand(
                 vcf_depth,
                 cache=defender_vcf_cache,
                 space=defender_space,
+                budget=budget,
             )
             ranked_breakers: list[tuple[int, Cell]] = []
             for move in breakers:
+                budget.checkpoint()
                 state.make(move.row, move.col, attacker)
                 try:
                     # Prefer the breaker that creates the richest attacking
@@ -540,6 +547,7 @@ def _expand(
         # A cell that occurs through several patterns is tried once.
         seen_moves: set[Cell] = set()
         for attack in attack_cells:
+            budget.checkpoint()
             if attack in seen_moves:
                 continue
             seen_moves.add(attack)
@@ -598,7 +606,7 @@ def _expand(
             finally:
                 state.unmake()
 
-        defences = _pns_defence_cells(state, attacker, ctx, space)
+        defences = _pns_defence_cells(state, attacker, ctx, space, budget)
 
         if not defences:
             # A quiet reply can still refute the attack. With no tactical
@@ -609,6 +617,7 @@ def _expand(
                 return 0
 
         for cand in defences:
+            budget.checkpoint()
             state.make(cand[0], cand[1], defender)
             try:
                 child, is_new = _child_at(state, _NodeType.OR, table)
@@ -766,27 +775,28 @@ def pns_threat_status(
     defender = attacker.opponent()
 
     state = board if isinstance(board, SearchState) else SearchState.from_board(board, stone)
-    if budget is not None and budget.expired():
+    parent = budget if budget is not None else SearchBudget(clock=time.monotonic)
+    stage = parent.with_stop(stop).child(max_time_s)
+    if stage.expired():
         return PNSStatus.UNKNOWN, None
     root = _PNSNode(_NodeType.OR)
     table: _NodeTable = {state.zobrist: root}
     _evaluate_leaf(root, state, attacker)
+    if stage.expired():
+        return PNSStatus.UNKNOWN, None
 
     if root.proof == 0:
         return PNSStatus.PROVED, _find_winning_move(state, stone)
     if root.disproof == 0:
         return PNSStatus.DISPROVED, None
     nodes_created = 1
-    stage = (
-        budget.child(max_time_s) if budget is not None else SearchBudget(time.monotonic() + max_time_s, time.monotonic)
-    )
     # Every iteration either creates a node or repairs a stale path, so
     # this bound is never reached in practice; it guarantees termination.
     iterations_left = max_nodes * 4
 
     while root.proof != 0 and root.disproof != 0 and nodes_created < max_nodes and iterations_left > 0:
         iterations_left -= 1
-        if stage.expired() or (stop is not None and stop.is_set()):
+        if stage.expired():
             break
 
         # 1) Select the most-proving node.
@@ -811,10 +821,16 @@ def pns_threat_status(
                     space,
                     vcf_depth,
                     check_root_counterattacks and mpn is root,
+                    stage,
                 )
 
             # 4) Backpropagate along the selection path only.
+            stage.checkpoint()
             _backpropagate_path(path)
+        except SearchTimeout:
+            # The DAG is private to this call. Never propagate an incomplete
+            # AND/OR node or interpret the partial table as a solved root.
+            return PNSStatus.UNKNOWN, None
         finally:
             # 5) Unwind state back to root for the next iteration.
             for _ in moves:

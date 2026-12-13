@@ -169,6 +169,7 @@ def _vcf_state(
         finally:
             state.unmake()
 
+    budget.checkpoint()
     cache[zh] = (False, depth, None)
     return None
 
@@ -312,6 +313,7 @@ def _vct_defence_moves_state(
     space: ThreatSpace = DEFAULT_THREAT_SPACE,
     *,
     three_replies: set[tuple[int, int]] | None = None,
+    budget: SearchBudget = UNLIMITED,
 ) -> list[Move]:
     """Compute the full defence set for a three-threat played by *stone*.
 
@@ -355,6 +357,7 @@ def _vct_defence_moves_state(
             grid = state.grid  # mutable mirror updated by make/unmake
 
             for candidate in get_candidate_moves(state, radius=2):
+                budget.checkpoint()
                 if (candidate.row, candidate.col) in end_cells:
                     continue
                 state.make(candidate.row, candidate.col, opp)
@@ -367,6 +370,7 @@ def _vct_defence_moves_state(
                     state.unmake()
         else:
             for candidate in get_candidate_moves(state, radius=2):
+                budget.checkpoint()
                 if (candidate.row, candidate.col) in end_cells:
                     continue
                 state.make(candidate.row, candidate.col, opp)
@@ -399,6 +403,7 @@ def _vct_state(
     vct_cache: _ThreatCache,
     vcf_cache: _ThreatCache,
     space: ThreatSpace = DEFAULT_THREAT_SPACE,
+    budget: SearchBudget = UNLIMITED,
 ) -> Move | None:
     """Recursive VCT worker operating on a mutable :class:`SearchState`.
 
@@ -406,6 +411,7 @@ def _vct_state(
     ``vct_cache`` and ``vcf_cache`` entries are keyed by *space*, so each
     cache may serve several spaces.
     """
+    budget.checkpoint()
     if depth <= 0:
         return None
 
@@ -419,7 +425,7 @@ def _vct_state(
             return None
 
     # 1) Try VCF first (four-threats are stronger)
-    vcf_result = _vcf_state(state, stone, depth, cache=vcf_cache, space=space)
+    vcf_result = _vcf_state(state, stone, depth, cache=vcf_cache, space=space, budget=budget)
     if vcf_result is not None:
         vct_cache[zh] = (True, depth, vcf_result)
         return vcf_result
@@ -431,7 +437,8 @@ def _vct_state(
     replies = _vct_three_replies(state, stone, ctx, space) if space.threes else {}
     opp = stone.opponent()
     for attack, cells in replies.items():
-        defence_moves = _vct_defence_moves_state(state, attack, stone, ctx, space, three_replies=cells)
+        budget.checkpoint()
+        defence_moves = _vct_defence_moves_state(state, attack, stone, ctx, space, three_replies=cells, budget=budget)
 
         state.make(attack.row, attack.col, stone)
         try:
@@ -446,11 +453,12 @@ def _vct_state(
             # the three's own defences away (block_threes off).
             all_refuted = bool(defence_moves) or not space.block_threes
             for defence in defence_moves:
+                budget.checkpoint()
                 if not state.is_empty(defence.row, defence.col):
                     continue
                 state.make(defence.row, defence.col, opp)
                 try:
-                    if _vct_state(state, stone, depth - 2, vct_cache, vcf_cache, space) is None:
+                    if _vct_state(state, stone, depth - 2, vct_cache, vcf_cache, space, budget) is None:
                         all_refuted = False
                         break
                 finally:
@@ -462,6 +470,7 @@ def _vct_state(
         finally:
             state.unmake()
 
+    budget.checkpoint()
     vct_cache[zh] = (False, depth, None)
     return None
 
@@ -473,6 +482,7 @@ def _vct(
     vct_cache: _ThreatCache | None = None,
     vcf_cache: _ThreatCache | None = None,
     space: ThreatSpace = DEFAULT_THREAT_SPACE,
+    budget: SearchBudget = UNLIMITED,
 ) -> Move | None:
     """Recursive VCT search.
 
@@ -495,4 +505,4 @@ def _vct(
     if vcf_cache is None:
         vcf_cache = {}
     state = board if isinstance(board, SearchState) else SearchState.from_board(board, stone)
-    return _vct_state(state, stone, depth, vct_cache, vcf_cache, space)
+    return _vct_state(state, stone, depth, vct_cache, vcf_cache, space, budget)

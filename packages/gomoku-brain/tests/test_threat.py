@@ -439,8 +439,10 @@ class TestVctAwareBreakerChoice:
             stop=None,
             vcf_depth=20,
             check_root_counterattacks=False,
+            budget=None,
         ):
             assert check_root_counterattacks
+            assert budget is not None
             row, col, _ = st.last_move()
             return (PNSStatus.DISPROVED if (row, col) in proven else PNSStatus.UNKNOWN), None
 

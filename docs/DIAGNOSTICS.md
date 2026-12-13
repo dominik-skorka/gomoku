@@ -147,6 +147,8 @@ such as candidate ranking may be absent. An incomplete ranking is discarded.
 
 Threat records the side and search in free-form `notes`. For example,
 `Opponent PNS: UNKNOWN` means that the search ended without a resolution.
+This includes cancellation in the middle of an expansion. A cancelled
+breaker probe is unproven, even when some replies have been checked.
 `DISPROVED` excludes a win in the configured threat space only. A
 `skipped` note means the material filter bypassed the search. VCF reports `disabled` when the corresponding
 attack space excludes fours. Otherwise, VCF and

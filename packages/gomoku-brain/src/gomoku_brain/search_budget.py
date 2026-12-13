@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from math import inf
+from threading import Event
 from time import monotonic
 
 
@@ -16,6 +17,7 @@ class SearchBudget:
 
     deadline: float = inf
     clock: Callable[[], float] = monotonic
+    stops: tuple[Event, ...] = ()
 
     @classmethod
     def start(cls, seconds: float, clock: Callable[[], float] = monotonic) -> SearchBudget:
@@ -23,13 +25,27 @@ class SearchBudget:
         return cls(clock() + seconds if seconds else inf, clock)
 
     def child(self, seconds: float) -> SearchBudget:
-        return SearchBudget(min(self.deadline, self.clock() + seconds), self.clock)
+        return SearchBudget(min(self.deadline, self.clock() + seconds), self.clock, self.stops)
+
+    def with_stop(self, stop: Event | None) -> SearchBudget:
+        """A worker may stop earlier without cancelling its siblings or parent."""
+        if stop is None:
+            return self
+        return SearchBudget(self.deadline, self.clock, (*self.stops, stop))
 
     def remaining(self) -> float:
+        if self.stops and any(event.is_set() for event in self.stops):
+            return 0.0
         return max(0.0, self.deadline - self.clock())
 
     def expired(self) -> bool:
-        return self.deadline != inf and self.clock() >= self.deadline
+        if self.deadline != inf and self.clock() >= self.deadline:
+            return True
+        if not self.stops:
+            return False
+        if len(self.stops) == 1:
+            return self.stops[0].is_set()
+        return any(event.is_set() for event in self.stops)
 
     def checkpoint(self) -> None:
         if self.expired():

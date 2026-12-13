@@ -85,8 +85,10 @@ move intact. During root defence the engine can still block a known
 threat or use a classified breaker. Without a result it takes an immediate
 win, blocks an immediate loss or plays a legal cell nearest the centre.
 
-The limit is cooperative. A PNS expansion, JIT compilation or a running
-kernel can finish late. The engine waits for running probes before returning.
+PNS checks cancellation while generating children, during nested VCF
+and before backpropagation. A partial expansion yields `UNKNOWN`.
+The limit is cooperative. JIT compilation or a running kernel can finish
+late. The engine waits for running probes before returning.
 Threat still starts a separate budget when calling AlphaBeta as its fallback.
 
 ### Selective root PNS
