@@ -160,6 +160,15 @@ uv run gomoku play [OPTIONS]
 | `--diagnostics-dir PATH` | from config | Diagnostics directory |
 | `--opening-book PATH` | — | Opening book JSON file |
 
+For a single `gomoku play` game, Threat uses four breaker probe threads
+when the GIL is off and Python reports at least four logical CPUs for
+the process. Otherwise it uses one. AlphaBeta, the API, match and
+benchmark workers keep their one-thread defaults. A TOML value for
+`probe_threads` pins the count, including in older configuration files.
+A per-player override such as `--white threat,probe_threads=1` takes
+precedence. Use it on shared or quota-limited hosts because
+`os.process_cpu_count()` cannot measure spare capacity.
+
 Brain settings can be changed for one game after the brain's name,
 on top of its settings in `gomoku.toml`:
 

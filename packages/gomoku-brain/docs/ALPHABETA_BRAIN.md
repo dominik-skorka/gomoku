@@ -481,6 +481,19 @@ cells add little value.
 
 ### Tuning guidelines
 
+Keep `probe_threads = 1` for AlphaBeta, especially with concurrent games.
+[Screening on 48 fixtures](https://github.com/dominik-skorka/gomoku/issues/189#issuecomment-7654012901)
+found a 12.05% reduction in total time with four threads on 3.14t
+and a 4.61% increase with the GIL enabled. In the
+[paired match](https://github.com/dominik-skorka/gomoku/actions/runs/49121633225)
+under the [same conditions as Threat](THREAT_BRAIN.md#choosing-a-probe-thread-count),
+four threads reduced mean move time by only 2.59% (882.55 to 859.71 ms).
+Median time was 20.32 vs 20.53 ms and p95 was 2390.92 vs 2333.45 ms.
+All 150 colour-swapped pairs had identical moves within each pair.
+Four threads scored 149 wins, 2 draws and 149 losses, giving 0 Elo
+(95% paired CI −6.40 to +6.40). Both sides made the same tuning error
+in review. The small mean saving does not justify using extra cores by default.
+
 | Scenario                  | Recommendation                                    |
 | ------------------------- | ------------------------------------------------- |
 | Fast play / low resources | `depth=2` — uses quiescence for tactical safety   |
