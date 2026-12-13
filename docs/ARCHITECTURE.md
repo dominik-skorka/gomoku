@@ -487,7 +487,8 @@ expanding attack and defence nodes and before propagating results.
 Cancellation discards the private search graph and returns `UNKNOWN`.
 VCF and VCT unwind without caching an interrupted node as a miss.
 The probe coordinator treats cancellation as `UNPROVEN` and joins the
-workers. Threat still budgets its stages separately from its fallback.
+workers. Threat passes its move deadline through both tactical
+perspectives to the AlphaBeta fallback. Stage limits can shorten it.
 
 ---
 

@@ -89,7 +89,8 @@ PNS checks cancellation while generating children, during nested VCF
 and before backpropagation. A partial expansion yields `UNKNOWN`.
 The limit is cooperative. JIT compilation or a running kernel can finish
 late. The engine waits for running probes before returning.
-Threat still starts a separate budget when calling AlphaBeta as its fallback.
+As Threat's fallback, AlphaBeta inherits the remaining move time. A positive
+local limit can only shorten it.
 
 ### Selective root PNS
 

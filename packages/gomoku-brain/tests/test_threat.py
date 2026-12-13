@@ -598,7 +598,7 @@ def test_own_pns_only_plays_a_proof(monkeypatch, outcome):
     fallback = Move(row=4, col=4)
     result = (PNSStatus[outcome], proof if outcome == "PROVED" else None)
     monkeypatch.setattr(threat, "pns_threat_status", lambda *args, **kwargs: result)
-    monkeypatch.setattr(brain._fallback, "get_move", lambda *args: fallback)
+    monkeypatch.setattr(brain._fallback, "choose_move", lambda *args, **kwargs: fallback)
     move = brain.choose_move(Board(size=9), Stone.BLACK, BrainSession(diag=diag, _t0=0))
     assert f"Own PNS: {outcome}" in diag.notes
     assert move == (proof if outcome == "PROVED" else fallback)

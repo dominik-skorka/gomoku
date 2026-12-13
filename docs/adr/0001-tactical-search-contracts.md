@@ -151,11 +151,11 @@ imply equivalent selective searches.
 ### 4. Budget ownership
 
 One decision owns one time budget; a sub-search takes a slice of it and
-cannot reset it.  Unfinished work is `UNKNOWN` (section 2).  This is the
-target.  Today the budgets are partly separate: alpha-beta's
-`time_limit_s`, the root VCF breaker probes' `vcf_breaker_time_s` and the
-threat brain's `pns_time_s` are set independently.  #140 enforces a
-shared budget.
+cannot reset it.  Unfinished work is `UNKNOWN` (section 2).
+
+Implemented in #140. The move's `time_limit_s` bounds all stages.
+Local limits such as `vcf_breaker_time_s`, `pns_time_s` and the
+fallback's `time_limit_s` can only shorten the inherited deadline.
 
 ### 5. Implementation style
 

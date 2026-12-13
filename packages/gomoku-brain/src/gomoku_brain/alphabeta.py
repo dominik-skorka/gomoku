@@ -54,7 +54,7 @@ HistoryTable = dict[tuple[int, int, int], int]
 _ASPIRATION_WINDOW = 50
 
 
-def _emergency_move(board: Board, stone: Stone, session: BrainSession) -> Move:
+def _emergency_move(board: Board, stone: Stone, session: BrainSession, path: str) -> Move:
     """Preserve an immediate win or mandatory defence even before depth one."""
     from gomoku_brain.threat_detect import probe_immediate
 
@@ -63,7 +63,7 @@ def _emergency_move(board: Board, stone: Stone, session: BrainSession) -> Move:
         center = board.size // 2
         move = min(board.get_valid_moves(), key=lambda m: (m.row - center) ** 2 + (m.col - center) ** 2)
     if session.diag is not None:
-        session.diag.decision_path = "alphabeta"
+        session.diag.decision_path = path
         session.diag.chosen_move = move
         session.diag.notes.append("Deadline before a completed search result; emergency move")
     return move
@@ -110,12 +110,18 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 )
 
     @override
-    def choose_move(self, board: Board, stone: Stone, session: BrainSession) -> Move:
-        budget = SearchBudget.start(self.settings.time_limit_s, time.monotonic)
+    def choose_move(
+        self, board: Board, stone: Stone, session: BrainSession, *, parent_budget: SearchBudget | None = None
+    ) -> Move:
+        limit = self.settings.time_limit_s
+        if parent_budget is None:
+            budget = SearchBudget.start(limit, time.monotonic)
+        else:
+            budget = parent_budget.child(limit) if limit else parent_budget
         try:
             return self._search_move(board, stone, session, budget)
         except SearchTimeout:
-            return _emergency_move(board, stone, session)
+            return _emergency_move(board, stone, session, "alphabeta")
 
     def _search_move(self, board: Board, stone: Stone, session: BrainSession, budget: SearchBudget) -> Move:
         # Reset per-move node counters for benchmarks / diagnostics.

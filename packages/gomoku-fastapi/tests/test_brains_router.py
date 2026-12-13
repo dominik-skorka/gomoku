@@ -78,6 +78,7 @@ class TestBrainSettings:
         assert settings["time_limit_s"] == 3.0
         threat = client.get("/v1/brains/threat/settings").json()["settings"]
         assert threat["pns_time_s"] == 3.0
+        assert threat["time_limit_s"] == 3.0
 
     def test_keys_match_the_settings_schema(self, client):
         schema = next(b for b in client.get("/v1/brains").json()["brains"] if b["name"] == "threat")["settings_schema"]

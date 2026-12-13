@@ -283,6 +283,12 @@ class ThreatBrainSettings(BaseBrainSettings):
     vct_depth: int = Field(default=12, ge=1, le=30)
     threat_search: str = Field(default="pns", pattern="^(pns|vct)$")
     pns_nodes: int = Field(default=10_000, ge=1_000, le=10_000_000)
+    time_limit_s: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=600.0,
+        description="Seconds for the whole Threat decision, including fallback. Zero disables the CLI limit.",
+    )
     pns_time_s: float = Field(default=5.0, ge=0.1, le=60.0)
     probe_threads: int = Field(default=1, ge=1, le=64, description=_PROBE_THREADS_DOC)
     threats: ThreatSearchSettings = Field(
@@ -405,9 +411,9 @@ class ApiSettings(BaseModel):
         le=600.0,
         description=(
             "Upper bound, in seconds, on the wall-clock search budget of a single "
-            "API request.  Applied to ``time_limit_s`` of alpha-beta brains (an "
-            "unlimited ``0`` becomes this value), to ``time_limit_s`` of MCTS brains, "
-            "to the alpha-beta fallback of the threat brain and to its ``pns_time_s``.  Brain overrides cannot "
+            "API request. Applied to time_limit_s of AlphaBeta, Threat and MCTS "
+            "(an unlimited 0 becomes this value). Threat stages and fallback "
+            "share the remaining time. Brain overrides cannot "
             "exceed it.  ``0`` disables the cap.  The CLI is unaffected."
         ),
     )

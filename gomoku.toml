@@ -258,6 +258,11 @@ time_limit_s = 120.0
 [brains.threat]
 type = "threat"
 
+# Cooperative limit for the entire move, including the alpha-beta fallback.
+# Zero leaves the CLI move unlimited. The API applies its cap (default 10 s).
+# Default: 0.0 | Valid range: 0–600
+time_limit_s = 0.0
+
 # Keep depth 5 if the entire [brains.threat.fallback] table is removed.
 # With the shipped table, change fallback.depth below to tune the search.
 # Default: 4 | Valid range: 1–10
@@ -291,10 +296,9 @@ threat_search = "pns"
 pns_nodes = 120_000
 
 
-# Separate cooperative budgets for our PNS, the opponent's PNS and
-# the breaker probe loop. The default API cap leaves each at 5 s.
+# Stage cap for our PNS, the opponent's PNS and the breaker probe loop.
+# Each stage gets at most the time left in the move.
 # The loop deadline covers VCF and PNS/VCT, including parallel workers.
-# These stages and the fallback do not share a single move deadline.
 # Default: 5.0 | Valid range: 0.1–60.0
 pns_time_s = 5.0
 
@@ -323,8 +327,8 @@ pns_time_s = 5.0
 #   scored 150-150 against the default while thinking ~43% longer.
 [brains.threat.fallback]
 # This depth takes precedence over [brains.threat].depth.
-# Omitted time_limit_s defaults to 0 (no CLI search deadline).
-# The API applies its default 10 s cap separately to the fallback.
+# Omitted time_limit_s defaults to 0 (inherit the remaining move time).
+# A positive value can shorten the fallback search.
 depth = 5
 # Nodes at least this deep order moves by evaluating each one; shallower
 # nodes use pattern priors.  11 means priors everywhere at this depth.
