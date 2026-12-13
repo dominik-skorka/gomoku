@@ -163,15 +163,16 @@ def play(
 
     config = GameConfig(board_size=settings.game.board_size, win_length=settings.game.win_length)
     players_settings = {}
-    providers = {}
+    player_classes = {}
     for label, (name, overrides) in specs.items():
         try:
             brain_type, kwargs = _resolve_play_brain(name, overrides, settings)
         except ValueError as exc:
             raise click.BadParameter(f"{label} {name}: {exc}", param_hint=f"'{label}'") from exc
         players_settings[label] = kwargs
-        providers[label] = BRAINS[brain_type].brain_cls(**kwargs)
-    black, white = providers["--black"], providers["--white"]
+        player_classes[label] = BRAINS[brain_type].brain_cls
+    black = player_classes["--black"](**players_settings["--black"])
+    white = player_classes["--white"](**players_settings["--white"])
 
     # Determine whether to record
     do_record = record if record is not None else settings.recording.enabled

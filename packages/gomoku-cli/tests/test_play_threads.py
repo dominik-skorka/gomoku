@@ -72,3 +72,15 @@ def test_play_records_actual_thread_counts(monkeypatch, tmp_path):
     assert observed == [4, 1]
     recording = load_record(next(tmp_path.glob("*.json")))
     assert [player.settings["probe_threads"] for player in recording.players] == observed
+
+
+def test_play_validates_both_players_before_loading_a_book(tmp_path):
+    book = tmp_path / "broken.json"
+    book.write_text("{")
+    result = CliRunner().invoke(
+        main.cli,
+        ["play", "--black", "alphabeta", "--opening-book", str(book), "--white", "threat,probe_threads=0"],
+    )
+    assert result.exit_code == 2, result.exception
+    assert "--white" in result.output
+    assert "probe_threads" in result.output
