@@ -626,6 +626,30 @@ blind to them; proofs were smaller and sometimes false):
 | `pns_nodes` 10,000 → 100,000 | +40 Elo (+10 to +69): no more than 30,000 | 270 → ~730 ms |
 | fallback depth 4 → 5 with the 12-candidate table (at 10,000) | −16 Elo (−49 to +16): no measurable difference | ~9% slower |
 
+**Attack-only split threes at higher budgets.** The
+[#190 screening](https://github.com/dominik-skorka/gomoku/issues/190#issuecomment-7678968491)
+kept `own.split_threes = false` and the shipped 120,000-node budget.
+Enabling split threes widened the attack search. At 120,000 nodes, two
+previously proved wins became `UNKNOWN` when PNS ran out of nodes.
+At 140,000, PNS proved both again. At each budget it also proved one
+additional win on a move the brain already played with the flag off.
+
+The table shows the cost of switching only `own.split_threes` from
+`false` to `true` at each budget. With JIT enabled, `probe_threads = 1`
+and `pns_time_s = 5`, `gomoku bench` reported the median of three runs per
+position. We computed the sum and nearest-rank p95 of those 48 medians.
+
+| PNS nodes | CPython | Total time | p95 |
+|-----------|---------|-----------:|----:|
+| 120,000 | 3.14.10  | +26.63% | +14.26% |
+| 120,000 | 3.14.10t | +25.74% | +14.40% |
+| 140,000 | 3.14.10  | +14.22% | +17.21% |
+| 140,000 | 3.14.10t | +14.55% | +14.91% |
+
+Both metrics exceeded the 10% limit in all four comparisons. The
+screening stopped before a rating match, so the effect on Elo at
+these budgets remains unknown.
+
 Before a long match, `gomoku review` (see the main README) tells whether
 the brain's mistakes come from too small a budget or from bugs.  It
 replays each blunder with larger settings and names the one that fixes
