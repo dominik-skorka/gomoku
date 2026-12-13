@@ -141,6 +141,10 @@ The central data structure, one per move:
 
 ### Reading tactical results
 
+AlphaBeta records an emergency move in `notes` when time runs out before
+a completed result. If the search exhausts its deadline, optional analysis
+such as candidate ranking may be absent. An incomplete ranking is discarded.
+
 Threat records the side and search in free-form `notes`. For example,
 `Opponent PNS: UNKNOWN` means that the search ended without a resolution.
 `DISPROVED` excludes a win in the configured threat space only. A

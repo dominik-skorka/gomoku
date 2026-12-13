@@ -73,19 +73,21 @@ by default (`api.max_time_limit_s`). A search limit of zero disables
 the CLI deadline but still receives a positive API cap. Setting the API
 cap itself to zero disables clamping.
 
-Root VCF runs before the clock for this budget starts. Its breaker
-probes share a separate `vcf_breaker_time_s` budget (2 s in both
-profiles). The API cap does not apply to this budget. If the pre-check
-returns a move, the main search never starts.
+AlphaBeta starts a monotonic deadline before opening lookup and root VCF.
+All breaker probes share a local cap of `vcf_breaker_time_s` (2 s in both
+profiles), clipped to the remaining move time even with multiple workers.
+Selective PNS gets the smaller of 5 s and half the remaining time. Both
+stage caps still apply when the move limit is zero.
 
-Otherwise selective PNS and iterative deepening share one deadline.
-When triggered, selective PNS gets the smaller of 5 s and half the
-time remaining before that deadline. Without a deadline it gets 5 s.
+Iterative deepening, shallow nodes, quiescence and recursive VCF check
+the same budget. An interrupted iteration leaves the last completed
+move intact. During root defence the engine can still block a known
+threat or use a classified breaker. Without a result it takes an immediate
+win, blocks an immediate loss or plays a legal cell nearest the centre.
 
-Alpha-beta checks the clock at nodes with at least two
-plies remaining. Shallow work and quiescence can continue past the
-deadline. A timeout interrupts the current iteration and retains the
-best move from completed work. Total move time can exceed the setting.
+The limit is cooperative. A PNS expansion, JIT compilation or a running
+kernel can finish late. The engine waits for running probes before returning.
+Threat still starts a separate budget when calling AlphaBeta as its fallback.
 
 ### Selective root PNS
 
@@ -486,7 +488,7 @@ separately.
 | `lmr` | false | — | Enable Late Move Reduction | Later moves searched at reduced depth |
 | `lmr_threshold` | 3 | 2–10 | Move index where LMR starts | Lower = more aggressive pruning |
 | `lmr_min_depth` | 3 | 2–10 | Minimum depth to apply LMR | Lower = LMR at shallower nodes too |
-| `time_limit_s` | 0.0 | 0–600 | Shared selective PNS and search deadline in seconds after VCF | 0 disables this deadline before API clamping |
+| `time_limit_s` | 0.0 | 0–600 | Cooperative deadline for the whole AlphaBeta decision in seconds | 0 disables this deadline before API clamping |
 | `opening_book` | `""` | — | Path to opening book JSON file | Valid file hits yield to immediate wins and unique forced blocks |
 
 ### Early-game parameters
@@ -535,7 +537,7 @@ in review. The small mean saving does not justify using extra cores by default.
 | Default / balanced        | `depth=4, vcf_depth=20, threat_ordering=true`     |
 | Tactical strength         | `depth=4, vcf_depth=20, qs_vcf_depth=12, threat_extensions=2` |
 | Maximum strength          | `depth=6, vcf_depth=20, qs_vcf_depth=6, lmr=true, null_move_pruning=true, time_limit_s=120` |
-| Timed tournament          | Reserve time for root VCF and overruns. Enforce strict deadlines externally (see [Move timing](#move-timing)). |
+| Timed tournament          | Allow for cooperative overruns. Enforce strict deadlines externally (see [Move timing](#move-timing)). |
 
 > **Note:** Each additional depth level roughly multiplies search time by the
 > effective branching factor (~8–15 with pruning).  The improvements (TT,

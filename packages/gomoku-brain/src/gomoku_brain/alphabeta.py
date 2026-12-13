@@ -30,6 +30,7 @@ from gomoku_brain.base import Brain
 from gomoku_brain.brain_base import BrainSession
 from gomoku_brain.opening import deduplicate_by_symmetry, lookup_opening_book
 from gomoku_brain.priors import compute_priors
+from gomoku_brain.search_budget import UNLIMITED, SearchBudget, SearchTimeout
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.zobrist import (
     SIDE_KEY,
@@ -53,8 +54,19 @@ HistoryTable = dict[tuple[int, int, int], int]
 _ASPIRATION_WINDOW = 50
 
 
-class _SearchTimeout(Exception):
-    """Raised when the search exceeds its time budget."""
+def _emergency_move(board: Board, stone: Stone, session: BrainSession) -> Move:
+    """Preserve an immediate win or mandatory defence even before depth one."""
+    from gomoku_brain.threat_detect import probe_immediate
+
+    move, _ = probe_immediate(board, stone)
+    if move is None:
+        center = board.size // 2
+        move = min(board.get_valid_moves(), key=lambda m: (m.row - center) ** 2 + (m.col - center) ** 2)
+    if session.diag is not None:
+        session.diag.decision_path = "alphabeta"
+        session.diag.chosen_move = move
+        session.diag.notes.append("Deadline before a completed search result; emergency move")
+    return move
 
 
 # Futility pruning margin: if static eval + margin < alpha at a frontier node,
@@ -99,6 +111,13 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
 
     @override
     def choose_move(self, board: Board, stone: Stone, session: BrainSession) -> Move:
+        budget = SearchBudget.start(self.settings.time_limit_s, time.monotonic)
+        try:
+            return self._search_move(board, stone, session, budget)
+        except SearchTimeout:
+            return _emergency_move(board, stone, session)
+
+    def _search_move(self, board: Board, stone: Stone, session: BrainSession, budget: SearchBudget) -> Move:
         # Reset per-move node counters for benchmarks / diagnostics.
         self.node_count = 0
         self.qs_node_count = 0
@@ -138,6 +157,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 diag.chosen_move = book_move
             return book_move
 
+        budget.checkpoint()
         # -- Root-level VCF pre-check ------------------------------------
         if self.settings.vcf_depth > 0:
             vcf_move = root_vcf(
@@ -147,6 +167,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 self.settings.vcf_breaker_pns_nodes,
                 self.settings.vcf_breaker_time_s,
                 self.settings.probe_threads,
+                budget,
             )
             if vcf_move is not None:
                 if diag is not None:
@@ -157,18 +178,16 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                     diag.notes.append(f"VCF found at depth {self.settings.vcf_depth}")
                 return vcf_move
 
-        # Share the effective time limit (including the API cap) across
-        # selective PNS and iterative deepening. Zero means unlimited.
-        limit = self.settings.time_limit_s
-        deadline = time.monotonic() + limit if limit > 0 else 0.0
+        budget.checkpoint()
         if self.settings.vcf_depth > 0 and self.settings.selective_pns_nodes:
-            attack = selective_pns(board, stone, self.settings.selective_pns_nodes, deadline)
+            attack = selective_pns(board, stone, self.settings.selective_pns_nodes, budget)
             if attack is not None:
                 if diag is not None:
                     diag.decision_path = "pns_win"
                     diag.chosen_move = attack
                 return attack
 
+        budget.checkpoint()
         # -- Build the mutable SearchState used throughout the search ---
         # make/unmake on this single object replaces per-node Board /
         # _GridBoard allocations.  All helpers duck-type it via
@@ -181,7 +200,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         history: HistoryTable = {}
         eval_cache: EvalCache = {}
         self._qs_ctx = QuiesceCtx(
-            qs_vcf_depth=self.settings.qs_vcf_depth, eval_cache=eval_cache, evaluate=self._evaluate
+            qs_vcf_depth=self.settings.qs_vcf_depth, eval_cache=eval_cache, evaluate=self._evaluate, budget=budget
         )
         prev_score: float | None = None
         aspiration_resets = 0
@@ -214,7 +233,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                         history,
                         eval_cache,
                         self.settings.threat_extensions,
-                        deadline=deadline,
+                        budget=budget,
                     )
                     # Re-search on fail-low or fail-high.
                     if score <= a or score >= b:
@@ -230,7 +249,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                             history,
                             eval_cache,
                             self.settings.threat_extensions,
-                            deadline=deadline,
+                            budget=budget,
                         )
                 else:
                     score, move = self._alphabeta(
@@ -244,9 +263,9 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                         history,
                         eval_cache,
                         self.settings.threat_extensions,
-                        deadline=deadline,
+                        budget=budget,
                     )
-            except _SearchTimeout:
+            except SearchTimeout:
                 logfire.info(
                     "ID depth {d}/{max_d}: time limit reached, using best from depth {prev_d}",
                     d=d,
@@ -274,7 +293,8 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 break
 
         self.qs_node_count = self._qs_ctx.nodes
-        assert best_move is not None
+        if best_move is None:
+            raise SearchTimeout
 
         if diag is not None:
             from gomoku.diagnostics import CandidateInfo, SearchStats, ThreatInfo
@@ -294,10 +314,14 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 time_ms=search_ms,
                 aspiration_resets=aspiration_resets,
             )
+            if budget.expired():
+                return best_move
             # Rank all root candidates before search ordering and branching caps.
             scored_cands: list[tuple[float, Move]] = []
             is_early = state.occ_count <= self.settings.early_game_threshold
             for m in self._generate_candidates(state, stone, is_early):
+                if budget.expired():
+                    return best_move
                 trial = board.place_stone(m, stone)
                 sc = self._evaluate(trial, stone)
                 scored_cands.append((sc, m))
@@ -432,6 +456,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         tt_move: Move | None = None,
         history: HistoryTable | None = None,
         eval_cache: EvalCache | None = None,
+        budget: SearchBudget = UNLIMITED,
     ) -> list[Move]:
         """Sort candidates by shallow evaluation for better pruning.
 
@@ -477,6 +502,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         evaluate = self._evaluate
 
         def _score_move(move: Move) -> float:
+            budget.checkpoint()
             state.make(move.row, move.col, stone)
             try:
                 # The cache holds evaluations from the perspective of the
@@ -560,12 +586,10 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         eval_cache: EvalCache,
         ext_left: int = 0,
         allow_null: bool = True,
-        deadline: float = 0.0,
+        budget: SearchBudget = UNLIMITED,
     ) -> tuple[float, Move | None]:
         self.node_count += 1
-        # -- Time check (skip at shallow depths to limit overhead) -----------
-        if deadline and depth >= 2 and time.monotonic() >= deadline:
-            raise _SearchTimeout
+        budget.checkpoint()
 
         zh = state.zobrist
 
@@ -633,7 +657,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                             eval_cache,
                             ext_left,
                             allow_null=False,
-                            deadline=deadline,
+                            budget=budget,
                         )
                         null_score = -null_score
                 finally:
@@ -668,7 +692,9 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
             # It's a block — promote it to head but still search alternatives
             candidates = [urgent, *(m for m in candidates if m != urgent)]
         elif depth >= self.settings.eval_ordering_depth:
-            candidates = self._order_moves(state, candidates, stone, depth, killers, tt_move, history, eval_cache)
+            candidates = self._order_moves(
+                state, candidates, stone, depth, killers, tt_move, history, eval_cache, budget
+            )
         else:
             # Shallow nodes are the bulk of the tree, so they get a cheap
             # one-kernel ranking instead of an evaluation per candidate.
@@ -764,7 +790,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                         history,
                         eval_cache,
                         child_ext,
-                        deadline=deadline,
+                        budget=budget,
                     )
                     score = -opp_score
                 else:
@@ -790,7 +816,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                         history,
                         eval_cache,
                         child_ext,
-                        deadline=deadline,
+                        budget=budget,
                     )
                     score = -opp_score
 
@@ -807,7 +833,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                             history,
                             eval_cache,
                             child_ext,
-                            deadline=deadline,
+                            budget=budget,
                         )
                         score = -opp_score
 
@@ -824,7 +850,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                             history,
                             eval_cache,
                             child_ext,
-                            deadline=deadline,
+                            budget=budget,
                         )
                         score = -opp_score
             finally:

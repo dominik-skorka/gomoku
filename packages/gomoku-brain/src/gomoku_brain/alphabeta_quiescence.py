@@ -29,6 +29,7 @@ from gomoku.models import Move, Stone
 from gomoku_brain.alphabeta_ordering import _check_win, _split_threats
 from gomoku_brain.candidates import get_candidate_moves
 from gomoku_brain.evaluate import evaluate_board
+from gomoku_brain.search_budget import UNLIMITED, SearchBudget
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.threat_detect import _find_winning_move, _has_any_four_threat, _scan_context
 from gomoku_brain.threat_search import _ThreatCache, _vcf_state
@@ -78,6 +79,7 @@ class QuiesceCtx:
     nodes: int = 0
     vcf_cache: _ThreatCache = field(default_factory=dict)
     evaluate: Evaluator[SearchState] = evaluate_board
+    budget: SearchBudget = UNLIMITED
 
 
 def get_threat_moves(state: SearchState, stone: Stone) -> list[Move]:
@@ -145,6 +147,7 @@ def quiesce(
     runs out the node returns a static evaluation (a heuristic, never a
     terminal score).  A full board without five is a draw.
     """
+    ctx.budget.checkpoint()
     ctx.nodes += 1
     scan = _scan_context(state)
 
@@ -176,7 +179,7 @@ def quiesce(
         vcf_cache = ctx.vcf_cache
         if len(vcf_cache) > _VCF_CACHE_MAX:
             vcf_cache.clear()
-        if _vcf_state(state, stone, ctx.qs_vcf_depth, cache=vcf_cache) is not None:
+        if _vcf_state(state, stone, ctx.qs_vcf_depth, cache=vcf_cache, budget=ctx.budget) is not None:
             return _WIN
 
     # Standing pat — static evaluation as a lower bound.  Legal here: no

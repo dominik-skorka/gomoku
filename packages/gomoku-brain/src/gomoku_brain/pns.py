@@ -34,6 +34,7 @@ from gomoku.board import Board
 from gomoku.models import Move, Stone
 
 from gomoku_brain.candidates import get_candidate_moves
+from gomoku_brain.search_budget import SearchBudget
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.threat_detect import (
     _find_four_threats,
@@ -730,6 +731,7 @@ def pns_threat_status(
     stop: threading.Event | None = None,
     vcf_depth: int = 20,
     check_root_counterattacks: bool = False,
+    budget: SearchBudget | None = None,
 ) -> tuple[PNSStatus, Move | None]:
     """Run Proof-Number Search in threat-space and report how it ended.
 
@@ -764,6 +766,8 @@ def pns_threat_status(
     defender = attacker.opponent()
 
     state = board if isinstance(board, SearchState) else SearchState.from_board(board, stone)
+    if budget is not None and budget.expired():
+        return PNSStatus.UNKNOWN, None
     root = _PNSNode(_NodeType.OR)
     table: _NodeTable = {state.zobrist: root}
     _evaluate_leaf(root, state, attacker)
@@ -773,14 +777,16 @@ def pns_threat_status(
     if root.disproof == 0:
         return PNSStatus.DISPROVED, None
     nodes_created = 1
-    deadline = time.monotonic() + max_time_s
+    stage = (
+        budget.child(max_time_s) if budget is not None else SearchBudget(time.monotonic() + max_time_s, time.monotonic)
+    )
     # Every iteration either creates a node or repairs a stale path, so
     # this bound is never reached in practice; it guarantees termination.
     iterations_left = max_nodes * 4
 
     while root.proof != 0 and root.disproof != 0 and nodes_created < max_nodes and iterations_left > 0:
         iterations_left -= 1
-        if time.monotonic() > deadline or (stop is not None and stop.is_set()):
+        if stage.expired() or (stop is not None and stop.is_set()):
             break
 
         # 1) Select the most-proving node.

@@ -19,6 +19,7 @@ from gomoku.rules import check_winner
 from gomoku_brain.directions import DIRECTIONS as _DIRECTIONS
 from gomoku_brain.evaluate import evaluate_board
 from gomoku_brain.line_patterns import five_cells_through, three_defences
+from gomoku_brain.search_budget import UNLIMITED, SearchBudget
 from gomoku_brain.search_state import SearchState
 
 
@@ -280,7 +281,9 @@ def _is_three_threat_move(board: BoardView, move: Move, stone: Stone) -> bool:
     return False
 
 
-def _scored_moves(state: SearchState, moves: list[Move], stone: Stone) -> list[tuple[float, Move]]:
+def _scored_moves(
+    state: SearchState, moves: list[Move], stone: Stone, budget: SearchBudget = UNLIMITED
+) -> list[tuple[float, Move]]:
     """Score each move with a static eval after playing it, best first.
 
     Static eval is cheap on the JIT path (<~50us per call).  ``state`` is
@@ -288,6 +291,7 @@ def _scored_moves(state: SearchState, moves: list[Move], stone: Stone) -> list[t
     """
     scored: list[tuple[float, Move]] = []
     for move in moves:
+        budget.checkpoint()
         state.make(move.row, move.col, stone)
         try:
             score = evaluate_board(state, stone)
