@@ -62,6 +62,23 @@ scoped negative, not a proof that the breaker is safe (quiet moves are
 outside the threat space).  A probe that runs out of budget or is stopped
 proves nothing.
 
+### Move timing
+
+Both shipped profiles (`alphabeta` and `alphabeta_depth_6`) set
+`time_limit_s = 120` for CLI play. The API clamps this field to 10 s
+by default (`api.max_time_limit_s`). A search limit of zero disables
+the CLI deadline but still receives a positive API cap. Setting the API
+cap itself to zero disables clamping.
+
+Root VCF runs before the clock for this budget starts. Its breaker
+probes share a separate `vcf_breaker_time_s` budget (2 s in both
+profiles). If the pre-check returns a move, the main search never starts.
+Otherwise selective PNS, when enabled, and iterative deepening share
+one deadline. Alpha-beta checks the clock at nodes with at least two
+plies remaining. Shallow work and quiescence can continue past the
+deadline. A timeout interrupts the current iteration and retains the
+best move from completed work. Total move time can exceed the setting.
+
 ### Selective root PNS
 
 After both VCF checks return no move, `selective_pns_nodes > 0` enables
@@ -441,7 +458,7 @@ separately.
 | `vcf_depth` | 0 | 0–40 | Root-level VCF pre-check depth | Detects forced wins before main search |
 | `selective_pns_nodes` | 0 | 0–1,000,000 | Root PNS after VCF checks (requires `vcf_depth > 0`) | 200,000 for the depth-4 profile, 0 disables |
 | `vcf_breaker_pns_nodes` | 0 | 0–1,000,000 | When the opponent has a VCF: PNS budget per breaker for checking it leaves no other forced win (0: pick the best-evaluated breaker) | Fewer breakers that still lose to three-threats; `gomoku.toml` uses 10,000 (+56 Elo) |
-| `vcf_breaker_time_s` | 2.0 | 0.1–60 | Time cap for all breaker probes of one move | Probes more breakers |
+| `vcf_breaker_time_s` | 2.0 | 0.1–60 | Shared budget for root VCF breaker probes (seconds) | Probes more breakers |
 | `probe_threads` | 1 | 1–64 | Threads probing breakers in parallel; the breaker picked is the one a single thread would pick from the same results | More breakers probed in time, on a free-threaded Python (`python3.14t`) only |
 | `qs_vcf_depth` | 0 | 0–40 | VCF depth inside quiescence search | Adds tactical vision at leaf nodes |
 | `threat_ordering` | true | — | Promote threat moves in move ordering | Better ordering, more cutoffs |
@@ -451,7 +468,7 @@ separately.
 | `lmr` | false | — | Enable Late Move Reduction | Later moves searched at reduced depth |
 | `lmr_threshold` | 3 | 2–10 | Move index where LMR starts | Lower = more aggressive pruning |
 | `lmr_min_depth` | 3 | 2–10 | Minimum depth to apply LMR | Lower = LMR at shallower nodes too |
-| `time_limit_s` | 0.0 | 0–600 | Shared selective PNS and search deadline in seconds after VCF | 0 = unlimited; aborts ID early |
+| `time_limit_s` | 0.0 | 0–600 | Shared selective PNS and search deadline in seconds after VCF | 0 disables this deadline before API clamping |
 | `opening_book` | `""` | — | Path to opening book JSON file | Valid file hits yield to immediate wins and unique forced blocks |
 
 ### Early-game parameters
@@ -500,7 +517,7 @@ in review. The small mean saving does not justify using extra cores by default.
 | Default / balanced        | `depth=4, vcf_depth=20, threat_ordering=true`     |
 | Tactical strength         | `depth=4, vcf_depth=20, qs_vcf_depth=12, threat_extensions=2` |
 | Maximum strength          | `depth=6, vcf_depth=20, qs_vcf_depth=6, lmr=true, null_move_pruning=true, time_limit_s=120` |
-| Timed tournament          | Allow for pre-checks in addition to `time_limit_s` |
+| Timed tournament          | Reserve time for root VCF and overruns. Enforce strict deadlines externally (see [Move timing](#move-timing)). |
 
 > **Note:** Each additional depth level roughly multiplies search time by the
 > effective branching factor (~8–15 with pruning).  The improvements (TT,

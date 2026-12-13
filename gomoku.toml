@@ -80,7 +80,7 @@ selective_pns_nodes = 200_000
 
 # When the opponent has a VCF, PNS budget per VCF breaker for checking it
 # leaves the opponent no other forced win (breakers tried best evaluation
-# first, vcf_breaker_time_s seconds in all).  0 picks by evaluation only.
+# first, sharing a vcf_breaker_time_s budget).  0 picks by evaluation only.
 # 10_000 beat 0 by +56 Elo (95% interval +29 to +84, 300 games), with no
 # extra think time; 30_000 ran out of time on a position 10_000 solved.
 # Default: 0 | Valid range: 0–1_000_000
@@ -92,7 +92,7 @@ vcf_breaker_time_s = 2.0
 # win (the VCF breaker probes above).  The move chosen is the one a single thread
 # would choose from the same probe results (the first safe candidate in
 # evaluation order, not the first to finish), but more threads probe more
-# candidates before the time cap (vcf_breaker_time_s) runs out.
+# candidates before the probe budget (vcf_breaker_time_s) runs out.
 # - Pays off only on a free-threaded Python (python3.14t), where the probes
 #   really run at once; with the GIL they take turns: no speed-up, a little
 #   overhead.  Values above the number of CPU cores only add overhead.
@@ -164,9 +164,10 @@ early_game_lmr_threshold = 2
 # Default: 800 | Valid range: 200–1500
 early_game_futility_margin = 800
 
-# Hard time limit per move in seconds. 0 = unlimited.
-# Ensures the brain always returns within this budget by aborting deeper
-# iterative-deepening passes and returning the best move found so far.
+# Cooperative budget in seconds for selective PNS and iterative deepening.
+# Root VCF runs first, with a separate budget for breaker probes.
+# CLI: 120 s here. The default API cap reduces this setting to 10 s.
+# A move can take longer. Zero disables this deadline in the CLI.
 # Default: 0 | Valid range: 0–600
 time_limit_s = 120.0
 
@@ -245,7 +246,9 @@ early_game_lmr_threshold = 2
 # Lowered from 800 → 600: narrower window prunes more in opening.
 early_game_futility_margin = 600
 
-# Hard time limit per move in seconds. 0 = unlimited.
+# Cooperative search budget after root VCF and its breaker probes.
+# CLI: 120 s here (0 disables this deadline). Default API cap: 10 s.
+# Checks are periodic, so the entire move can take longer.
 time_limit_s = 120.0
 
 # -----------------------------------------------------------------------------
@@ -255,9 +258,8 @@ time_limit_s = 120.0
 [brains.threat]
 type = "threat"
 
-# Alpha-beta fallback depth (used when threat search finds no forced win).
-# Only used when there is no [brains.threat.fallback] table below; the
-# table sets its own depth.
+# Keep depth 5 if the entire [brains.threat.fallback] table is removed.
+# With the shipped table, change fallback.depth below to tune the search.
 # Default: 4 | Valid range: 1–10
 depth = 5
 
@@ -289,7 +291,9 @@ threat_search = "pns"
 pns_nodes = 120_000
 
 
-# Max wall-clock seconds for PNS search.
+# Separate cooperative budgets for our PNS, the opponent's PNS and
+# the breaker probe loop. The default API cap leaves each at 5 s.
+# These stages and the fallback do not share a single move deadline.
 # Default: 5.0 | Valid range: 0.1–60.0
 pns_time_s = 5.0
 
@@ -297,7 +301,7 @@ pns_time_s = 5.0
 # win (breaker probes after a VCT / VCF threat).  The move chosen is the one a single thread
 # would choose from the same probe results (the first safe candidate in
 # evaluation order, not the first to finish), but more threads probe more
-# candidates before the time cap (pns_time_s) runs out.
+# candidates before the probe budget (pns_time_s) runs out.
 # Leave unset for gomoku play to use 4 when the GIL is off and the process
 # has at least 4 logical CPUs. All other cases default to 1, including
 # the API and match workers. Pin 1 on shared or CPU-limited hosts.
@@ -317,7 +321,9 @@ pns_time_s = 5.0
 # - A fallback tuned like [brains.alphabeta] (VCF probes, LMR, null-move)
 #   scored 150-150 against the default while thinking ~43% longer.
 [brains.threat.fallback]
-# Search depth in plies.
+# This depth takes precedence over [brains.threat].depth.
+# Omitted time_limit_s defaults to 0 (no CLI search deadline).
+# The API applies its default 10 s cap separately to the fallback.
 depth = 5
 # Nodes at least this deep order moves by evaluating each one; shallower
 # nodes use pattern priors.  11 means priors everywhere at this depth.
