@@ -454,6 +454,10 @@ The breaker loop gets up to `pns_time_s` within the remaining move time. In PNS 
 candidate gets half the node budget and at most half the time budget
 for its PNS call, capped by the remaining loop time even below 50 ms.
 The preliminary VCF and subsequent PNS or VCT share that deadline.
+For parallel probes of multiple candidates, the loop stops up to 30 ms
+before the move deadline (at most 10% of the move limit) to leave
+room for runtime pauses and worker shutdown. Earlier stage deadlines
+and unlimited CLI moves are unaffected.
 Workers also check the stop event when another candidate has been
 selected. An interrupted probe is unproven. A completed cache entry
 can still be reused, but interruption never establishes a negative

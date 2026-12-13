@@ -68,7 +68,7 @@ def test_expired_after_own_pns(clock, monkeypatch):
 
 @pytest.mark.parametrize("threads", [1, 4])
 def test_probe_inherits_remaining_time(clock, monkeypatch, threads):
-    brain = ThreatBrain(probe_threads=threads, pns_time_s=5)
+    brain = ThreatBrain(probe_threads=threads, pns_time_s=5, time_limit_s=1)
     state = SearchState.from_board(Board(size=9), Stone.BLACK)
     budget = SearchBudget.start(1, lambda: clock.now)
     clock.now += 0.875
@@ -82,7 +82,11 @@ def test_probe_inherits_remaining_time(clock, monkeypatch, threads):
     candidates = [(5 - i, Move(row=i, col=1)) for i in range(4)]
     result = brain._probe_breakers(state, Stone.BLACK, candidates, {}, "test", budget)
     assert result == (None, candidates[0][1])
-    assert observed == [(0.125, 0.125)] * 4
+    expected = 0.125 if threads == 1 else 0.095
+    assert len(observed) == 4
+    for times in observed:
+        assert times == pytest.approx((expected, expected))
+    assert budget.remaining() == 0.125
 
 
 @pytest.mark.parametrize("confirmed", [True, False])

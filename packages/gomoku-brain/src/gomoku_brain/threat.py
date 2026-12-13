@@ -14,6 +14,7 @@ and tests still import them from this module.
 
 import threading
 import time
+from dataclasses import replace
 from typing import Any, override
 
 import logfire
@@ -435,6 +436,12 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         # simply reused by the others.
         vct_probe_cache: _ThreatCache = {}
         parent = budget if budget is not None else SearchBudget(clock=time.monotonic)
+        if self.settings.probe_threads > 1 and len(scored) > 1 and self.settings.time_limit_s:
+            # Warm parallel PNS on 3.14t saw GC pauses up to 72 ms near
+            # expiry (#140). Leave room for non-interruptible work and
+            # worker shutdown without shortening an earlier stage cap.
+            reserve = min(0.030, self.settings.time_limit_s * 0.1)
+            parent = replace(parent, deadline=parent.deadline - reserve)
         stage = parent.child(self.settings.pns_time_s)
 
         def probe(after: SearchState, stop: threading.Event | None) -> Verdict:
