@@ -51,7 +51,7 @@ def selective_pns(board: Board, stone: Stone, nodes: int, budget: SearchBudget) 
         return None
 
     # Reserve half the remaining search time for ordinary search if
-    # the proof is inconclusive. The solver checks time between expansions.
+    # the proof is inconclusive. The solver also checks inside expansions.
     limit = min(5.0, budget.remaining() / 2)
     if limit <= 0:
         return None

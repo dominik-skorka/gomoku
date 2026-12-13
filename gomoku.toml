@@ -293,6 +293,7 @@ pns_nodes = 120_000
 
 # Separate cooperative budgets for our PNS, the opponent's PNS and
 # the breaker probe loop. The default API cap leaves each at 5 s.
+# The loop deadline covers VCF and PNS/VCT, including parallel workers.
 # These stages and the fallback do not share a single move deadline.
 # Default: 5.0 | Valid range: 0.1–60.0
 pns_time_s = 5.0

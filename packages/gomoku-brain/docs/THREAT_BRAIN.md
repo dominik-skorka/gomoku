@@ -452,9 +452,12 @@ When the opponent has a VCF (forced win via fours), the brain does
 
 The breaker loop has its own `pns_time_s` budget. In PNS mode each
 candidate gets half the node budget and at most half the time budget
-for its PNS call. The time allowance also accounts for the remaining
-loop budget, with a 50 ms floor. VCF runs first, and work already in
-progress can overrun the loop deadline.
+for its PNS call, capped by the remaining loop time even below 50 ms.
+The preliminary VCF and subsequent PNS or VCT share that deadline.
+Workers also check the stop event when another candidate has been
+selected. An interrupted probe is unproven. A completed cache entry
+can still be reused, but interruption never establishes a negative
+result. The coordinator waits for running workers to unwind.
 
 With `probe_threads` > 1 the breakers are probed in parallel
 (`gomoku_brain/probe.py`), each thread on its own copy of the position
@@ -671,7 +674,8 @@ it.
 > **Note:** `vcf_depth` is cheap to increase (narrow tree). `vct_depth` is
 > expensive (exponential branching). `pns_nodes` scales linearly with memory
 > but search time depends on position complexity. PNS checks the clock
-> between expansions, so a stage can exceed `pns_time_s`. The fallback's
+> during expansion and before backpropagation. A running JIT kernel
+> can still overrun `pns_time_s`. The fallback's
 > depth affects only the alpha-beta fallback
 > and has the same cost profile as the standalone `alphabeta` brain.
 

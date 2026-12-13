@@ -30,6 +30,7 @@ from gomoku_brain.evaluate import find_fork_cells
 from gomoku_brain.pns import PNSStatus, pns_threat_status
 from gomoku_brain.pns import pns_threat_search as pns_threat_search
 from gomoku_brain.probe import Verdict, probe_in_order
+from gomoku_brain.search_budget import SearchBudget
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.threat_detect import (
     _count_distinct_three_cells,
@@ -82,10 +83,6 @@ __all__ = (
 # configured cap, so we halve both the node and time budgets for those probes.
 _OPP_PNS_NODE_FRACTION = 0.5
 _OPP_PNS_TIME_FRACTION = 0.5
-
-# Floor for per-candidate PNS probe time when the global VCT-aware deadline
-# is nearly exhausted — keeps progress when the deadline is close.
-_MIN_PROBE_TIME_S = 0.05
 
 # Radius used for candidate generation throughout the threat brain.
 _CANDIDATE_RADIUS = 2
@@ -407,22 +404,29 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         # and writes are thread-safe); a result one thread stores is
         # simply reused by the others.
         vct_probe_cache: _ThreatCache = {}
-        deadline = time.monotonic() + self.settings.pns_time_s
+        stage = SearchBudget.start(self.settings.pns_time_s, time.monotonic)
 
         def probe(after: SearchState, stop: threading.Event | None) -> Verdict:
+            worker = stage.with_stop(stop)
             # Fast VCF probe first.
-            if _vcf_state(after, opp, self.settings.vcf_depth, cache=vcf_cache, space=self.opponent_space) is not None:
+            if (
+                _vcf_state(
+                    after, opp, self.settings.vcf_depth, cache=vcf_cache, space=self.opponent_space, budget=worker
+                )
+                is not None
+            ):
                 return Verdict.LOST
+            worker.checkpoint()
             # Expensive threat probe — bounded by remaining global budget.
             if self.settings.threat_search == "pns":
-                remaining = max(_MIN_PROBE_TIME_S, deadline - time.monotonic())
+                remaining = worker.remaining()
                 status, _ = pns_threat_status(
                     after,
                     opp,
                     max_nodes=int(self.settings.pns_nodes * _OPP_PNS_NODE_FRACTION),
                     max_time_s=min(self.settings.pns_time_s * _OPP_PNS_TIME_FRACTION, remaining),
                     space=self.opponent_space,
-                    stop=stop,
+                    budget=worker,
                     vcf_depth=self.settings.vcf_depth,
                     check_root_counterattacks=True,
                 )
@@ -432,12 +436,13 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 opp,
                 self.settings.vct_depth,
                 vct_cache=vct_probe_cache,
+                budget=worker,
                 vcf_cache=vcf_cache,
                 space=self.opponent_space,
             )
             return Verdict.LOST if found is not None else Verdict.NO_WIN_IN_SCOPE
 
-        result = probe_in_order(state, stone, scored, probe, deadline, self.settings.probe_threads)
+        result = probe_in_order(state, stone, scored, probe, stage, self.settings.probe_threads)
         if result.timed_out:
             logfire.info("{label}: time budget exhausted after {n} candidates", label=label, n=result.probed)
         if result.no_win_in_scope is not None:
