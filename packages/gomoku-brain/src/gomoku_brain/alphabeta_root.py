@@ -20,7 +20,6 @@ search code.
 """
 
 import threading
-import time
 
 import logfire
 from gomoku.board import Board
@@ -28,12 +27,13 @@ from gomoku.models import Move, Stone
 
 from gomoku_brain.alphabeta_ordering import _scored_moves
 from gomoku_brain.candidates import get_candidate_moves
+from gomoku_brain.search_budget import UNLIMITED, SearchBudget, SearchTimeout
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.threat_detect import _find_winning_move
 from gomoku_brain.threat_search import _vcf, classify_vcf_breakers
 
 
-def selective_pns(board: Board, stone: Stone, nodes: int, deadline: float) -> Move | None:
+def selective_pns(board: Board, stone: Stone, nodes: int, budget: SearchBudget) -> Move | None:
     """Check competing live-three attacks when counter-fours can hide a win.
 
     Called only after both root VCF checks. Count distinct attack cells:
@@ -52,10 +52,10 @@ def selective_pns(board: Board, stone: Stone, nodes: int, deadline: float) -> Mo
 
     # Reserve half the remaining search time for ordinary search if
     # the proof is inconclusive. The solver checks time between expansions.
-    budget = min(5.0, (deadline - time.monotonic()) / 2) if deadline else 5.0
-    if budget <= 0:
+    limit = min(5.0, budget.remaining() / 2)
+    if limit <= 0:
         return None
-    status, move = pns_threat_status(board, stone, max_nodes=nodes, max_time_s=budget)
+    status, move = pns_threat_status(board, stone, max_nodes=nodes, max_time_s=limit, budget=budget.child(limit))
     return move if status is PNSStatus.PROVED else None
 
 
@@ -66,6 +66,7 @@ def root_vcf(
     breaker_pns_nodes: int = 0,
     breaker_pns_time_s: float = 2.0,
     breaker_threads: int = 1,
+    budget: SearchBudget = UNLIMITED,
 ) -> Move | None:
     """Run VCF at the root for *stone* and its opponent.
 
@@ -97,7 +98,7 @@ def root_vcf(
         return instant
 
     # 1) Do we have a forced win?
-    our_vcf = _vcf(board, stone, vcf_depth)
+    our_vcf = _vcf(board, stone, vcf_depth, budget=budget)
     if our_vcf is not None:
         logfire.info("AlphaBeta VCF win: {move}", move=str(our_vcf))
         if diag is not None:
@@ -107,7 +108,7 @@ def root_vcf(
 
     # 2) Does the opponent have a forced win we must disrupt?
     opp = stone.opponent()
-    opp_vcf = _vcf(board, opp, vcf_depth)
+    opp_vcf = _vcf(board, opp, vcf_depth, budget=budget)
     if opp_vcf is None:
         if diag is not None:
             diag.notes.append("No VCF for either side")
@@ -119,7 +120,14 @@ def root_vcf(
         diag.notes.append(f"Opponent VCF at {opp_vcf}, searching breakers")
 
     candidates = get_candidate_moves(board, radius=2)
-    durable, breakers = classify_vcf_breakers(board, candidates, stone, vcf_depth)
+    try:
+        durable, breakers = classify_vcf_breakers(board, candidates, stone, vcf_depth, budget=budget)
+    except SearchTimeout:
+        # Keep the known threat cell when classification is incomplete.
+        if diag is not None:
+            diag.decision_path = "vcf_precheck"
+            diag.notes.append("Deadline during breaker classification; blocking the known threat")
+        return _find_winning_move(board, opp) or opp_vcf
 
     if not breakers:
         # Nothing breaks the VCF — position is lost.  Prefer blocking an
@@ -156,9 +164,12 @@ def root_vcf(
     # Multiple breakers — pick via evaluation (make/unmake on one state
     # instead of a Pydantic board copy per breaker).
     state = SearchState.from_board(board, stone)
-    scored = _scored_moves(state, effective, stone)
+    try:
+        scored = _scored_moves(state, effective, stone, budget)
+    except SearchTimeout:
+        return effective[0]
     if breaker_pns_nodes > 0:
-        probed = _probe_breakers(state, stone, scored, breaker_pns_nodes, breaker_pns_time_s, breaker_threads)
+        probed = _probe_breakers(state, stone, scored, breaker_pns_nodes, breaker_pns_time_s, breaker_threads, budget)
         if probed is not None:
             return probed
     return scored[0][1]
@@ -171,6 +182,7 @@ def _probe_breakers(
     pns_nodes: int,
     time_s: float,
     threads: int = 1,
+    budget: SearchBudget = UNLIMITED,
 ) -> Move | None:
     """Breaking the VCF is not enough if the opponent keeps a forced win
     that also uses threes.  Probe the breakers, best evaluation first,
@@ -186,14 +198,18 @@ def _probe_breakers(
     from gomoku_brain.probe import Verdict, probe_in_order
 
     opp = stone.opponent()
-    deadline = time.monotonic() + time_s
+    stage = budget.child(time_s)
+    if stage.expired():
+        return None
 
     def probe(after: SearchState, stop: threading.Event | None) -> Verdict:
-        remaining = max(0.0, deadline - time.monotonic())
-        status, _ = pns_threat_status(after, opp, max_nodes=pns_nodes, max_time_s=remaining, stop=stop)
+        remaining = stage.remaining()
+        if not remaining:
+            return Verdict.UNPROVEN
+        status, _ = pns_threat_status(after, opp, max_nodes=pns_nodes, max_time_s=remaining, stop=stop, budget=stage)
         return Verdict.from_pns(status)
 
-    result = probe_in_order(state, stone, scored, probe, deadline, threads)
+    result = probe_in_order(state, stone, scored, probe, stage, threads)
     if result.no_win_in_scope is not None:
         logfire.info(
             "VCF breaker {move} leaves no win in the searched PNS threat space", move=str(result.no_win_in_scope)

@@ -478,6 +478,13 @@ what a proof, a scoped negative and an unknown result mean, cache
 validity and budget ownership.  They are recorded in
 [ADR 0001: Tactical search contracts](adr/0001-tactical-search-contracts.md).
 
+AlphaBeta passes an immutable `SearchBudget` through root tactics, PNS,
+iterative deepening and quiescence. Each child inherits the monotonic
+clock and can only shorten the deadline. `SearchTimeout` unwinds partial
+searches through the existing state restoration blocks. PNS reports
+`UNKNOWN` when stopped between expansions. Threat still budgets its
+own stages independently of its AlphaBeta fallback.
+
 ---
 
 ## Board Evaluation

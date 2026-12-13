@@ -34,6 +34,7 @@ from gomoku.models import Move, Stone
 
 from gomoku_brain.candidates import get_candidate_moves
 from gomoku_brain.directions import DIRECTIONS as _DIRECTIONS
+from gomoku_brain.search_budget import UNLIMITED, SearchBudget
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.threat_detect import (
     _find_four_threats,
@@ -107,6 +108,7 @@ def _vcf_state(
     depth: int,
     cache: _ThreatCache,
     space: ThreatSpace = DEFAULT_THREAT_SPACE,
+    budget: SearchBudget = UNLIMITED,
 ) -> Move | None:
     """Recursive VCF worker operating on a mutable :class:`SearchState`.
 
@@ -118,6 +120,7 @@ def _vcf_state(
     undo stack is always restored to the ply count at entry.  The public
     :func:`_vcf` wrapper builds a ``SearchState`` once and delegates here.
     """
+    budget.checkpoint()
     if depth <= 0 or not space.fours:
         return None
 
@@ -138,6 +141,7 @@ def _vcf_state(
     threats = _find_four_threats(state, stone, ctx, space.split_fours)
     opp = stone.opponent()
     for attack, defence in threats:
+        budget.checkpoint()
         state.make(attack.row, attack.col, stone)
         try:
             if _state_is_win(state, attack.row, attack.col):
@@ -157,7 +161,7 @@ def _vcf_state(
             # creates is present when we search the attacker's next turn.
             state.make(defence.row, defence.col, opp)
             try:
-                if _vcf_state(state, stone, depth - 2, cache=cache, space=space) is not None:
+                if _vcf_state(state, stone, depth - 2, cache=cache, space=space, budget=budget) is not None:
                     cache[zh] = (True, depth, attack)
                     return attack
             finally:
@@ -175,6 +179,7 @@ def _vcf(
     depth: int,
     cache: _ThreatCache | None = None,
     space: ThreatSpace = DEFAULT_THREAT_SPACE,
+    budget: SearchBudget = UNLIMITED,
 ) -> Move | None:
     """Recursive VCF search.
 
@@ -193,7 +198,7 @@ def _vcf(
     if cache is None:
         cache = {}
     state = board if isinstance(board, SearchState) else SearchState.from_board(board, stone)
-    return _vcf_state(state, stone, depth, cache, space)
+    return _vcf_state(state, stone, depth, cache, space, budget)
 
 
 # ---------------------------------------------------------------------------
@@ -208,6 +213,7 @@ def classify_vcf_breakers(
     vcf_depth: int,
     cache: _ThreatCache | None = None,
     space: ThreatSpace = DEFAULT_THREAT_SPACE,
+    budget: SearchBudget = UNLIMITED,
 ) -> tuple[list[Move], list[Move]]:
     """Classify VCF breakers as (durable, all).
 
@@ -239,9 +245,10 @@ def classify_vcf_breakers(
     durable: list[Move] = []
 
     for move in candidates:
+        budget.checkpoint()
         state.make(move.row, move.col, stone)
         try:
-            if _vcf_state(state, opp, vcf_depth, cache=cache, space=space) is not None:
+            if _vcf_state(state, opp, vcf_depth, cache=cache, space=space, budget=budget) is not None:
                 continue
             breakers.append(move)
 
@@ -258,7 +265,7 @@ def classify_vcf_breakers(
                 for reply in get_candidate_moves(state):
                     state.make(reply.row, reply.col, stone)
                     try:
-                        if _vcf_state(state, opp, vcf_depth, cache=cache, space=space) is None:
+                        if _vcf_state(state, opp, vcf_depth, cache=cache, space=space, budget=budget) is None:
                             durable.append(move)
                             break
                     finally:

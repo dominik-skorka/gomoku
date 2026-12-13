@@ -71,7 +71,8 @@ def test_no_proof_preserves_ordinary_search(monkeypatch, outcome):
     expected = AlphaBetaBrain(depth=2, vcf_depth=20).get_move(board, Stone.WHITE)
     calls = []
 
-    def unresolved(position, stone, *, max_nodes, max_time_s):
+    def unresolved(position, stone, *, max_nodes, max_time_s, budget):
+        assert budget.remaining() <= max_time_s
         calls.append((position, stone, max_nodes, max_time_s))
         return PNSStatus[outcome], None
 
@@ -84,6 +85,7 @@ def test_no_proof_preserves_ordinary_search(monkeypatch, outcome):
 @pytest.mark.parametrize("counter, distinct", [(False, True), (True, False)])
 def test_gate_requires_counter_four_and_distinct_attacks(monkeypatch, counter, distinct):
     from gomoku_brain.alphabeta_root import selective_pns
+    from gomoku_brain.search_budget import UNLIMITED
 
     def unexpected(*args, **kwargs):
         pytest.fail("gate should reject the probe")
@@ -94,4 +96,4 @@ def test_gate_requires_counter_four_and_distinct_attacks(monkeypatch, counter, d
     monkeypatch.setattr("gomoku_brain.threat_detect._has_any_four_threat", lambda *args: counter)
     monkeypatch.setattr("gomoku_brain.threat_detect._find_three_threats", threes)
     monkeypatch.setattr("gomoku_brain.pns.pns_threat_status", unexpected)
-    assert selective_pns(_position(PREFIX), Stone.WHITE, 42, 0.0) is None
+    assert selective_pns(_position(PREFIX), Stone.WHITE, 42, UNLIMITED) is None

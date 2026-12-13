@@ -164,8 +164,8 @@ early_game_lmr_threshold = 2
 # Default: 800 | Valid range: 200–1500
 early_game_futility_margin = 800
 
-# Cooperative budget in seconds for selective PNS and iterative deepening.
-# Root VCF runs first, with a separate budget for breaker probes.
+# Cooperative budget for the entire AlphaBeta decision, including root VCF.
+# Breaker probes also respect their shorter local cap.
 # CLI: 120 s here. The default API cap reduces this setting to 10 s.
 # A move can take longer. Zero disables this deadline in the CLI.
 # Default: 0 | Valid range: 0–600
@@ -246,7 +246,7 @@ early_game_lmr_threshold = 2
 # Lowered from 800 → 600: narrower window prunes more in opening.
 early_game_futility_margin = 600
 
-# Cooperative search budget after root VCF and its breaker probes.
+# Cooperative decision budget including root VCF and its breaker probes.
 # CLI: 120 s here (0 disables this deadline). Default API cap: 10 s.
 # Checks are periodic, so the entire move can take longer.
 time_limit_s = 120.0

@@ -70,14 +70,13 @@ def test_selective_pns_shares_server_deadline(monkeypatch):
     import pytest
     from gomoku.board import Board
     from gomoku.models import Move, Stone
-    from gomoku_brain import alphabeta, alphabeta_root
+    from gomoku_brain import alphabeta
     from gomoku_brain.pns import PNSStatus
 
     brain = build_brain("alphabeta", {"vcf_depth": 20, "selective_pns_nodes": 200000}, _settings(0.1))
     clock = SimpleNamespace(now=10.0)
     timer = SimpleNamespace(monotonic=lambda: clock.now)
     monkeypatch.setattr(alphabeta, "time", timer)
-    monkeypatch.setattr(alphabeta_root, "time", timer)
     monkeypatch.setattr(alphabeta, "lookup_opening_book", lambda *_: None)
     monkeypatch.setattr(alphabeta, "root_vcf", lambda *_: None)
     monkeypatch.setattr("gomoku_brain.threat_detect._has_any_four_threat", lambda *_: True)
@@ -90,8 +89,8 @@ def test_selective_pns_shares_server_deadline(monkeypatch):
         clock.now += max_time_s
         return PNSStatus.UNKNOWN, None
 
-    def search(*args, deadline, **kwargs):
-        assert deadline == pytest.approx(10.1)
+    def search(*args, budget, **kwargs):
+        assert budget.deadline == pytest.approx(10.1)
         return 100000.0, moves[0]
 
     monkeypatch.setattr("gomoku_brain.pns.pns_threat_status", unresolved)

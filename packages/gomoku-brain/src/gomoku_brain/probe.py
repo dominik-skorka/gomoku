@@ -31,6 +31,7 @@ from enum import Enum, auto
 from gomoku.models import Move, Stone
 
 from gomoku_brain.pns import PNSStatus
+from gomoku_brain.search_budget import SearchBudget
 from gomoku_brain.search_state import SearchState
 
 
@@ -84,7 +85,7 @@ def probe_in_order(
     stone: Stone,
     candidates: Sequence[tuple[float, Move]],
     probe: Probe,
-    deadline: float,
+    deadline: float | SearchBudget,
     threads: int = 1,
 ) -> ProbeResult:
     """Probe *candidates* (``(score, move)``, best first) for *stone*.
@@ -94,9 +95,10 @@ def probe_in_order(
     (``time.monotonic()``) passes before a probe starts.  *state* is left
     as it was.  See the module docstring for ``threads``.
     """
+    budget = deadline if isinstance(deadline, SearchBudget) else SearchBudget(deadline, time.monotonic)
     if threads <= 1 or len(candidates) <= 1:
-        return _serial(state, stone, candidates, probe, deadline)
-    return _parallel(state, stone, candidates, probe, deadline, threads)
+        return _serial(state, stone, candidates, probe, budget)
+    return _parallel(state, stone, candidates, probe, budget, threads)
 
 
 def _serial(
@@ -104,11 +106,11 @@ def _serial(
     stone: Stone,
     candidates: Sequence[tuple[float, Move]],
     probe: Probe,
-    deadline: float,
+    budget: SearchBudget,
 ) -> ProbeResult:
     result = ProbeResult()
     for _score, move in candidates:
-        if time.monotonic() > deadline:
+        if budget.expired():
             result.timed_out = True
             break
         result.probed += 1
@@ -130,7 +132,7 @@ def _parallel(
     stone: Stone,
     candidates: Sequence[tuple[float, Move]],
     probe: Probe,
-    deadline: float,
+    budget: SearchBudget,
     threads: int,
 ) -> ProbeResult:
     workers = min(threads, len(candidates))
@@ -143,7 +145,7 @@ def _parallel(
     def run(move: Move) -> Verdict | None:
         # None: not started (deadline passed, or an earlier candidate
         # was already preferred).
-        if stop.is_set() or time.monotonic() > deadline:
+        if stop.is_set() or budget.expired():
             return None
         own = states.get()
         try:
