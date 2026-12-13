@@ -140,6 +140,14 @@ another.  Before #167 this held only by convention: every `own_space`
 query had our stone as attacker, every `opponent_space` query the
 opponent.
 
+**Implementation note (2026-12-13, #139).** Alpha-beta requires identical
+remaining threat extensions in addition to sufficient stored depth for
+both scores and bounds. A different allowance permits only a move hint.
+The allowance travels with the record through generation promotion.
+Keeping one record per position preserves depth-preferred replacement
+and the per-decision capacity. Equal total depth plus allowance does not
+imply equivalent selective searches.
+
 ### 4. Budget ownership
 
 One decision owns one time budget; a sub-search takes a slice of it and

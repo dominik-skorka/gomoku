@@ -571,10 +571,10 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
 
         # -- Transposition-table probe ---------------------------------------
         alpha_orig = alpha
-        tt_move: Move | None = None
-        tt_entry = tt.probe(zh)
-        if tt_entry is not None and tt_entry.depth >= depth:
-            tt_move = tt_entry.best_move
+        tt_entry = tt.probe_search(zh)
+        # A different allowance can change even the direction of a cutoff.
+        tt_move = tt_entry.best_move if tt_entry is not None else None
+        if tt_entry is not None and tt_entry.depth >= depth and tt_entry.ext_left == ext_left:
             if tt_entry.flag is BoundType.EXACT:
                 return tt_entry.score, tt_entry.best_move
             if tt_entry.flag is BoundType.LOWER:
@@ -583,9 +583,6 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 beta = min(beta, tt_entry.score)
             if alpha >= beta:
                 return tt_entry.score, tt_entry.best_move
-        elif tt_entry is not None:
-            # Shallower entry — still useful for move ordering.
-            tt_move = tt_entry.best_move
 
         # -- Null Move Pruning -----------------------------------------------
         # If the side to move is likely far ahead, pass the turn and search at
@@ -730,7 +727,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 if _check_win(state, move):
                     score = 100_000.0 + depth
                     # Terminal — store exact and return.
-                    tt.store(zh, depth, score, BoundType.EXACT, move)
+                    tt.store(zh, depth, score, BoundType.EXACT, move, ext_left=ext_left)
                     return score, move
 
                 # -- Threat extension: extend by 1 ply on forcing moves ------
@@ -852,6 +849,6 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
             flag = BoundType.LOWER
         else:
             flag = BoundType.EXACT
-        tt.store(zh, depth, best_score, flag, best_move)
+        tt.store(zh, depth, best_score, flag, best_move, ext_left=ext_left)
 
         return best_score, best_move
