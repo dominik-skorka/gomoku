@@ -447,8 +447,31 @@ loop would play from the same probe results, the *first* `DISPROVED` in
 evaluation order, not the first to finish.  Probes of worse breakers
 still running then are stopped.  Threads only change the move through
 time: more breakers get probed before the cap.  They run truly in parallel
-only on a free-threaded Python (`python3.14t`).  On the 48 bench
-positions, 4 threads there cut the threat brain's think time by 14%.
+only on a free-threaded Python (`python3.14t`).
+
+#### Choosing a probe thread count
+
+Only `gomoku play` selects four threads automatically, with the GIL off
+and `os.process_cpu_count()` at least four. Unknown CPU availability
+falls back to one. Explicit CLI values override TOML, which overrides
+this policy. Keep one for the API, concurrent matches and hosts sharing
+a CPU quota. The count describes logical CPUs, not idle capacity.
+
+In [#189](https://github.com/dominik-skorka/gomoku/issues/189#issuecomment-7654012901)
+four threads reduced the sum of median times on 48 fixtures by 27.34%
+on 3.14t. With the GIL on, the total increased by 4.69%.
+[Run #20](https://github.com/dominik-skorka/gomoku/actions/runs/49121633225)
+compared one thread (A) with four (B) on the same engine revision
+`65c2bef` using harness `eb1f240`, CPython 3.14.10t, GIL off, JIT on,
+seed 1 and 150 openings with colours swapped per brain. Each runner
+played one game at a time. Review games were counted separately.
+
+Threat B scored 155 wins, 10 draws and 135 losses. The paired B−A
+estimate was +23.20 Elo (95% CI +6.33 to +40.17). Mean time per move
+fell from 879.48 to 812.56 ms. Median time rose from 91.52 to
+97.55 ms while p95 fell from 4349.05 to 3632.35 ms. The two games
+differed in move sequence for 29 openings. The six-game tactical
+review passed. Results apply to these budgets and runner conditions.
 
 > **History:** an earlier version blocked the VCF's first cell
 > unconditionally, ignoring a growing row the opponent was building.  A
@@ -496,7 +519,7 @@ when a setting is left out; the shipped `gomoku.toml` changes some:
 | `vct_depth`     | 12       | 12            | Max plies for VCT search        | Finds longer three/four-chains |
 | `pns_nodes`     | 10,000   | **120,000**   | Distinct positions PNS may create | Proves/disproves more positions |
 | `pns_time_s`    | 5.0      | 5.0           | Time budget for PNS (seconds)   | Allows longer proof search     |
-| `probe_threads` | 1        | 1             | Threads probing breakers in parallel | More breakers probed in time (free-threaded Python only) |
+| `probe_threads` | 1        | unset (see above) | Threads probing breakers in parallel | More breakers probed in time (free-threaded Python only) |
 | `threat_search` | `"pns"`  | `"pns"`       | Algorithm: `"pns"` or `"vct"`   | Selects the algorithm of steps 4 and 6 |
 | `depth`         | 4        | 5 (ignored)   | Fallback depth without a `fallback` table | Better positional play |
 | `fallback`      | none     | **table**     | `AlphaBetaBrain` settings for the fallback (its `depth` replaces the top-level one) | — |

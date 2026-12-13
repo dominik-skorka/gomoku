@@ -298,14 +298,12 @@ pns_time_s = 5.0
 # would choose from the same probe results (the first safe candidate in
 # evaluation order, not the first to finish), but more threads probe more
 # candidates before the time cap (pns_time_s) runs out.
-# - Pays off only on a free-threaded Python (python3.14t), where the probes
-#   really run at once; with the GIL they take turns: no speed-up, a little
-#   overhead.  Values above the number of CPU cores only add overhead.
-# - Matches played with `gomoku match --jobs N` already keep N cores busy:
-#   give the brains threads only with spare cores, or the comparison is
-#   skewed.
-# Default: 1 | Valid range: 1–64
-probe_threads = 1
+# Leave unset for gomoku play to use 4 when the GIL is off and the process
+# has at least 4 logical CPUs. All other cases default to 1, including
+# the API and match workers. Pin 1 on shared or CPU-limited hosts.
+# An explicit value here applies to all consumers. CLI overrides win.
+# Valid range: 1–64
+# probe_threads = 1
 
 # Alpha-beta tuning for the fallback used when no forced win is found
 # (same keys as [brains.alphabeta]; keys left out take their defaults,

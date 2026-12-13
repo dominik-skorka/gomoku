@@ -1,6 +1,8 @@
 """Gomoku CLI entry point."""
 
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import click
@@ -28,9 +30,19 @@ def _make_provider(name: str, overrides: dict, settings: GomokuSettings) -> Play
     return BRAINS[brain_type].brain_cls(**kwargs)
 
 
-def _player_settings(name: str, overrides: dict, settings: GomokuSettings) -> dict:
-    """The settings dict a provider plays with."""
-    return resolve_session_brain(name, overrides, settings)[1]
+def _resolve_play_brain(name: str, overrides: dict, settings: GomokuSettings) -> tuple[str, dict]:
+    """Use spare CPUs only for a single CLI game with no explicit thread count."""
+    brain_type, kwargs = resolve_session_brain(name, overrides, settings)
+    alias = settings.brains.aliases().get(name)
+    if (
+        brain_type == "threat"
+        and "probe_threads" not in overrides
+        and not (isinstance(alias, dict) and "probe_threads" in alias)
+        and not sys._is_gil_enabled()
+        and (os.process_cpu_count() or 1) >= 4
+    ):
+        kwargs["probe_threads"] = 4
+    return brain_type, kwargs
 
 
 @click.group()
@@ -115,7 +127,7 @@ def play(
             specs[label] = parse_brain_spec(text)
         except ValueError as exc:
             raise click.BadParameter(str(exc), param_hint=f"'{label}'") from exc
-    (black_brain, black_overrides), (white_brain, white_overrides) = specs["--black"], specs["--white"]
+    (black_brain, _), (white_brain, _) = specs["--black"], specs["--white"]
 
     # If --opening-book is given, inject the path into all alpha-beta brain aliases.
     if opening_book_path is not None:
@@ -151,13 +163,15 @@ def play(
 
     config = GameConfig(board_size=settings.game.board_size, win_length=settings.game.win_length)
     players_settings = {}
+    providers = {}
     for label, (name, overrides) in specs.items():
         try:
-            players_settings[label] = _player_settings(name, overrides, settings)
+            brain_type, kwargs = _resolve_play_brain(name, overrides, settings)
         except ValueError as exc:
             raise click.BadParameter(f"{label} {name}: {exc}", param_hint=f"'{label}'") from exc
-    black = _make_provider(black_brain, black_overrides, settings)
-    white = _make_provider(white_brain, white_overrides, settings)
+        players_settings[label] = kwargs
+        providers[label] = BRAINS[brain_type].brain_cls(**kwargs)
+    black, white = providers["--black"], providers["--white"]
 
     # Determine whether to record
     do_record = record if record is not None else settings.recording.enabled
