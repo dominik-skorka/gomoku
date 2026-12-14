@@ -313,16 +313,46 @@ before spending time on a long `match`.  `--out review.json` saves the
 games, the oracle's verdict for every position and each blunder with
 its retries; `--no-escalate` skips the retries.
 
-**In CI.**  Every pull request that touches the engine or `gomoku.toml`
-runs a 6-game review against its base branch (`.github/workflows/review.yml`)
-and fails on `FAIL`.  Adding the `match` label to a pull request runs the
-review and then a 300-game match against the base
-(`.github/workflows/match.yml`; remove and re-add the label to run it
-again, or start it by hand).  The match fails only when the pull request
-is significantly weaker (`gomoku match --fail-if-weaker`).  The speed
-benchmark below runs on the same pull requests (`.github/workflows/perf.yml`).
-Results are in the run summary and as `review.json` / `match.json` /
-`bench-*.json` artifacts.
+#### Threat review in CI
+
+[Blunder review](.github/workflows/review.yml) runs two independent jobs for
+engine, API, CLI, configuration and review workflow changes. Each plays
+three colour-swapped pairs (seed 1) by default. To reproduce from the
+repository root, use committed revisions and replace the base as needed.
+
+```bash
+uv run python -m gomoku_cli.review_ci --base origin/master --profile cli --jobs 2
+uv run python -m gomoku_cli.review_ci --base origin/master --profile api --jobs 2
+```
+
+The CLI profile keeps the shipped whole-move limit of zero. The API profile
+checks both workers against their own revision's FastAPI brain factory at
+a 2 s cap, including PNS, fallback and one probe thread. Unsupported settings
+fail the job. The worker watchdog is independent of the move deadline.
+The jobs upload separate `review-cli` and `review-api` artifacts with settings,
+game records, decision paths and timeout histories. See the
+[Threat guide](packages/gomoku-brain/docs/THREAT_BRAIN.md#timeout-diagnostics).
+
+A relative FAIL stops that job. WARN is visible even if both arms share
+the same number of bugs. Check the separate F1/F2 results even on PASS.
+For #210 the deadline case is a strict expected failure. Reproduce it
+unmasked on the affected revision and remove the marker with the fix.
+
+```bash
+uv run pytest -q --runxfail packages/gomoku-brain/tests/test_threat_budget.py -k test_f1_defence
+```
+
+**Rollout.** The checks are advisory. Before making them required, use a
+stable aggregate check on every PR, including an explicit outcome for
+unrelated paths, and verify that cancelled or failed jobs block it. A
+path-filtered required workflow alone can leave unrelated PRs pending.
+For strength-affecting changes, record both reviews before a long paired
+match under the affected settings. Stop on FAIL and investigate WARN.
+The current `match` label runs the legacy CLI review and 300-game match
+(`--fail-if-weaker`), without enforcing API-profile evidence. A subsequent
+ruleset decision should address that gap. The speed benchmark measures
+latency and does not report emergency-move frequency. Keep that metric in
+the review evidence until benchmark telemetry is extended.
 
 #### Resumable paired comparisons
 

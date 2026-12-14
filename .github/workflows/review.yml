@@ -9,9 +9,11 @@ on:
       - "packages/gomoku/src/**"
       - "packages/gomoku-brain/src/**"
       - "gomoku.toml"
-      - "packages/gomoku-cli/src/gomoku_cli/match.py"
-      - "packages/gomoku-cli/src/gomoku_cli/match_worker.py"
-      - "packages/gomoku-cli/src/gomoku_cli/review.py"
+      - "packages/gomoku-cli/src/**"
+      - "packages/gomoku-fastapi/src/**"
+      - "packages/gomoku-brain/tests/test_threat_budget.py"
+      - "packages/gomoku-cli/tests/test_review_ci.py"
+      - ".github/workflows/review.yml"
   workflow_dispatch:
     inputs:
       base:
@@ -27,9 +29,15 @@ concurrency:
 
 jobs:
   review:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [cli, api]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
+      PROFILE: ${{ matrix.profile }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
       GAMES: ${{ inputs.games || '6' }}
     steps:
@@ -44,15 +52,32 @@ jobs:
       - name: Review
         run: |
           set -o pipefail
-          uv run gomoku review --a "brain=threat,rev=$BASE" --b brain=threat \
-            --games "$GAMES" --jobs "$(nproc)" --out review.json | tee review.txt
+          mkdir -p "review-$PROFILE"
+          uv run python -u -m gomoku_cli.review_ci --profile "$PROFILE" \
+            --base "$BASE" --head "$HEAD_SHA" --games "$GAMES" --jobs "$(nproc)" \
+            2>&1 | tee "review-$PROFILE/report.txt"
+      - name: Check absolute tactical quality
+        if: always() && matrix.profile == 'api'
+        run: |
+          set -o pipefail
+          mkdir -p "review-$PROFILE"
+          uv run pytest -q -rxX packages/gomoku-brain/tests/test_threat_budget.py \
+            -k 'f1_defence or timeout_alternative' 2>&1 | tee "review-$PROFILE/fixtures.txt"
       - name: Summary
         if: always()
         run: |
-          { echo '### Blunder review'; echo '```'; cat review.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Blunder review ($PROFILE)"
+            echo '```'
+            cat "review-$PROFILE/report.txt" || echo 'Review incomplete'
+            if [[ "$PROFILE" == api ]]; then
+              tail -n 8 "review-$PROFILE/fixtures.txt" || echo 'Fixture checks incomplete'
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: review
-          path: review.json
-          if-no-files-found: ignore
+          name: review-${{ matrix.profile }}
+          path: review-${{ matrix.profile }}/
+          if-no-files-found: error
