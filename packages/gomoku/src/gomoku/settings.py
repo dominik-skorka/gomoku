@@ -16,7 +16,7 @@ name to settings model lives alongside the brain classes themselves in
 
 import os
 from pathlib import Path
-from typing import Annotated, Any, override
+from typing import Annotated, Any, Literal, override
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict, TomlConfigSettingsSource
@@ -165,9 +165,13 @@ class NegamaxBrainSettings(BaseBrainSettings):
     move_generator: MoveGeneratorName = _move_generator_field()
 
 
+DefencePolicy = Literal["baseline", "adaptive", "constrained", "fixed"]
+
+
 class AlphaBetaBrainSettings(BaseBrainSettings):
     """Settings for the alpha-beta brain."""
 
+    defence_policy: DefencePolicy = Field(default="baseline", json_schema_extra=SERVER_ONLY)
     depth: int = Field(default=4, ge=1, le=10)
     top_candidates: int = Field(
         default=10,
@@ -278,6 +282,7 @@ class ThreatSearchSettings(BaseBrainSettings):
 class ThreatBrainSettings(BaseBrainSettings):
     """Settings for the threat brain."""
 
+    defence_policy: DefencePolicy = Field(default="baseline", json_schema_extra=SERVER_ONLY)
     depth: int = Field(default=4, ge=1, le=10)
     vcf_depth: int = Field(default=20, ge=1, le=40)
     vct_depth: int = Field(default=12, ge=1, le=30)

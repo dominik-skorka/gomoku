@@ -617,3 +617,31 @@ def test_disabled_vcf_is_not_a_depth_miss(monkeypatch, disabled):
     for side in ("Own", "Opponent"):
         expected = "disabled" if side.lower() == disabled else "no win found through depth 4"
         assert [note for note in diag.notes if note.startswith(f"{side} VCF:")] == [f"{side} VCF: {expected}"]
+
+
+def test_def01_follow_up_is_independent_of_choice():
+    from gomoku_brain.pns import PNSStatus, pns_threat_status
+
+    board = TestVcfBreakerChoice()._board()
+    h5 = board.place_stone(Move(row=4, col=7), Stone.BLACK)
+    j5 = board.place_stone(Move(row=4, col=9), Stone.BLACK)
+    assert pns_threat_status(h5, Stone.WHITE, max_nodes=10_000, max_time_s=30)[0] is PNSStatus.UNKNOWN
+    assert pns_threat_status(h5, Stone.WHITE, max_nodes=30_000, max_time_s=30) == (PNSStatus.PROVED, Move(row=9, col=6))
+    assert pns_threat_status(j5, Stone.WHITE, max_nodes=30_000, max_time_s=30)[0] is PNSStatus.UNKNOWN
+
+
+@pytest.mark.parametrize("policy", ["baseline", "adaptive", "constrained", "fixed"])
+def test_def01_choice(policy):
+    from gomoku_brain.alphabeta import AlphaBetaBrain
+
+    brain = AlphaBetaBrain(
+        depth=2,
+        vcf_depth=20,
+        qs_vcf_depth=12,
+        threat_extensions=2,
+        vcf_breaker_pns_nodes=10_000,
+        vcf_breaker_time_s=30,
+        defence_policy=policy,
+    )
+    move = brain.get_move(TestVcfBreakerChoice()._board(), Stone.BLACK)
+    assert str(move) == ("H5" if policy == "baseline" else "J5")

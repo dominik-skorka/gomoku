@@ -24,9 +24,11 @@ import threading
 import logfire
 from gomoku.board import Board
 from gomoku.models import Move, Stone
+from gomoku.settings import DefencePolicy
 
 from gomoku_brain.alphabeta_ordering import _scored_moves
 from gomoku_brain.candidates import get_candidate_moves
+from gomoku_brain.defence import RankDefences, compare_breakers
 from gomoku_brain.search_budget import UNLIMITED, SearchBudget, SearchTimeout
 from gomoku_brain.search_state import SearchState
 from gomoku_brain.threat_detect import _find_winning_move
@@ -67,6 +69,9 @@ def root_vcf(
     breaker_pns_time_s: float = 2.0,
     breaker_threads: int = 1,
     budget: SearchBudget = UNLIMITED,
+    *,
+    policy: DefencePolicy = "baseline",
+    rank: RankDefences | None = None,
 ) -> Move | None:
     """Run VCF at the root for *stone* and its opponent.
 
@@ -149,6 +154,20 @@ def root_vcf(
             diag.chosen_move = block
             diag.notes.append(f"No VCF breaker, blocking opponent at {block}")
         return block
+
+    if policy != "baseline" and rank is not None and len(breakers) > 1:
+        if diag is not None:
+            diag.decision_path = "vcf_breaker"
+        return compare_breakers(
+            SearchState.from_board(board, stone),
+            stone,
+            durable,
+            breakers,
+            budget.child(breaker_pns_time_s),
+            policy,
+            rank,
+            nodes=breaker_pns_nodes,
+        )
 
     effective = durable if durable else breakers
     logfire.info(
