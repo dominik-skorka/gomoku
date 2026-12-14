@@ -158,3 +158,10 @@ def test_diagnostics_limit_stays_out_of_public_brain_settings(client):
     response = _move(client, "alphabeta", {"top_candidates": 3})
     assert response.status_code == 422
     assert response.json()["detail"]["server_only"] == ["top_candidates"]
+
+
+@pytest.mark.parametrize("brain", ["alphabeta", "threat"])
+def test_clients_cannot_enable_experimental_defence(client, brain):
+    response = _move(client, brain, {"defence_policy": "constrained"})
+    assert response.status_code == 422
+    assert response.json()["detail"]["server_only"] == ["defence_policy"]

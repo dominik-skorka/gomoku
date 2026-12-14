@@ -530,6 +530,29 @@ when no probe succeeds.
 an inconclusive stage the brain may continue while time remains.
 An interrupted probe provides no proof of safety.
 
+### Step 7 — Fork defence and experimental alternatives (#141)
+
+The default `defence_policy = "baseline"` blocks the highest-ranked fork
+when several lines converge. Immediate wins and forced blocks take
+precedence over every experimental policy.
+
+In PNS mode the [multi-breaker experiment](ALPHABETA_BRAIN.md#experimental-defensive-search-141)
+also applies to step 5. The first-pass node allowance comes from half
+of `pns_nodes` and the stage is bounded by `pns_time_s` and the remaining
+move time. The probes keep the configured opponent space and root
+counterattack check. Step 6 is unchanged.
+
+At step 7 only `constrained` changes the choice. The fallback ranks fork
+cells and own counterattacks (fours and live threes including splits)
+within 60% of the available stage time. It skips its root prechecks.
+Before replacing the original block, verify the alternative with an
+opponent PNS probe, including root counterattacks, even in VCT mode.
+Use at most 60,000 nodes or `pns_nodes` if smaller. Only `DISPROVED`
+within this space allows the switch. A timeout or `UNKNOWN` keeps the
+original block. Search statistics describe the ranking pass. Check
+`decision_path`, `chosen_move` and the verification note for the final
+choice.
+
 ### Step 8 — Alpha-beta fallback
 
 With nothing forcing on the board, an `AlphaBetaBrain` picks the move.

@@ -92,6 +92,44 @@ late. The engine waits for running probes before returning.
 As Threat's fallback, AlphaBeta inherits the remaining move time. A positive
 local limit can only shorten it.
 
+### Experimental defensive search (#141)
+
+`defence_policy` defaults to `baseline`. The experiment is configured via
+CLI or TOML and excluded from API request overrides. Compare at the same
+move limit with one probe thread, for example:
+
+```bash
+uv run gomoku bench --a brain=alphabeta,time_limit_s=2,probe_threads=1 \
+  --b brain=alphabeta,time_limit_s=2,probe_threads=1,defence_policy=constrained --repeat 3
+```
+
+The alternatives apply only to multiple VCF breakers. They prefer durable
+breakers in static order and retain temporary breakers. They run probes
+serially even if a larger probe pool is configured. A scoped PNS negative
+ends the loop. A proved opponent win rules out that move while alternatives
+remain. If all lose, play the first ranked breaker. An unvisited move is
+unresolved, like an interrupted probe.
+
+| Policy | Treatment of unresolved defences |
+| --- | --- |
+| `baseline` | Existing selection, probes limited by the brain's own settings. |
+| `fixed` | Use 30,000 nodes per candidate and return the first unresolved move. |
+| `adaptive` | Recheck the leading unresolved move with 30,000 nodes when there is another choice. Switch to the next only on proof of loss. |
+| `constrained` | Run iterative deepening among the remaining candidates with a fresh transposition table. Only the root is restricted. |
+
+Adaptive and constrained use up to 60% of the remaining breaker stage
+for the initial probes, capped at 10,000 nodes each or the configured
+allowance if smaller. A zero allowance disables these probes. The fixed
+control deliberately overrides the node count. All stages obey the move
+deadline and `vcf_breaker_time_s`. Unused time carries forward. A timeout
+returns the last completed depth or the first retained defence. The
+constrained root skips the branching cap and futility pruning. Child nodes
+use ordinary search. No opening or root VCF precheck is repeated.
+
+For DEF-01, record the chosen move separately from the opponent's PNS
+result. A choice of J5 alone does not establish safety. See the
+[experiment and decision criteria](https://github.com/dominik-skorka/gomoku/issues/141).
+
 ### Selective root PNS
 
 After both VCF checks return no move, `selective_pns_nodes > 0` enables

@@ -27,6 +27,7 @@ from gomoku_brain.alphabeta_ordering import _scored_moves
 from gomoku_brain.base import Brain
 from gomoku_brain.brain_base import BrainSession, brain_session
 from gomoku_brain.candidates import get_candidate_moves
+from gomoku_brain.defence import compare_breakers
 from gomoku_brain.evaluate import find_fork_cells
 from gomoku_brain.pns import PNSStatus, pns_threat_status
 from gomoku_brain.pns import pns_threat_search as pns_threat_search
@@ -269,8 +270,13 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
         # 6) Check for opponent fork points (converging threat lines)
         budget.checkpoint()
-        fork_move = self._block_fork(state, stone, budget)
+        forks = find_fork_cells(state, opp, split=self.split_forks)
+        fork_move = self._block_fork(state, stone, budget, forks)
         if fork_move is not None:
+            if self.settings.defence_policy == "constrained" and not budget.expired():
+                fork_move = self._rank_fork(
+                    board, state, stone, forks, fork_move, budget.child(self.settings.pns_time_s), session
+                )
             if diag is not None:
                 diag.decision_path = "block_fork"
                 diag.chosen_move = fork_move
@@ -500,20 +506,59 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
     # -- Fork detection -----------------------------------------------------
 
+    def _rank_fork(
+        self,
+        board: Board,
+        state: SearchState,
+        stone: Stone,
+        forks: list[Move],
+        block: Move,
+        budget: SearchBudget,
+        session: BrainSession,
+    ) -> Move:
+        """A shallow counterattack can leave a forced loss. Verify before abandoning the block."""
+        fours = _find_four_threats(state, stone, split=True)
+        threes = _find_three_threats(state, stone, split=True)
+        options = list(dict.fromkeys([block, *forks, *(m for m, _ in fours), *(m for m, _ in threes)]))
+        candidate = self._fallback.search_defence(board, stone, options, budget.child(0.6 * budget.remaining()))
+        if candidate == block:
+            return block
+        status = PNSStatus.UNKNOWN
+        if not budget.expired():
+            status, _ = pns_threat_status(
+                board.place_stone(candidate, stone),
+                stone.opponent(),
+                max_nodes=min(60_000, self.settings.pns_nodes),
+                max_time_s=budget.remaining(),
+                space=self.opponent_space,
+                budget=budget,
+                vcf_depth=self.settings.vcf_depth,
+                check_root_counterattacks=True,
+            )
+        diag = session.diag
+        if diag is not None:
+            diag.notes.append(f"Fork alternative {candidate}, opponent PNS: {status.name}")
+        if status is PNSStatus.DISPROVED:
+            return candidate
+        if diag is not None:
+            # The search diagnostics describe a rejected candidate, not the final block.
+            diag.eval_after = None
+            top = diag.top_candidates
+            diag.alternative_best = top[0] if top and top[0].move != block else None
+        return block
+
     def _block_fork(
         self,
         state: SearchState,
         stone: Stone,
         budget: SearchBudget,
+        forks: list[Move],
     ) -> Move | None:
         """Block opponent fork points — cells where >= 2 threat lines converge.
 
         If the opponent has a fork cell, blocking it is urgent.  Among
         multiple fork cells, pick the one that scores best for us.
         """
-        opp = stone.opponent()
-        forks = find_fork_cells(state, opp, split=self.split_forks)
-
         if not forks:
             return None
 
@@ -580,6 +625,21 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             if board.is_valid_move(opp_vcf_move):
                 return opp_vcf_move
             return self._fallback_move(board, stone, budget)
+
+        if self.settings.defence_policy != "baseline" and len(breakers) > 1 and self.settings.threat_search == "pns":
+            return compare_breakers(
+                state,
+                stone,
+                durable,
+                breakers,
+                budget.child(self.settings.pns_time_s),
+                self.settings.defence_policy,
+                lambda moves, stage: self._fallback.search_defence(board, stone, moves, stage),
+                nodes=int(self.settings.pns_nodes * _OPP_PNS_NODE_FRACTION),
+                space=self.opponent_space,
+                vcf_depth=self.settings.vcf_depth,
+                counterattacks=True,
+            )
 
         effective = durable if durable else breakers
         logfire.info(

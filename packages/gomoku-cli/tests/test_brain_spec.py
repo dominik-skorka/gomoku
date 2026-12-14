@@ -47,7 +47,7 @@ class TestParsing:
 
 class TestChecking:
     def test_unknown_key_names_the_valid_ones(self):
-        with pytest.raises(ValueError, match=r"unknown setting 'dpeth'; valid here: depth, fallback"):
+        with pytest.raises(ValueError, match=r"unknown setting 'dpeth'; valid here: defence_policy, depth, fallback"):
             check_overrides(ThreatBrainSettings, {"dpeth": 8})
 
     def test_unknown_nested_key(self):

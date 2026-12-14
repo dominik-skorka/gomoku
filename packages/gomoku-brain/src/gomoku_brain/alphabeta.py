@@ -27,7 +27,7 @@ from gomoku_brain.alphabeta_ordering import (
 from gomoku_brain.alphabeta_quiescence import EvalCache, QuiesceCtx, quiesce
 from gomoku_brain.alphabeta_root import root_vcf, selective_pns
 from gomoku_brain.base import Brain
-from gomoku_brain.brain_base import BrainSession
+from gomoku_brain.brain_base import BrainSession, brain_session
 from gomoku_brain.opening import deduplicate_by_symmetry, lookup_opening_book
 from gomoku_brain.priors import compute_priors
 from gomoku_brain.search_budget import UNLIMITED, SearchBudget, SearchTimeout
@@ -174,6 +174,8 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 self.settings.vcf_breaker_time_s,
                 self.settings.probe_threads,
                 budget,
+                policy=self.settings.defence_policy,
+                rank=lambda moves, stage: self.search_defence(board, stone, moves, stage),
             )
             if vcf_move is not None:
                 if diag is not None:
@@ -194,6 +196,32 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 return attack
 
         budget.checkpoint()
+        return self._iterative_search(board, stone, session, budget)
+
+    def search_defence(self, board: Board, stone: Stone, moves: list[Move], budget: SearchBudget) -> Move:
+        """Search a nonempty defensive shortlist without re-running root prechecks."""
+        if len(moves) == 1 or budget.expired():
+            return moves[0]
+        if self.settings.time_limit_s:
+            budget = budget.child(self.settings.time_limit_s)
+        self.node_count = self.qs_node_count = 0
+        with brain_session("defence", stone=str(stone)) as session:
+            if session.diag is not None:
+                session.diag.notes.append(f"Constrained root: {', '.join(map(str, moves))}")
+            try:
+                return self._iterative_search(board, stone, session, budget, moves)
+            except SearchTimeout:
+                return moves[0]
+
+    def _iterative_search(
+        self,
+        board: Board,
+        stone: Stone,
+        session: BrainSession,
+        budget: SearchBudget,
+        root_moves: list[Move] | None = None,
+    ) -> Move:
+        diag = session.diag
         # -- Build the mutable SearchState used throughout the search ---
         # make/unmake on this single object replaces per-node Board /
         # _GridBoard allocations.  All helpers duck-type it via
@@ -240,6 +268,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                         eval_cache,
                         self.settings.threat_extensions,
                         budget=budget,
+                        root_moves=root_moves,
                     )
                     # Re-search on fail-low or fail-high.
                     if score <= a or score >= b:
@@ -256,6 +285,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                             eval_cache,
                             self.settings.threat_extensions,
                             budget=budget,
+                            root_moves=root_moves,
                         )
                 else:
                     score, move = self._alphabeta(
@@ -270,6 +300,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                         eval_cache,
                         self.settings.threat_extensions,
                         budget=budget,
+                        root_moves=root_moves,
                     )
             except SearchTimeout:
                 logfire.info(
@@ -308,7 +339,8 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
             from gomoku_brain.threat_detect import _find_four_threats, _find_three_threats
 
             search_ms = session.elapsed_ms()
-            diag.decision_path = diag.decision_path or "alphabeta"
+            if root_moves is None:
+                diag.decision_path = diag.decision_path or "alphabeta"
             diag.chosen_move = best_move
             diag.search_stats = SearchStats(
                 depth_reached=depth_reached,
@@ -325,7 +357,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
             # Rank all root candidates before search ordering and branching caps.
             scored_cands: list[tuple[float, Move]] = []
             is_early = state.occ_count <= self.settings.early_game_threshold
-            for m in self._generate_candidates(state, stone, is_early):
+            for m in root_moves or self._generate_candidates(state, stone, is_early):
                 if budget.expired():
                     return best_move
                 trial = board.place_stone(m, stone)
@@ -593,6 +625,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         ext_left: int = 0,
         allow_null: bool = True,
         budget: SearchBudget = UNLIMITED,
+        root_moves: list[Move] | None = None,
     ) -> tuple[float, Move | None]:
         self.node_count += 1
         budget.checkpoint()
@@ -673,7 +706,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
 
         # -- Candidate generation --------------------------------------------
         is_early = state.occ_count <= self.settings.early_game_threshold
-        candidates = self._generate_candidates(state, stone, is_early)
+        candidates = root_moves.copy() if root_moves is not None else self._generate_candidates(state, stone, is_early)
         if not candidates:
             return 0.0, None
 
@@ -717,7 +750,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         # (#160).  Deep nodes (evaluation ordering) and urgent-block nodes
         # leave ``fours`` empty, so the cap can still cut a four there.
         cap = self.settings.early_game_max_candidates if is_early else self.settings.max_candidates
-        if len(candidates) > cap:
+        if root_moves is None and len(candidates) > cap:
             kept = candidates[:cap]
             if fours:
                 kept += [m for m in candidates[cap:] if (m.row, m.col) in fours]
@@ -739,7 +772,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
             # outright, far beyond any margin (#136, #158).  They are
             # classified only when the move would be cut.
             four_threat: bool | None = None
-            if depth == 2 and i > 0:
+            if root_moves is None and depth == 2 and i > 0:
                 if futility_eval is None:
                     futility_eval = eval_cache.get(zh)
                     if futility_eval is None:
