@@ -435,7 +435,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             if board.is_valid_move(opp_threat_move):
                 return opp_threat_move
             raise
-        scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCT-aware search", budget)
+        scoped, unproven = self._probe_breakers(
+            state, stone, scored, vcf_cache, "VCT-aware search", budget, notes=notes
+        )
         if scoped is not None:
             if notes is not None:
                 notes.append("Breaker probe: no win in scope")
@@ -450,6 +452,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             move=str(opp_threat_move),
         )
         if board.is_valid_move(opp_threat_move):
+            if notes is not None:
+                notes.append("VCT defence: attack square")
             return opp_threat_move
         return self._fallback_move(board, stone, budget)
 
@@ -461,6 +465,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         vcf_cache: _ThreatCache,
         label: str,
         budget: SearchBudget | None = None,
+        *,
+        notes: list[str] | None = None,
     ) -> tuple[Move | None, Move | None]:
         """Probe candidate replies, best evaluation first, for the opponent's forced win.
 
@@ -493,6 +499,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             parent = replace(parent, deadline=parent.deadline - reserve)
         stage = parent.child(self.settings.pns_time_s)
         if stage.expired():
+            if notes is not None:
+                notes.append(f"{label}: deadline before first probe")
             return None, None
 
         def probe(after: SearchState, stop: threading.Event | None) -> Verdict:
@@ -532,6 +540,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             return Verdict.LOST if found is not None else Verdict.NO_WIN_IN_SCOPE
 
         result = probe_in_order(state, stone, scored, probe, stage, self.settings.probe_threads)
+        if notes is not None:
+            notes.append(f"{label}: probed={result.probed}, timed_out={result.timed_out}")
         if result.timed_out:
             logfire.info("{label}: time budget exhausted after {n} candidates", label=label, n=result.probed)
         if result.no_win_in_scope is not None:
@@ -707,7 +717,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 source = "best scored breaker" if exc.best is not None else "first eligible breaker"
                 notes.append(f"VCF ranking interrupted: {source}")
             return exc.best or effective[0]
-        scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCF-aware search", budget)
+        scoped, unproven = self._probe_breakers(
+            state, stone, scored, vcf_cache, "VCF-aware search", budget, notes=notes
+        )
         if scoped is not None:
             if notes is not None:
                 notes.append("Breaker probe: no win in scope")
@@ -716,4 +728,6 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             if notes is not None:
                 notes.append("Breaker probe: unproven candidate")
             return unproven
+        if notes is not None:
+            notes.append("VCF defence: best scored breaker")
         return scored[0][1]

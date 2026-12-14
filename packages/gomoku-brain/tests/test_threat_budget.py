@@ -286,7 +286,7 @@ def test_unproven_breaker_is_not_reported_as_verified(clock, monkeypatch):
     monkeypatch.setattr(threat, "classify_vcf_breakers", lambda *a, **kw: (moves, moves))
     budget = SearchBudget.start(2, lambda: clock.now)
 
-    def interrupted(*args):
+    def interrupted(*args, notes):
         clock.now += budget.remaining()
         return None, moves[1]
 
@@ -294,3 +294,22 @@ def test_unproven_breaker_is_not_reported_as_verified(clock, monkeypatch):
     notes = []
     assert brain._vcf_aware_search(board, state, Stone.BLACK, moves[0], {}, budget, notes=notes) == moves[1]
     assert notes == ["Breaker probe: unproven candidate"]
+
+
+@pytest.mark.parametrize("kind", ["vcf", "vct"])
+def test_probe_deadline_records_untested_choice(kind, clock, monkeypatch):
+    board = Board(size=9)
+    state = SearchState.from_board(board, Stone.BLACK)
+    brain = ThreatBrain(probe_threads=4, time_limit_s=2)
+    attack, best = Move(row=3, col=1), Move(row=3, col=2)
+    moves = [attack, best]
+    monkeypatch.setattr(threat, "classify_vcf_breakers", lambda *a, **kw: (moves, moves))
+    monkeypatch.setattr(threat, "_scored_moves", lambda *args: [(2, best), (1, attack)])
+    budget = SearchBudget.start(2, lambda: clock.now)
+    clock.now += 1.98
+    notes = []
+    search = brain._vcf_aware_search if kind == "vcf" else brain._vct_aware_search
+    chosen = search(board, state, Stone.BLACK, attack, {}, budget, notes=notes)
+    assert chosen == (best if kind == "vcf" else attack)
+    assert notes[0] == f"{kind.upper()}-aware search: deadline before first probe"
+    assert notes[1] == ("VCF defence: best scored breaker" if kind == "vcf" else "VCT defence: attack square")
