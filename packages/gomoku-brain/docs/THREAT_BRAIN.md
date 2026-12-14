@@ -363,7 +363,11 @@ function PNS(board, attacker, max_nodes):
   next walk then ends on an already-solved node, and updating that path
   repairs it.
 - **One mutable board**: Nodes store no positions.  A single `SearchState`
-  replays the edge moves along the selection path each iteration.
+  retains the common prefix of consecutive selection paths. Only the
+  previous suffix is undone and the new suffix played. Prefixes compare
+  edge moves in order, since different paths can reach the same node.
+  The caller's entry ply is restored on every exit, including timeout
+  and exceptions. No path is retained between searches.
 - **No-copy immediate-win check** (`_find_winning_move`): Counts neighbours
   in-place instead of deep-copying the board per candidate (~100× faster).
 - **Smart defence moves**: AND nodes expand blocks + counter-threats (~15 moves)
