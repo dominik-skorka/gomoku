@@ -74,7 +74,7 @@ def diagnostics(games: list[review.GameReview]) -> dict[str, Any]:
                 raise ValueError(f"Missing decision path in game {game.index} at ply {i + 8}")
             side = "b" if (i % 2 == 0) == record.a_is_black else "a"
             paths[side][path] += 1
-            if path == "threat_timeout":
+            if path in {"threat_timeout", "threat_fallback_timeout"}:
                 seen.add(side)
                 times = record.a_ms if side == "a" else record.b_ms
                 timeouts[side].append(
@@ -108,7 +108,7 @@ def report(a: match.EngineSpec, b: match.EngineSpec, games: list[review.GameRevi
     print(review.format_report(a, b, games, boards=False))
     for side, row in data.items():
         print(
-            f"{side.upper()} threat_timeout {row['timeout_count']}/{row['moves']} moves, "
+            f"{side.upper()} Threat emergencies {row['timeout_count']}/{row['moves']} moves, "
             f"{row['affected_games']}/{len(games)} games. Paths {dict(row['paths'])}"
         )
         if row["timeouts"]:

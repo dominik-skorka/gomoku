@@ -505,13 +505,22 @@ review passed. Results apply to these budgets and runner conditions.
 
 `time_limit_s` starts before root detection. Both perspectives, VCF,
 PNS or VCT, breaker workers, fork ranking and fallback share one
-monotonic deadline. Zero disables the overall CLI limit. The API
+monotonic parent deadline. Tactical stages share the first 90% of a
+finite budget. At 2 s that leaves a nominal 200 ms for AlphaBeta.
+If tactics finish earlier, AlphaBeta can use all remaining parent time
+up to its own limit. Expired parents never restart. Zero disables the overall CLI limit. The API
 caps unlimited or longer requests at `api.max_time_limit_s` (default
 10 s, zero disables clamping). A 10 ms move still limits a PNS stage
 whose smallest configurable time is 100 ms.
 
-On expiry the brain can retain a confirmed defence or block a known
-attack. Without a result it checks for an immediate win or mandatory
+On 24 separate development positions (#210), reserves of 10%, 20%
+and 30% let fallback complete on all four interrupted decisions.
+With zero reserve all four used the centre rule. We chose the smallest
+of the tied fractions. Shortening tactics can lose proofs.
+
+Completed defences outrank fallback. When ranking verified breakers or
+fork blocks stops early, keep the best completed score among them, or
+the first eligible move if no score finished. Without a result it checks for an immediate win or mandatory
 block and otherwise plays a legal move nearest the centre. Cancellation
 is cooperative. A running kernel, cold JIT compilation and joining
 workers can delay return beyond the deadline.
@@ -938,9 +947,10 @@ Strongest ───────────────────────�
 [Run both review profiles](../../../README.md#threat-review-in-ci) before
 drawing conclusions about move quality under a deadline. An explicit
 `threat_timeout` indicates that Threat caught a search timeout and used
-an emergency move. A slow move can finish via another path, and the nested
-AlphaBeta fallback has its own diagnostics. Count this label separately
-from elapsed-time overruns.
+an emergency move before fallback. Review also counts
+`threat_fallback_timeout` when timed AlphaBeta cannot return a result.
+`threat_reserved_fallback` indicates a successful return after tactical
+expiry. Track elapsed-time overruns separately from both emergency paths.
 
 For each side, `diagnostics.json` reports the number of such moves and
 affected games, all path counts and timeout positions ordered by duration.
