@@ -78,7 +78,13 @@ def test_selective_pns_shares_server_deadline(monkeypatch):
     timer = SimpleNamespace(monotonic=lambda: clock.now)
     monkeypatch.setattr(alphabeta, "time", timer)
     monkeypatch.setattr(alphabeta, "lookup_opening_book", lambda *_: None)
-    monkeypatch.setattr(alphabeta, "root_vcf", lambda *_: None)
+
+    def no_vcf(*args, policy, rank):
+        assert policy == "baseline"
+        assert callable(rank)
+        return None
+
+    monkeypatch.setattr(alphabeta, "root_vcf", no_vcf)
     monkeypatch.setattr("gomoku_brain.threat_detect._has_any_four_threat", lambda *_: True)
     moves = [Move(row=7, col=c) for c in (7, 8)]
     monkeypatch.setattr("gomoku_brain.threat_detect._find_three_threats", lambda *_: [(m, []) for m in moves])
