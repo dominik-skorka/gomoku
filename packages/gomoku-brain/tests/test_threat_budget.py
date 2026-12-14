@@ -112,3 +112,96 @@ def test_no_worker_dispatch_inside_reserve(clock, monkeypatch):
     monkeypatch.setattr(threat, "probe_in_order", lambda *args: pytest.fail("started an expired probe stage"))
     assert brain._probe_breakers(state, Stone.BLACK, candidates, {}, "test", budget) == (None, None)
     assert not budget.expired()
+
+
+# #210, zero-based row/column. A scoped miss here is not a proof of safety.
+_F1 = [
+    (8, 6),
+    (9, 10),
+    (7, 7),
+    (5, 10),
+    (4, 10),
+    (8, 7),
+    (4, 5),
+    (7, 8),
+    (6, 8),
+    (5, 9),
+    (9, 5),
+    (10, 4),
+    (6, 9),
+    (6, 7),
+    (5, 6),
+    (7, 6),
+    (5, 8),
+    (6, 6),
+    (6, 5),
+    (7, 10),
+    (8, 9),
+]
+_F2 = [*_F1[:7], (7, 6), (6, 6), (6, 5), (5, 4), (9, 8), (10, 9), (9, 9), (9, 7), (10, 8)]
+_K9 = Move(row=8, col=10)
+
+
+def _position(history):
+    board, stone = Board(size=15), Stone.BLACK
+    for row, col in history:
+        board = board.place_stone(Move(row=row, col=col), stone)
+        stone = stone.opponent()
+    return board, stone
+
+
+@pytest.mark.parametrize(
+    ("history", "losing"), [(_F1, Move(row=8, col=8)), (_F2, Move(row=6, col=7))], ids=["F1", "F2"]
+)
+def test_timeout_alternative(history, losing):
+    board, stone = _position(history)
+    for move, expected in [(losing, PNSStatus.PROVED), (_K9, PNSStatus.DISPROVED)]:
+        status, _ = threat.pns_threat_status(
+            board.place_stone(move, stone),
+            stone.opponent(),
+            max_nodes=200_000,
+            max_time_s=inf,
+            space=ThreatBrain().own_space,
+        )
+        assert status is expected
+
+
+class LostDefence(AssertionError):
+    """Only this precise F1 regression may be marked as expected."""
+
+
+@pytest.mark.parametrize(
+    "exhaust",
+    [
+        False,
+        pytest.param(
+            True,
+            marks=pytest.mark.xfail(
+                strict=True, raises=LostDefence, reason="#210: F1 loses K9 after PNS exhausts the move budget"
+            ),
+        ),
+    ],
+    ids=["control", "deadline"],
+)
+def test_f1_defence(clock, monkeypatch, exhaust):
+    """Simulate PNS consuming its allocation. A completed fallback can play K9."""
+    board, stone = _position(_F1)
+    brain = ThreatBrain(time_limit_s=2, pns_time_s=2, probe_threads=1)
+
+    def spend(*args, budget, **kwargs):
+        if exhaust:
+            clock.now += budget.remaining()
+        return PNSStatus.UNKNOWN, None
+
+    def defend(board, stone, session, budget):
+        assert budget.remaining() > 0
+        return _K9
+
+    monkeypatch.setattr(threat, "pns_threat_status", spend)
+    monkeypatch.setattr(brain._fallback, "_search_move", defend)
+    diag = MoveDiagnostics(move_number=22, stone=stone)
+    move = brain.choose_move(board, stone, BrainSession(diag=diag, _t0=0))
+    assert board.is_valid_move(move)
+    if move == Move(row=8, col=8) and diag.decision_path == "threat_timeout":
+        raise LostDefence("F1: threat_timeout chose I9, allowing H5 instead of reserving time for K9")
+    assert move == _K9

@@ -932,3 +932,22 @@ Strongest ───────────────────────�
 - **Best for:** mid-game and endgame positions where tactical sequences decide.
 - **Overkill for:** very early game (few threats exist, falls back to alpha-beta anyway).
 - **Pair with:** use `threat` for both players to see if a forced win exists from a given position.
+
+## Timeout diagnostics
+
+[Run both review profiles](../../../README.md#threat-review-in-ci) before
+drawing conclusions about move quality under a deadline. An explicit
+`threat_timeout` indicates that Threat caught a search timeout and used
+an emergency move. A slow move can finish via another path, and the nested
+AlphaBeta fallback has its own diagnostics. Count this label separately
+from elapsed-time overruns.
+
+For each side, `diagnostics.json` reports the number of such moves and
+affected games, all path counts and timeout positions ordered by duration.
+Replay the zero-based row/column history (Black first) from the matching
+revision and `settings.json`. The game and ply numbers are one-based.
+In #210 fixture F1, the centre choice I9 permits an opponent proof starting
+at H5. K9 gives a scoped negative, which does not establish safety against
+quiet replies. F2 covers a weakness already present before #140. The
+fake-clock control supplies a K9 fallback to separate time allocation from
+move selection. The tactical tests independently check the continuations.
