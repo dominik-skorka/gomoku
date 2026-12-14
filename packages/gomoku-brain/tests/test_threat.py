@@ -561,7 +561,7 @@ def test_root_pns_scope_and_continuation(monkeypatch, opponent):
     monkeypatch.setattr(threat, "pns_threat_status", search)
     monkeypatch.setattr(threat, "_has_any_four_threat", lambda *args: opponent != "skipped")
     monkeypatch.setattr(brain, "_block_fork", lambda *args: fork)
-    monkeypatch.setattr(brain, "_vct_aware_search", lambda *args: defence)
+    monkeypatch.setattr(brain, "_vct_aware_search", lambda *args, notes: defence)
     move = brain.choose_move(Board(size=9), Stone.BLACK, BrainSession(diag=diag, _t0=0))
     assert calls == ([Stone.BLACK] if opponent == "skipped" else [Stone.BLACK, Stone.WHITE])
     assert move == (defence if opponent == "PROVED" else fork)

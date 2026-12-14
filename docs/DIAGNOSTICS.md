@@ -161,6 +161,8 @@ expires before fallback. A completed defence keeps its tactical path.
 expiry. `threat_fallback_timeout` records an emergency during timed
 fallback. Review counts both emergency paths and excludes a successful
 reserved fallback.
+The notes retain the underlying fallback path, interrupted breaker
+classification or ranking, and whether a probe was inconclusive.
 
 The `pns_win` and `vct_aware_search` decision paths keep their existing
 names. The latter can follow an opponent PNS proof. Proofs depend on

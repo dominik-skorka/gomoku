@@ -163,6 +163,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             diag.chosen_move = move
             diag.decision_path = diag.decision_path or "alphabeta"
             if interrupted:
+                diag.notes.append(f"Reserved fallback source: {diag.decision_path}")
                 diag.decision_path = "threat_reserved_fallback"
         return move
 
@@ -280,7 +281,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             if diag is not None:
                 diag.opp_threats = diag.opp_threats.model_copy(update={"vcf_result": "win"})
                 diag.notes.append(f"Opponent has VCF at {opp_vcf}")
-            result = self._vcf_aware_search(board, state, stone, opp_vcf, vcf_cache, budget)
+            result = self._vcf_aware_search(
+                board, state, stone, opp_vcf, vcf_cache, budget, notes=diag.notes if diag is not None else None
+            )
             if diag is not None:
                 diag.decision_path = diag.decision_path or "vcf_aware_search"
                 diag.chosen_move = result
@@ -399,7 +402,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             search=self.settings.threat_search,
             move=str(opp_threat),
         )
-        return self._vct_aware_search(board, state, stone, opp_threat, vcf_cache, budget)
+        return self._vct_aware_search(
+            board, state, stone, opp_threat, vcf_cache, budget, notes=diag.notes if diag is not None else None
+        )
 
     def _vct_aware_search(
         self,
@@ -409,6 +414,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         opp_threat_move: Move,
         vcf_cache: _ThreatCache,
         budget: SearchBudget = UNLIMITED,
+        *,
+        notes: list[str] | None = None,
     ) -> Move:
         """Pick the best move when the opponent has a VCT/PNS forced win.
 
@@ -423,13 +430,19 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         try:
             scored = _scored_moves(state, candidates, stone, budget)
         except SearchTimeout:
+            if notes is not None:
+                notes.append("VCT ranking interrupted: attack square")
             if board.is_valid_move(opp_threat_move):
                 return opp_threat_move
             raise
         scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCT-aware search", budget)
         if scoped is not None:
+            if notes is not None:
+                notes.append("Breaker probe: no win in scope")
             return scoped
         if unproven is not None:
+            if notes is not None:
+                notes.append("Breaker probe: unproven candidate")
             return unproven
 
         logfire.info(
@@ -617,6 +630,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         opp_vcf_move: Move,
         vcf_cache: _ThreatCache,
         budget: SearchBudget = UNLIMITED,
+        *,
+        notes: list[str] | None = None,
     ) -> Move:
         """Pick the best move when the opponent has a VCF.
 
@@ -645,6 +660,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 budget=budget,
             )
         except BreakerTimeout as exc:
+            if notes is not None:
+                source = "verified breaker" if exc.defence is not None else "attack square"
+                notes.append(f"VCF classification interrupted: {source}")
             return exc.defence or opp_vcf_move
 
         if not breakers:
@@ -685,10 +703,17 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         try:
             scored = _scored_moves(state, effective, stone, budget)
         except ScoringTimeout as exc:
+            if notes is not None:
+                source = "best scored breaker" if exc.best is not None else "first eligible breaker"
+                notes.append(f"VCF ranking interrupted: {source}")
             return exc.best or effective[0]
         scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCF-aware search", budget)
         if scoped is not None:
+            if notes is not None:
+                notes.append("Breaker probe: no win in scope")
             return scoped
         if unproven is not None:
+            if notes is not None:
+                notes.append("Breaker probe: unproven candidate")
             return unproven
         return scored[0][1]
