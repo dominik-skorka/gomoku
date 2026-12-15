@@ -378,3 +378,27 @@ def test_screen_restores_state_on_error(clock, monkeypatch):
             state, stone, [(1.0, _K9)], {}, "test", SearchBudget.start(2, lambda: clock.now), screen=True
         )
     assert (state.ply, state.zobrist) == entry
+
+
+@pytest.mark.parametrize("recheck", [False, True])
+def test_deep_timeout_keeps_only_unresolved_screen_results(clock, monkeypatch, recheck):
+    board, stone = _position(_F2)
+    state = SearchState.from_board(board, stone)
+    brain = ThreatBrain(pns_nodes=120_000, probe_threads=1, time_limit_s=2, pns_time_s=2)
+    first, second, attack = Move(row=8, col=8), _K9, Move(row=9, col=12)
+    cells = [(second.row, second.col), (attack.row, attack.col)]
+    if recheck:
+        cells.append((first.row, first.col))
+    monkeypatch.setattr(threat, "_attack_cells", lambda *args: cells)
+    quick = iter(([PNSStatus.UNKNOWN] if recheck else []) + [PNSStatus.UNKNOWN, PNSStatus.PROVED])
+
+    def search(*args, max_nodes, budget, **kwargs):
+        if max_nodes == 2_000:
+            return next(quick), None
+        clock.now = budget.deadline
+        return PNSStatus.PROVED, None
+
+    monkeypatch.setattr(threat, "pns_threat_status", search)
+    budget = SearchBudget.start(2, lambda: clock.now)
+    scored = [(3.0, first), (2.0, second), (1.0, attack)]
+    assert brain._probe_breakers(state, stone, scored, {}, "test", budget, screen=True) == (None, second)

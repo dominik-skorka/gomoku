@@ -553,7 +553,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
         # Screen opponent attack squares before one deep reply can consume
         # the entire stage. Keep unresolved replies eligible for deep probes.
-        pending = None
+        pending: set[tuple[int, int]] = set()
         if screen and self.settings.time_limit_s and self.settings.threat_search == "pns" and nodes > 2_000:
             quick = stage.child(stage.remaining() / 2)
             cells = set(_attack_cells(state, opp, _scan_context(state), self.opponent_space))
@@ -573,11 +573,11 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 if verdict is Verdict.NO_WIN_IN_SCOPE:
                     if notes is not None:
                         notes.append(f"{label}: short probe found {move}")
-                    return move, pending
+                    return move, None
                 if verdict is Verdict.LOST:
                     lost.add((move.row, move.col))
-                elif pending is None:
-                    pending = move
+                else:
+                    pending.add((move.row, move.col))
             scored = [(score, m) for score, m in scored if (m.row, m.col) not in lost]
 
         result = probe_in_order(state, stone, scored, probe, stage, self.settings.probe_threads)
@@ -596,7 +596,13 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             return result.no_win_in_scope, result.unproven
         if result.unproven is not None:
             logfire.info("{label}: no scoped negative, best unproven {move}", label=label, move=str(result.unproven))
-        return None, result.unproven if result.probed else pending
+        # Both probe modes consume a prefix in score order. A deep loss
+        # supersedes a short UNKNOWN only for replies in that prefix.
+        if result.unproven is None and pending:
+            for _, move in scored[result.probed :]:
+                if (move.row, move.col) in pending:
+                    return None, move
+        return None, result.unproven
 
     # -- Fork detection -----------------------------------------------------
 
