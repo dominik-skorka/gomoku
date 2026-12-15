@@ -535,9 +535,28 @@ If the opponent has no VCF, the brain runs the same threat search as in
 step 4 for the opponent.  That search is skipped when the opponent lacks
 the material for a forced win: at least one four-threat or two live-three
 cells. The opponent's PNS stage gets up to `pns_time_s` within the
-remaining move time. If it proves a win, the brain probes candidates
-as in step 5 and otherwise blocks the first move of the proven win
-when no probe succeeds.
+remaining move time. With a finite deadline, if the opponent has both a four-threat
+and at least two distinct live-three cells, the earlier own PNS gets at most
+40% of the original move time unless our own attack has an unblockable
+four or multiple distinct attack/block pairs. Reversing the ends of
+one pair counts once. This heuristic preserves the attacking window
+for multi-line combinations. It leaves more time for defence elsewhere at
+the cost of potentially missing a deeper attacking proof. The 10%
+fallback reserve still applies.
+
+After an opponent PNS proof, a finite search with a per-reply limit
+above 2,000 nodes starts with a serial screen of opponent root attack
+cells in static order (#214). It uses the same VCF and root counterattack
+checks as deep probes, up to 2,000 PNS nodes per reply and at most
+half the remaining probe time in total. The first scoped negative wins
+even if a higher-scored move outside the screen could also defend.
+
+Otherwise the regular step 5 probes run in static order within the
+original deadline. They skip proved losses from the screen and reconsider
+inconclusive replies with the regular node cap. With no scoped negative,
+the brain prefers an unproven probe to blocking the original attack.
+A short probe consumes time but does not increase the configured node
+limit of any individual search. Unlimited moves and VCT mode skip the screen.
 
 `pns_threat_status` distinguishes `UNKNOWN` from `DISPROVED`. After
 an inconclusive stage the brain may continue while time remains.

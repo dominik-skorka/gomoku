@@ -29,7 +29,7 @@ from gomoku_brain.brain_base import BrainSession, brain_session
 from gomoku_brain.candidates import get_candidate_moves
 from gomoku_brain.defence import compare_breakers
 from gomoku_brain.evaluate import find_fork_cells
-from gomoku_brain.pns import PNSStatus, pns_threat_status
+from gomoku_brain.pns import PNSStatus, _attack_cells, pns_threat_status
 from gomoku_brain.pns import pns_threat_search as pns_threat_search
 from gomoku_brain.probe import Verdict, probe_in_order
 from gomoku_brain.search_budget import UNLIMITED, SearchBudget, SearchTimeout
@@ -247,7 +247,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 state,
                 stone,
                 max_nodes=self.settings.pns_nodes,
-                max_time_s=self.settings.pns_time_s,
+                max_time_s=self._own_pns_time(state, stone),
                 budget=budget,
                 space=self.own_space,
             )
@@ -321,6 +321,31 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
         # No tactical decision. The caller still owns all remaining parent time.
         return None
+
+    def _own_pns_time(self, state: SearchState, stone: Stone) -> float:
+        """Reserve defensive time under combined pressure, unless we have multiple forcing pairs."""
+        limit = self.settings.pns_time_s
+        total = self.settings.time_limit_s
+        space = self.opponent_space
+        if not total or not (space.fours and space.threes):
+            return limit
+        opp = stone.opponent()
+        ctx = _scan_context(state)
+        if not _has_any_four_threat(state, opp, ctx, space.split_fours):
+            return limit
+        if _count_distinct_three_cells(state, opp, 2, ctx, space.split_threes) < 2:
+            return limit
+        if self.own_space.fours:
+            # Playing either end of the same line can yield the same pair
+            # in reverse order. Count that as a single forcing option.
+            pairs = set()
+            for attack, block in _find_four_threats(state, stone, ctx, self.own_space.split_fours):
+                if block is None:
+                    return limit
+                pairs.add(frozenset(((attack.row, attack.col), (block.row, block.col))))
+                if len(pairs) > 1:
+                    return limit
+        return min(limit, total * 0.4)
 
     def _vcf_miss(self, space: ThreatSpace) -> str:
         """VCF skips the search entirely when the attacker cannot use fours."""
@@ -419,12 +444,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
     ) -> Move:
         """Pick the best move when the opponent has a VCT/PNS forced win.
 
-        Every candidate is probed in static-evaluation order (see
-        :meth:`_probe_breakers`); the first one after which the opponent
-        has no forced win in its threat space is played, so the breaker is also the
-        positionally strongest.  Failing that, the best candidate whose
-        probe ran out of budget; failing that, block the threat's first
-        move.
+        Finite PNS first screens attack squares. Within each phase, use
+        the first scoped negative in static order. With no scoped negative,
+        prefer an unproven reply to blocking the initial attack square.
         """
         candidates = get_candidate_moves(state, radius=_CANDIDATE_RADIUS)
         try:
@@ -436,7 +458,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 return opp_threat_move
             raise
         scoped, unproven = self._probe_breakers(
-            state, stone, scored, vcf_cache, "VCT-aware search", budget, notes=notes
+            state, stone, scored, vcf_cache, "VCT-aware search", budget, notes=notes, screen=True
         )
         if scoped is not None:
             if notes is not None:
@@ -466,6 +488,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         label: str,
         budget: SearchBudget | None = None,
         *,
+        screen: bool = False,
         notes: list[str] | None = None,
     ) -> tuple[Move | None, Move | None]:
         """Probe candidate replies, best evaluation first, for the opponent's forced win.
@@ -503,8 +526,12 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 notes.append(f"{label}: deadline before first probe")
             return None, None
 
-        def probe(after: SearchState, stop: threading.Event | None) -> Verdict:
-            worker = stage.with_stop(stop)
+        nodes = int(self.settings.pns_nodes * _OPP_PNS_NODE_FRACTION)
+
+        def probe(
+            after: SearchState, stop: threading.Event | None, *, worker: SearchBudget = stage, limit: int = nodes
+        ) -> Verdict:
+            worker = worker.with_stop(stop)
             # Fast VCF probe first.
             if (
                 _vcf_state(
@@ -520,7 +547,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 status, _ = pns_threat_status(
                     after,
                     opp,
-                    max_nodes=int(self.settings.pns_nodes * _OPP_PNS_NODE_FRACTION),
+                    max_nodes=limit,
                     max_time_s=min(self.settings.pns_time_s * _OPP_PNS_TIME_FRACTION, remaining),
                     space=self.opponent_space,
                     budget=worker,
@@ -539,6 +566,35 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             )
             return Verdict.LOST if found is not None else Verdict.NO_WIN_IN_SCOPE
 
+        # Screen opponent attack squares before one deep reply can consume
+        # the entire stage. Keep unresolved replies eligible for deep probes.
+        pending: set[tuple[int, int]] = set()
+        if screen and self.settings.time_limit_s and self.settings.threat_search == "pns" and nodes > 2_000:
+            quick = stage.child(stage.remaining() / 2)
+            cells = set(_attack_cells(state, opp, _scan_context(state), self.opponent_space))
+            lost = set()
+            for _, move in scored:
+                if quick.expired():
+                    break
+                if (move.row, move.col) not in cells:
+                    continue
+                state.make(move.row, move.col, stone)
+                try:
+                    verdict = probe(state, None, worker=quick, limit=2_000)
+                except SearchTimeout:
+                    break
+                finally:
+                    state.unmake()
+                if verdict is Verdict.NO_WIN_IN_SCOPE:
+                    if notes is not None:
+                        notes.append(f"{label}: short probe found {move}")
+                    return move, None
+                if verdict is Verdict.LOST:
+                    lost.add((move.row, move.col))
+                else:
+                    pending.add((move.row, move.col))
+            scored = [(score, m) for score, m in scored if (m.row, m.col) not in lost]
+
         result = probe_in_order(state, stone, scored, probe, stage, self.settings.probe_threads)
         if notes is not None:
             notes.append(f"{label}: probed={result.probed}, timed_out={result.timed_out}")
@@ -555,6 +611,12 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             return result.no_win_in_scope, result.unproven
         if result.unproven is not None:
             logfire.info("{label}: no scoped negative, best unproven {move}", label=label, move=str(result.unproven))
+        # Both probe modes consume a prefix in score order. A deep loss
+        # supersedes a short UNKNOWN only for replies in that prefix.
+        if result.unproven is None and pending:
+            for _, move in scored[result.probed :]:
+                if (move.row, move.col) in pending:
+                    return None, move
         return None, result.unproven
 
     # -- Fork detection -----------------------------------------------------
