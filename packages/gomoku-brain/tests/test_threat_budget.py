@@ -313,3 +313,68 @@ def test_probe_deadline_records_untested_choice(kind, clock, monkeypatch):
     assert chosen == (best if kind == "vcf" else attack)
     assert notes[0] == f"{kind.upper()}-aware search: deadline before first probe"
     assert notes[1] == ("VCF defence: best scored breaker" if kind == "vcf" else "VCT defence: attack square")
+
+
+@pytest.mark.parametrize("expire", [False, True], ids=["control", "probe-budget-exhausted"])
+def test_f2_defence_under_probe_pressure(clock, monkeypatch, expire):
+    board, stone = _position(_F2)
+    brain = ThreatBrain(
+        depth=5, pns_nodes=120_000, time_limit_s=2, pns_time_s=2, probe_threads=1, fallback={"time_limit_s": 2}
+    )
+    search = threat.pns_threat_status
+    probes = []
+
+    def measured(*args, **kwargs):
+        result = search(*args, **kwargs)
+        if kwargs.get("check_root_counterattacks"):
+            probes.append(kwargs["max_nodes"])
+            if expire and sum(probes) >= 60_000:
+                clock.now = kwargs["budget"].deadline
+        return result
+
+    monkeypatch.setattr(threat, "pns_threat_status", measured)
+    move = brain.get_move(board, stone)
+    assert probes
+    status, reply = search(
+        board.place_stone(move, stone), stone.opponent(), max_nodes=200_000, max_time_s=inf, space=brain.own_space
+    )
+    assert status is PNSStatus.DISPROVED, (move, status, reply, probes)
+
+
+@pytest.mark.parametrize("threads", [1, 4])
+def test_screen_deepens_unknown_and_skips_proved_loss(clock, monkeypatch, threads):
+    board, stone = _position(_F2)
+    state = SearchState.from_board(board, stone)
+    entry = state.ply, state.zobrist
+    brain = ThreatBrain(pns_nodes=120_000, probe_threads=threads, time_limit_s=2, pns_time_s=2)
+    moves = [Move(row=8, col=8), _K9]
+    calls = []
+
+    def search(after, *args, max_nodes, **kwargs):
+        calls.append((after.zobrist, max_nodes))
+        return [PNSStatus.PROVED, PNSStatus.UNKNOWN, PNSStatus.DISPROVED][len(calls) - 1], None
+
+    monkeypatch.setattr(threat, "pns_threat_status", search)
+    budget = SearchBudget.start(2, lambda: clock.now)
+    chosen, _ = brain._probe_breakers(state, stone, [(2.0, moves[0]), (1.0, moves[1])], {}, "test", budget, screen=True)
+    assert chosen == moves[1]
+    assert [n for _, n in calls] == [2_000, 2_000, 60_000]
+    assert calls[0][0] != calls[1][0] == calls[2][0]
+    assert (state.ply, state.zobrist) == entry
+
+
+def test_screen_restores_state_on_error(clock, monkeypatch):
+    board, stone = _position(_F2)
+    state = SearchState.from_board(board, stone)
+    entry = state.ply, state.zobrist
+    brain = ThreatBrain(pns_nodes=120_000, time_limit_s=2, probe_threads=1)
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("interrupted screen")
+
+    monkeypatch.setattr(threat, "pns_threat_status", fail)
+    with pytest.raises(RuntimeError, match="interrupted screen"):
+        brain._probe_breakers(
+            state, stone, [(1.0, _K9)], {}, "test", SearchBudget.start(2, lambda: clock.now), screen=True
+        )
+    assert (state.ply, state.zobrist) == entry
