@@ -537,7 +537,10 @@ the material for a forced win: at least one four-threat or two live-three
 cells. The opponent's PNS stage gets up to `pns_time_s` within the
 remaining move time. With a finite deadline, if the opponent has both a four-threat
 and at least two distinct live-three cells, the earlier own PNS gets at most
-40% of the original move time. This leaves more time for defence at
+40% of the original move time unless our own attack has an unblockable
+four or multiple distinct attack/block pairs. Reversing the ends of
+one pair counts once. This heuristic preserves the attacking window
+for multi-line combinations. It leaves more time for defence elsewhere at
 the cost of potentially missing a deeper attacking proof. The 10%
 fallback reserve still applies.
 

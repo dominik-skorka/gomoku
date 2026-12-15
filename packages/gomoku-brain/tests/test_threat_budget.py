@@ -404,11 +404,78 @@ def test_deep_timeout_keeps_only_unresolved_screen_results(clock, monkeypatch, r
     assert brain._probe_breakers(state, stone, scored, {}, "test", budget, screen=True) == (None, second)
 
 
-def test_keep_attack_budget_against_threes_alone(clock, monkeypatch):
-    """#215 API review, game 5 ply 12. White needs its original proof window."""
-    board, stone = _position(
-        [(10, 8), (6, 4), (9, 6), (4, 10), (6, 10), (4, 5), (10, 5), (5, 4), (7, 7), (8, 7), (9, 5)]
-    )
+@pytest.mark.parametrize(
+    ("history", "win"),
+    [
+        (
+            [(10, 8), (6, 4), (9, 6), (4, 10), (6, 10), (4, 5), (10, 5), (5, 4), (7, 7), (8, 7), (9, 5)],
+            Move(row=4, col=4),
+        ),
+        (
+            [
+                (8, 6),
+                (9, 10),
+                (7, 7),
+                (5, 10),
+                (4, 10),
+                (8, 7),
+                (4, 5),
+                (6, 7),
+                (6, 8),
+                (5, 9),
+                (7, 8),
+                (6, 10),
+                (7, 9),
+                (7, 6),
+                (5, 8),
+                (4, 8),
+                (7, 11),
+                (7, 10),
+                (8, 10),
+                (5, 7),
+            ],
+            Move(row=9, col=5),
+        ),
+        (
+            [
+                (8, 6),
+                (9, 10),
+                (7, 7),
+                (5, 10),
+                (4, 10),
+                (8, 7),
+                (4, 5),
+                (6, 7),
+                (6, 8),
+                (5, 9),
+                (7, 8),
+                (7, 6),
+                (5, 8),
+                (4, 8),
+                (9, 8),
+                (8, 8),
+                (9, 5),
+                (10, 4),
+                (7, 9),
+                (8, 10),
+                (6, 10),
+                (8, 11),
+                (8, 9),
+                (6, 11),
+                (10, 7),
+                (7, 10),
+                (7, 12),
+                (7, 11),
+                (5, 11),
+            ],
+            Move(row=9, col=11),
+        ),
+    ],
+    ids=["threes-only", "multiple-fours", "continuation"],
+)
+def test_keep_attack_budget_for_forcing_wins(clock, monkeypatch, history, win):
+    """#215 API review. Keep the original proof window for these attacks."""
+    board, stone = _position(history)
     brain = ThreatBrain(depth=5, pns_nodes=120_000, time_limit_s=2, pns_time_s=2, probe_threads=1)
     search = threat.pns_threat_status
 
@@ -417,7 +484,7 @@ def test_keep_attack_budget_against_threes_alone(clock, monkeypatch):
         return search(*args, budget=budget, max_time_s=max_time_s, **kwargs)
 
     monkeypatch.setattr(threat, "pns_threat_status", inspect)
-    diag = MoveDiagnostics(move_number=12, stone=stone)
+    diag = MoveDiagnostics(move_number=len(history) + 1, stone=stone)
     move = brain.choose_move(board, stone, BrainSession(diag=diag, _t0=0))
     assert diag.decision_path == "pns_win"
-    assert move == Move(row=4, col=4)
+    assert move == win

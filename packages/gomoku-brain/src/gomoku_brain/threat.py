@@ -243,23 +243,11 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
         # 3) Try broader threat search (PNS or VCT)
         if self.settings.threat_search == "pns":
-            # Keep time for the opponent proof and its replies only for
-            # combined four and three threats. Threes alone can leave a winning attack.
-            own_time = self.settings.pns_time_s
-            space = self.opponent_space
-            if (
-                self.settings.time_limit_s
-                and space.fours
-                and space.threes
-                and _has_any_four_threat(state, opp, (ctx := _scan_context(state)), space.split_fours)
-                and _count_distinct_three_cells(state, opp, 2, ctx, space.split_threes) >= 2
-            ):
-                own_time = min(own_time, self.settings.time_limit_s * 0.4)
             status, move = pns_threat_status(
                 state,
                 stone,
                 max_nodes=self.settings.pns_nodes,
-                max_time_s=own_time,
+                max_time_s=self._own_pns_time(state, stone),
                 budget=budget,
                 space=self.own_space,
             )
@@ -333,6 +321,31 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
         # No tactical decision. The caller still owns all remaining parent time.
         return None
+
+    def _own_pns_time(self, state: SearchState, stone: Stone) -> float:
+        """Reserve defensive time under combined pressure, unless we have multiple forcing pairs."""
+        limit = self.settings.pns_time_s
+        total = self.settings.time_limit_s
+        space = self.opponent_space
+        if not total or not (space.fours and space.threes):
+            return limit
+        opp = stone.opponent()
+        ctx = _scan_context(state)
+        if not _has_any_four_threat(state, opp, ctx, space.split_fours):
+            return limit
+        if _count_distinct_three_cells(state, opp, 2, ctx, space.split_threes) < 2:
+            return limit
+        if self.own_space.fours:
+            # Playing either end of the same line can yield the same pair
+            # in reverse order. Count that as a single forcing option.
+            pairs = set()
+            for attack, block in _find_four_threats(state, stone, ctx, self.own_space.split_fours):
+                if block is None:
+                    return limit
+                pairs.add(frozenset(((attack.row, attack.col), (block.row, block.col))))
+                if len(pairs) > 1:
+                    return limit
+        return min(limit, total * 0.4)
 
     def _vcf_miss(self, space: ThreatSpace) -> str:
         """VCF skips the search entirely when the attacker cannot use fours."""
