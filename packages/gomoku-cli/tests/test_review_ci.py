@@ -49,7 +49,7 @@ def game(black=True):
         [(i, i) for i in range(10)],
         [21] if black else [2001, 2003],
         [2001, 2003] if black else [21],
-        ["threat_timeout", "vcf_win", "threat_timeout"],
+        ["threat_timeout", "threat_reserved_fallback", "threat_fallback_timeout"],
     )
     return review.GameReview(0, r, [], [])
 

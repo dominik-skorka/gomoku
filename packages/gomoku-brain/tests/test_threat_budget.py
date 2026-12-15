@@ -45,7 +45,10 @@ def test_shared_deadline(clock, monkeypatch, method, total, local, left):
     monkeypatch.setattr(threat, "pns_threat_status" if method == "pns" else "_vct", search)
     monkeypatch.setattr(brain._fallback, "_search_move", fallback)
     assert brain.get_move(Board(size=9), Stone.BLACK) == Move(row=1, col=2)
-    assert calls == ([1, 0.875, 0.75, 0.625] if total else [inf] * 4)
+    # All stages use one absolute tactical deadline. Fallback above checks
+    # the full parent remainder, including the reserved slice.
+    expected = [1 - threat._FALLBACK_RESERVE - i * 0.125 for i in range(4)]
+    assert calls == pytest.approx(expected if total else [inf] * 4)
 
 
 def test_expired_after_own_pns(clock, monkeypatch):
@@ -100,7 +103,10 @@ def test_interrupted_classification_keeps_defence(monkeypatch, confirmed):
 
     monkeypatch.setattr(threat, "classify_vcf_breakers", interrupt)
     state = SearchState.from_board(board, Stone.BLACK)
-    assert ThreatBrain()._vcf_aware_search(board, state, Stone.BLACK, attack, {}) == (defence or attack)
+    notes = []
+    assert ThreatBrain()._vcf_aware_search(board, state, Stone.BLACK, attack, {}, notes=notes) == (defence or attack)
+    source = "verified breaker" if confirmed else "attack square"
+    assert notes == [f"VCF classification interrupted: {source}"]
 
 
 def test_no_worker_dispatch_inside_reserve(clock, monkeypatch):
@@ -166,26 +172,11 @@ def test_timeout_alternative(history, losing):
         assert status is expected
 
 
-class LostDefence(AssertionError):
-    """Only this precise F1 regression may be marked as expected."""
-
-
-@pytest.mark.parametrize(
-    "exhaust",
-    [
-        False,
-        pytest.param(
-            True,
-            marks=pytest.mark.xfail(
-                strict=True, raises=LostDefence, reason="#210: F1 loses K9 after PNS exhausts the move budget"
-            ),
-        ),
-    ],
-    ids=["control", "deadline"],
-)
-def test_f1_defence(clock, monkeypatch, exhaust):
+@pytest.mark.parametrize("history", [_F1, _F2], ids=["F1", "F2"])
+@pytest.mark.parametrize("exhaust", [False, True], ids=["control", "deadline"])
+def test_f1_defence(clock, monkeypatch, exhaust, history):
     """Simulate PNS consuming its allocation. A completed fallback can play K9."""
-    board, stone = _position(_F1)
+    board, stone = _position(history)
     brain = ThreatBrain(time_limit_s=2, pns_time_s=2, probe_threads=1)
 
     def spend(*args, budget, **kwargs):
@@ -199,9 +190,126 @@ def test_f1_defence(clock, monkeypatch, exhaust):
 
     monkeypatch.setattr(threat, "pns_threat_status", spend)
     monkeypatch.setattr(brain._fallback, "_search_move", defend)
-    diag = MoveDiagnostics(move_number=22, stone=stone)
+    diag = MoveDiagnostics(move_number=len(history) + 1, stone=stone)
     move = brain.choose_move(board, stone, BrainSession(diag=diag, _t0=0))
     assert board.is_valid_move(move)
-    if move == Move(row=8, col=8) and diag.decision_path == "threat_timeout":
-        raise LostDefence("F1: threat_timeout chose I9, allowing H5 instead of reserving time for K9")
+    if exhaust:
+        assert diag.decision_path == "threat_reserved_fallback"
+        assert "Reserved fallback source: alphabeta" in diag.notes
     assert move == _K9
+
+
+def test_keep_best_completed_breaker(clock, monkeypatch):
+    """Two legal breakers ranked, then the third interrupted before it can score."""
+    from gomoku_brain import alphabeta_ordering
+
+    brain = ThreatBrain(time_limit_s=2)
+    board = Board(size=9)
+    state = SearchState.from_board(board, Stone.BLACK)
+    moves = [Move(row=3, col=i) for i in range(3)]
+    monkeypatch.setattr(threat, "classify_vcf_breakers", lambda *a, **kw: (moves, moves))
+    scores = iter((1, 10))
+
+    def evaluate(*args):
+        clock.now += 1
+        return next(scores)
+
+    monkeypatch.setattr(alphabeta_ordering, "evaluate_board", evaluate)
+    budget = SearchBudget.start(2, lambda: clock.now)
+    notes = []
+    chosen = brain._vcf_aware_search(board, state, Stone.BLACK, moves[0], {}, budget, notes=notes)
+    assert notes == ["VCF ranking interrupted: best scored breaker"]
+    assert chosen == moves[1]
+    assert state.ply == 0
+
+
+def test_expired_fallback_has_distinct_source(clock, monkeypatch):
+    board, stone = _position(_F1)
+    brain = ThreatBrain(time_limit_s=2)
+
+    def expire(*args, budget, **kwargs):
+        clock.now += budget.remaining()
+        return PNSStatus.UNKNOWN, None
+
+    def incomplete(board, stone, session, budget):
+        assert budget.remaining() == pytest.approx(0.2)
+        clock.now += budget.remaining()
+        budget.checkpoint()
+
+    monkeypatch.setattr(threat, "pns_threat_status", expire)
+    monkeypatch.setattr(brain._fallback, "_search_move", incomplete)
+    diag = MoveDiagnostics(move_number=22, stone=stone)
+    move = brain.choose_move(board, stone, BrainSession(diag=diag, _t0=0))
+    assert diag.decision_path == "threat_fallback_timeout"
+    assert board.is_valid_move(move) and diag.chosen_move == move
+    assert clock.now == 12
+
+
+@pytest.mark.parametrize("threads", [1, 4])
+def test_completed_defence_beats_unrestricted_fallback(clock, monkeypatch, threads):
+    board, stone = _position(_F1)
+    brain = ThreatBrain(time_limit_s=2, probe_threads=threads)
+
+    def complete(*args):
+        clock.now += 2
+        return _K9
+
+    monkeypatch.setattr(brain, "_check_opponent_vct", complete)
+    monkeypatch.setattr(threat, "_vcf_state", lambda *a, **kw: None)
+    monkeypatch.setattr(threat, "pns_threat_status", lambda *a, **kw: (PNSStatus.UNKNOWN, None))
+    monkeypatch.setattr(brain, "_fallback_move", lambda *a: pytest.fail("discarded defence"))
+    assert brain.get_move(board, stone) == _K9
+
+
+def test_local_fallback_timeout_under_unlimited_parent(clock, monkeypatch):
+    board, stone = _position(_F1)
+    brain = ThreatBrain(time_limit_s=0, fallback={"time_limit_s": 0.1})
+    monkeypatch.setattr(brain, "_search_move", lambda *args: None)
+
+    def expire(board, stone, session, budget):
+        assert budget.remaining() == pytest.approx(0.1)
+        clock.now += budget.remaining()
+        budget.checkpoint()
+
+    monkeypatch.setattr(brain._fallback, "_search_move", expire)
+    diag = MoveDiagnostics(move_number=22, stone=stone)
+    move = brain.choose_move(board, stone, BrainSession(diag=diag, _t0=0))
+    assert diag.decision_path == "threat_fallback_timeout"
+    assert board.is_valid_move(move) and diag.chosen_move == move
+
+
+def test_unproven_breaker_is_not_reported_as_verified(clock, monkeypatch):
+    board = Board(size=9)
+    state = SearchState.from_board(board, Stone.BLACK)
+    brain = ThreatBrain(time_limit_s=2)
+    moves = [Move(row=3, col=i) for i in range(2)]
+    monkeypatch.setattr(threat, "classify_vcf_breakers", lambda *a, **kw: (moves, moves))
+    budget = SearchBudget.start(2, lambda: clock.now)
+
+    def interrupted(*args, notes):
+        clock.now += budget.remaining()
+        return None, moves[1]
+
+    monkeypatch.setattr(brain, "_probe_breakers", interrupted)
+    notes = []
+    assert brain._vcf_aware_search(board, state, Stone.BLACK, moves[0], {}, budget, notes=notes) == moves[1]
+    assert notes == ["Breaker probe: unproven candidate"]
+
+
+@pytest.mark.parametrize("kind", ["vcf", "vct"])
+def test_probe_deadline_records_untested_choice(kind, clock, monkeypatch):
+    board = Board(size=9)
+    state = SearchState.from_board(board, Stone.BLACK)
+    brain = ThreatBrain(probe_threads=4, time_limit_s=2)
+    attack, best = Move(row=3, col=1), Move(row=3, col=2)
+    moves = [attack, best]
+    monkeypatch.setattr(threat, "classify_vcf_breakers", lambda *a, **kw: (moves, moves))
+    monkeypatch.setattr(threat, "_scored_moves", lambda *args: [(2, best), (1, attack)])
+    budget = SearchBudget.start(2, lambda: clock.now)
+    clock.now += 1.98
+    notes = []
+    search = brain._vcf_aware_search if kind == "vcf" else brain._vct_aware_search
+    chosen = search(board, state, Stone.BLACK, attack, {}, budget, notes=notes)
+    assert chosen == (best if kind == "vcf" else attack)
+    assert notes[0] == f"{kind.upper()}-aware search: deadline before first probe"
+    assert notes[1] == ("VCF defence: best scored breaker" if kind == "vcf" else "VCT defence: attack square")

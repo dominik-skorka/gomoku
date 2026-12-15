@@ -157,6 +157,13 @@ Implemented in #140. The move's `time_limit_s` bounds all stages.
 Local limits such as `vcf_breaker_time_s`, `pns_time_s` and the
 fallback's `time_limit_s` can only shorten the inherited deadline.
 
+For #210 the tactical child ends at 90% of a finite move budget.
+Fallback can start earlier and inherits the original parent. Expiry
+never grants fresh time. A completed block or verified breaker takes
+priority over unrestricted search. Interrupted ranking uses the best
+fully scored eligible move, or the first eligible move if none was
+scored. The score does not prove safety.
+
 ### 5. Implementation style
 
 - Prefer the existing JIT kernels and their pure-Python fallbacks, which

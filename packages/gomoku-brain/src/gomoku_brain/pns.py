@@ -18,8 +18,8 @@ or the node budget is exhausted.
 The search runs on a graph: positions reached through different move
 orders share one node (keyed by Zobrist hash), and moves live on the
 edges.  Nodes store no positions; a single mutable :class:`SearchState`
-is replayed along the selection path each iteration (O(depth)
-make/unmake per iteration), so no Pydantic ``Board`` is allocated per
+retains the common prefix between successive paths and replays
+only the changed suffix, so no Pydantic ``Board`` is allocated per
 node.  :func:`pns_threat_status` reports whether the root was proved,
 disproved, or left unknown when the budget ran out.
 """
@@ -768,7 +768,7 @@ def pns_threat_status(
     ``max_nodes`` counts distinct positions.  Accepts an existing
     :class:`SearchState` to skip the per-call Pydantic→bitboard
     round-trip; the search restores the state to its starting ply on
-    every iteration boundary, so the caller's state is unchanged on
+    every exit, so the caller's state is unchanged on
     return.
     """
     attacker = stone
@@ -794,47 +794,58 @@ def pns_threat_status(
     # this bound is never reached in practice; it guarantees termination.
     iterations_left = max_nodes * 4
 
-    while root.proof != 0 and root.disproof != 0 and nodes_created < max_nodes and iterations_left > 0:
-        iterations_left -= 1
-        if stage.expired():
-            break
+    entry_ply = state.ply
+    previous: list[Cell] = []
+    try:
+        while root.proof != 0 and root.disproof != 0 and nodes_created < max_nodes and iterations_left > 0:
+            iterations_left -= 1
+            if stage.expired():
+                break
 
-        # 1) Select the most-proving node.
-        mpn, path, moves = _select_mpn(root)
+            # 1) Select the most-proving node.
+            mpn, path, moves = _select_mpn(root)
 
-        # 2) Replay the edge moves into the shared state.  The move out of
-        #    path[i] is played by the side to move at path[i].
-        for parent, move in zip(path, moves, strict=False):
-            who = attacker if parent.node_type is _NodeType.OR else defender
-            state.make(move[0], move[1], who)
-
-        try:
-            # 3) Expand the leaf (state is already at its position).  A
-            #    stale walk can end on an expanded, solved node; it then
-            #    only needs the backpropagation below.
-            if not mpn.expanded:
-                nodes_created += _expand(
-                    mpn,
-                    state,
-                    attacker,
-                    table,
-                    space,
-                    vcf_depth,
-                    check_root_counterattacks and mpn is root,
-                    stage,
-                )
-
-            # 4) Backpropagate along the selection path only.
-            stage.checkpoint()
-            _backpropagate_path(path)
-        except SearchTimeout:
-            # The DAG is private to this call. Never propagate an incomplete
-            # AND/OR node or interpret the partial table as a solved root.
-            return PNSStatus.UNKNOWN, None
-        finally:
-            # 5) Unwind state back to root for the next iteration.
-            for _ in moves:
+            # 2) Sibling selections often share most of their edges. Keep that
+            # prefix in the caller's state; transpositions alone do not imply
+            # that the two move sequences were identical.
+            common = 0
+            for old, new in zip(previous, moves, strict=False):
+                if old != new:
+                    break
+                common += 1
+            for _ in range(len(previous) - common):
                 state.unmake()
+            for depth in range(common, len(moves)):
+                row, col = moves[depth]
+                state.make(row, col, defender if depth & 1 else attacker)
+            previous = moves
+
+            try:
+                # 3) Expand the leaf (state is already at its position).  A
+                #    stale walk can end on an expanded, solved node; it then
+                #    only needs the backpropagation below.
+                if not mpn.expanded:
+                    nodes_created += _expand(
+                        mpn,
+                        state,
+                        attacker,
+                        table,
+                        space,
+                        vcf_depth,
+                        check_root_counterattacks and mpn is root,
+                        stage,
+                    )
+
+                # 4) Backpropagate along the selection path only.
+                stage.checkpoint()
+                _backpropagate_path(path)
+            except SearchTimeout:
+                # The DAG is private to this call. Never propagate an incomplete
+                # AND/OR node or interpret the partial table as a solved root.
+                return PNSStatus.UNKNOWN, None
+    finally:
+        while state.ply > entry_ply:
+            state.unmake()
 
     if root.proof == 0:
         # Root is OR -> return the move to a proved child.

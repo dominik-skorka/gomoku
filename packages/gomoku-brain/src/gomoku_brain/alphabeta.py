@@ -121,6 +121,9 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         try:
             return self._search_move(board, stone, session, budget)
         except SearchTimeout:
+            if parent_budget is not None and budget.deadline != float("inf"):
+                # The owner of a timed move selects and labels its own last resort.
+                raise
             return _emergency_move(board, stone, session, "alphabeta")
 
     def _search_move(self, board: Board, stone: Stone, session: BrainSession, budget: SearchBudget) -> Move:

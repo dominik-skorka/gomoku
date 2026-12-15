@@ -23,7 +23,7 @@ from gomoku.models import Move, Stone
 from gomoku.settings import ThreatBrainSettings
 
 from gomoku_brain.alphabeta import AlphaBetaBrain, _emergency_move
-from gomoku_brain.alphabeta_ordering import _scored_moves
+from gomoku_brain.alphabeta_ordering import ScoringTimeout, _scored_moves
 from gomoku_brain.base import Brain
 from gomoku_brain.brain_base import BrainSession, brain_session
 from gomoku_brain.candidates import get_candidate_moves
@@ -59,6 +59,9 @@ from gomoku_brain.threat_search import (
     classify_vcf_breakers,
 )
 from gomoku_brain.threat_space import ThreatSpace
+
+# #210: smallest tested slice that allowed fallback on all interrupted development positions.
+_FALLBACK_RESERVE = 0.1
 
 __all__ = (
     "ThreatBrain",
@@ -122,8 +125,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         # standalone [brains.alphabeta] alias was fully tuned.  Keys in
         # ``fallback`` win over the top-level ``depth``.  ``vcf_depth``
         # is deliberately not defaulted here: the threat brain has
-        # already proven both sides VCF-free before falling back, so a
-        # root-VCF precheck in the fallback would be redundant work.
+        # its own VCF checks. An interrupted tactical stage is inconclusive,
+        # and the reserved time is for the positional search.
         # Only the fallback keys actually given count (as before, when they
         # came as a partial dict), so an unset fallback depth stays ``depth``.
         fallback = s.fallback.model_dump(exclude_unset=True) if s.fallback is not None else {}
@@ -131,18 +134,45 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
     @override
     def choose_move(self, board: Board, stone: Stone, session: BrainSession) -> Move:
-        budget = SearchBudget.start(self.settings.time_limit_s, time.monotonic)
+        limit = self.settings.time_limit_s
+        parent = SearchBudget.start(limit, time.monotonic)
+        tactics = replace(parent, deadline=parent.deadline - limit * _FALLBACK_RESERVE) if limit else parent
+        diag = session.diag
         try:
-            return self._search_move(board, stone, session, budget)
+            move = self._search_move(board, stone, session, tactics)
         except SearchTimeout:
+            move = None
+        if move is not None:
+            # Even at expiry, a completed tactical decision outranks unrestricted search.
+            if diag is not None and tactics.expired():
+                diag.notes.append(f"Tactical deadline: retained {diag.decision_path} {move}")
+            return move
+
+        interrupted = tactics.expired()
+        if diag is not None and interrupted:
+            diag.notes.append("Tactical deadline before a completed decision")
+        if parent.expired():
             return _emergency_move(board, stone, session, "threat_timeout")
+        if diag is not None:
+            diag.notes.append("Falling back to alpha-beta")
+        try:
+            move = self._fallback_move(board, stone, parent)
+        except SearchTimeout:
+            return _emergency_move(board, stone, session, "threat_fallback_timeout")
+        if diag is not None:
+            diag.chosen_move = move
+            diag.decision_path = diag.decision_path or "alphabeta"
+            if interrupted:
+                diag.notes.append(f"Reserved fallback source: {diag.decision_path}")
+                diag.decision_path = "threat_reserved_fallback"
+        return move
 
     def _fallback_move(self, board: Board, stone: Stone, budget: SearchBudget) -> Move:
         budget.checkpoint()
         with brain_session(self._fallback.name, stone=str(stone), **self._fallback.span_attributes()) as session:
             return self._fallback.choose_move(board, stone, session, parent_budget=budget)
 
-    def _search_move(self, board: Board, stone: Stone, session: BrainSession, budget: SearchBudget) -> Move:
+    def _search_move(self, board: Board, stone: Stone, session: BrainSession, budget: SearchBudget) -> Move | None:
         from gomoku.diagnostics import ThreatInfo
 
         diag = session.diag
@@ -251,7 +281,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             if diag is not None:
                 diag.opp_threats = diag.opp_threats.model_copy(update={"vcf_result": "win"})
                 diag.notes.append(f"Opponent has VCF at {opp_vcf}")
-            result = self._vcf_aware_search(board, state, stone, opp_vcf, vcf_cache, budget)
+            result = self._vcf_aware_search(
+                board, state, stone, opp_vcf, vcf_cache, budget, notes=diag.notes if diag is not None else None
+            )
             if diag is not None:
                 diag.decision_path = diag.decision_path or "vcf_aware_search"
                 diag.chosen_move = result
@@ -274,20 +306,21 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         fork_move = self._block_fork(state, stone, budget, forks)
         if fork_move is not None:
             if self.settings.defence_policy == "constrained" and not budget.expired():
-                fork_move = self._rank_fork(
-                    board, state, stone, forks, fork_move, budget.child(self.settings.pns_time_s), session
-                )
+                try:
+                    fork_move = self._rank_fork(
+                        board, state, stone, forks, fork_move, budget.child(self.settings.pns_time_s), session
+                    )
+                except SearchTimeout:
+                    # An unfinished alternative cannot displace the completed block.
+                    if diag is not None:
+                        diag.notes.append("Fork ranking interrupted: retained block")
             if diag is not None:
                 diag.decision_path = "block_fork"
                 diag.chosen_move = fork_move
             return fork_move
 
-        # 7) Fallback to alpha-beta
-        logfire.info("No threat sequence found, falling back to alpha-beta")
-        if diag is not None:
-            diag.notes.append("Falling back to alpha-beta")
-            # Don't set decision_path here — alpha-beta will set its own
-        return self._fallback_move(board, stone, budget)
+        # No tactical decision. The caller still owns all remaining parent time.
+        return None
 
     def _vcf_miss(self, space: ThreatSpace) -> str:
         """VCF skips the search entirely when the attacker cannot use fours."""
@@ -369,7 +402,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             search=self.settings.threat_search,
             move=str(opp_threat),
         )
-        return self._vct_aware_search(board, state, stone, opp_threat, vcf_cache, budget)
+        return self._vct_aware_search(
+            board, state, stone, opp_threat, vcf_cache, budget, notes=diag.notes if diag is not None else None
+        )
 
     def _vct_aware_search(
         self,
@@ -379,6 +414,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         opp_threat_move: Move,
         vcf_cache: _ThreatCache,
         budget: SearchBudget = UNLIMITED,
+        *,
+        notes: list[str] | None = None,
     ) -> Move:
         """Pick the best move when the opponent has a VCT/PNS forced win.
 
@@ -393,13 +430,21 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         try:
             scored = _scored_moves(state, candidates, stone, budget)
         except SearchTimeout:
+            if notes is not None:
+                notes.append("VCT ranking interrupted: attack square")
             if board.is_valid_move(opp_threat_move):
                 return opp_threat_move
             raise
-        scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCT-aware search", budget)
+        scoped, unproven = self._probe_breakers(
+            state, stone, scored, vcf_cache, "VCT-aware search", budget, notes=notes
+        )
         if scoped is not None:
+            if notes is not None:
+                notes.append("Breaker probe: no win in scope")
             return scoped
         if unproven is not None:
+            if notes is not None:
+                notes.append("Breaker probe: unproven candidate")
             return unproven
 
         logfire.info(
@@ -407,6 +452,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             move=str(opp_threat_move),
         )
         if board.is_valid_move(opp_threat_move):
+            if notes is not None:
+                notes.append("VCT defence: attack square")
             return opp_threat_move
         return self._fallback_move(board, stone, budget)
 
@@ -418,6 +465,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         vcf_cache: _ThreatCache,
         label: str,
         budget: SearchBudget | None = None,
+        *,
+        notes: list[str] | None = None,
     ) -> tuple[Move | None, Move | None]:
         """Probe candidate replies, best evaluation first, for the opponent's forced win.
 
@@ -450,6 +499,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             parent = replace(parent, deadline=parent.deadline - reserve)
         stage = parent.child(self.settings.pns_time_s)
         if stage.expired():
+            if notes is not None:
+                notes.append(f"{label}: deadline before first probe")
             return None, None
 
         def probe(after: SearchState, stop: threading.Event | None) -> Verdict:
@@ -489,6 +540,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             return Verdict.LOST if found is not None else Verdict.NO_WIN_IN_SCOPE
 
         result = probe_in_order(state, stone, scored, probe, stage, self.settings.probe_threads)
+        if notes is not None:
+            notes.append(f"{label}: probed={result.probed}, timed_out={result.timed_out}")
         if result.timed_out:
             logfire.info("{label}: time budget exhausted after {n} candidates", label=label, n=result.probed)
         if result.no_win_in_scope is not None:
@@ -574,8 +627,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         # (the one giving opponent the highest eval after placing there)
         try:
             return _scored_moves(state, forks, stone, budget)[0][1]
-        except SearchTimeout:
-            return forks[0]
+        except ScoringTimeout as exc:
+            return exc.best or forks[0]
 
     # -- VCF-aware search ---------------------------------------------------
 
@@ -587,6 +640,8 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         opp_vcf_move: Move,
         vcf_cache: _ThreatCache,
         budget: SearchBudget = UNLIMITED,
+        *,
+        notes: list[str] | None = None,
     ) -> Move:
         """Pick the best move when the opponent has a VCF.
 
@@ -615,6 +670,9 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 budget=budget,
             )
         except BreakerTimeout as exc:
+            if notes is not None:
+                source = "verified breaker" if exc.defence is not None else "attack square"
+                notes.append(f"VCF classification interrupted: {source}")
             return exc.defence or opp_vcf_move
 
         if not breakers:
@@ -654,11 +712,22 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
         try:
             scored = _scored_moves(state, effective, stone, budget)
-        except SearchTimeout:
-            return effective[0]
-        scoped, unproven = self._probe_breakers(state, stone, scored, vcf_cache, "VCF-aware search", budget)
+        except ScoringTimeout as exc:
+            if notes is not None:
+                source = "best scored breaker" if exc.best is not None else "first eligible breaker"
+                notes.append(f"VCF ranking interrupted: {source}")
+            return exc.best or effective[0]
+        scoped, unproven = self._probe_breakers(
+            state, stone, scored, vcf_cache, "VCF-aware search", budget, notes=notes
+        )
         if scoped is not None:
+            if notes is not None:
+                notes.append("Breaker probe: no win in scope")
             return scoped
         if unproven is not None:
+            if notes is not None:
+                notes.append("Breaker probe: unproven candidate")
             return unproven
+        if notes is not None:
+            notes.append("VCF defence: best scored breaker")
         return scored[0][1]

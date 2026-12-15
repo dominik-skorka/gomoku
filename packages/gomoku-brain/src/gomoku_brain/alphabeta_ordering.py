@@ -19,7 +19,7 @@ from gomoku.rules import check_winner
 from gomoku_brain.directions import DIRECTIONS as _DIRECTIONS
 from gomoku_brain.evaluate import evaluate_board
 from gomoku_brain.line_patterns import five_cells_through, three_defences
-from gomoku_brain.search_budget import UNLIMITED, SearchBudget
+from gomoku_brain.search_budget import UNLIMITED, SearchBudget, SearchTimeout
 from gomoku_brain.search_state import SearchState
 
 
@@ -281,6 +281,14 @@ def _is_three_threat_move(board: BoardView, move: Move, stone: Stone) -> bool:
     return False
 
 
+class ScoringTimeout(SearchTimeout):
+    """The best fully scored move, without claiming the ranking is complete."""
+
+    def __init__(self, best: Move | None) -> None:
+        super().__init__()
+        self.best = best
+
+
 def _scored_moves(
     state: SearchState, moves: list[Move], stone: Stone, budget: SearchBudget = UNLIMITED
 ) -> list[tuple[float, Move]]:
@@ -290,13 +298,17 @@ def _scored_moves(
     returned to its entry ply.
     """
     scored: list[tuple[float, Move]] = []
-    for move in moves:
-        budget.checkpoint()
-        state.make(move.row, move.col, stone)
-        try:
-            score = evaluate_board(state, stone)
-        finally:
-            state.unmake()
-        scored.append((score, move))
+    try:
+        for move in moves:
+            budget.checkpoint()
+            state.make(move.row, move.col, stone)
+            try:
+                score = evaluate_board(state, stone)
+            finally:
+                state.unmake()
+            scored.append((score, move))
+    except SearchTimeout as exc:
+        best = max(scored, key=lambda item: item[0])[1] if scored else None
+        raise ScoringTimeout(best) from exc
     scored.sort(key=lambda item: item[0], reverse=True)
     return scored
