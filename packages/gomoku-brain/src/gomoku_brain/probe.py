@@ -62,9 +62,10 @@ Probe = Callable[[SearchState, threading.Event | None], Verdict]
 class ProbeResult:
     """Outcome of :func:`probe_in_order`."""
 
-    __slots__ = ("no_win_in_scope", "probed", "timed_out", "unproven")
+    __slots__ = ("lost", "no_win_in_scope", "probed", "timed_out", "unproven")
 
     def __init__(self) -> None:
+        self.lost: set[tuple[int, int]] = set()
         self.no_win_in_scope: Move | None = None
         self.unproven: Move | None = None  # first unproven candidate before it
         self.probed = 0  # candidates whose probe started
@@ -126,6 +127,8 @@ def _serial(
             verdict = probe(state, None)
         finally:
             state.unmake()
+        if verdict is Verdict.LOST:
+            result.lost.add((move.row, move.col))
         if verdict is Verdict.NO_WIN_IN_SCOPE:
             result.no_win_in_scope = move
             return result
@@ -177,8 +180,11 @@ def _parallel(
             for future, (_score, move) in zip(futures, candidates, strict=True):
                 verdict = future.result()
                 if verdict is None:
+                    # Later workers may already have completed a proof.
                     result.timed_out = not stop.is_set()
-                    break
+                    continue
+                if verdict is Verdict.LOST:
+                    result.lost.add((move.row, move.col))
                 result.probed += 1
                 if verdict is Verdict.NO_WIN_IN_SCOPE:
                     result.no_win_in_scope = move
