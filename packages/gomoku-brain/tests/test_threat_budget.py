@@ -402,3 +402,22 @@ def test_deep_timeout_keeps_only_unresolved_screen_results(clock, monkeypatch, r
     budget = SearchBudget.start(2, lambda: clock.now)
     scored = [(3.0, first), (2.0, second), (1.0, attack)]
     assert brain._probe_breakers(state, stone, scored, {}, "test", budget, screen=True) == (None, second)
+
+
+def test_keep_attack_budget_against_threes_alone(clock, monkeypatch):
+    """#215 API review, game 5 ply 12. White needs its original proof window."""
+    board, stone = _position(
+        [(10, 8), (6, 4), (9, 6), (4, 10), (6, 10), (4, 5), (10, 5), (5, 4), (7, 7), (8, 7), (9, 5)]
+    )
+    brain = ThreatBrain(depth=5, pns_nodes=120_000, time_limit_s=2, pns_time_s=2, probe_threads=1)
+    search = threat.pns_threat_status
+
+    def inspect(*args, budget, max_time_s, **kwargs):
+        assert min(max_time_s, budget.remaining()) == pytest.approx(1.8)
+        return search(*args, budget=budget, max_time_s=max_time_s, **kwargs)
+
+    monkeypatch.setattr(threat, "pns_threat_status", inspect)
+    diag = MoveDiagnostics(move_number=12, stone=stone)
+    move = brain.choose_move(board, stone, BrainSession(diag=diag, _t0=0))
+    assert diag.decision_path == "pns_win"
+    assert move == Move(row=4, col=4)

@@ -243,14 +243,16 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
         # 3) Try broader threat search (PNS or VCT)
         if self.settings.threat_search == "pns":
-            # Keep time for the opponent proof and its replies when several
-            # forcing threes are available. Never extend the parent deadline.
+            # Keep time for the opponent proof and its replies only for
+            # combined four and three threats. Threes alone can leave a winning attack.
             own_time = self.settings.pns_time_s
             space = self.opponent_space
             if (
                 self.settings.time_limit_s
+                and space.fours
                 and space.threes
-                and _count_distinct_three_cells(state, opp, 2, _scan_context(state), space.split_threes) >= 2
+                and _has_any_four_threat(state, opp, (ctx := _scan_context(state)), space.split_fours)
+                and _count_distinct_three_cells(state, opp, 2, ctx, space.split_threes) >= 2
             ):
                 own_time = min(own_time, self.settings.time_limit_s * 0.4)
             status, move = pns_threat_status(
