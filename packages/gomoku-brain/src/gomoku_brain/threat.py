@@ -139,7 +139,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         tactics = replace(parent, deadline=parent.deadline - limit * _FALLBACK_RESERVE) if limit else parent
         diag = session.diag
         try:
-            move = self._search_move(board, stone, session, tactics)
+            move = self._search_move(board, stone, session, tactics, parent)
         except SearchTimeout:
             move = None
         if move is not None:
@@ -172,7 +172,14 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         with brain_session(self._fallback.name, stone=str(stone), **self._fallback.span_attributes()) as session:
             return self._fallback.choose_move(board, stone, session, parent_budget=budget)
 
-    def _search_move(self, board: Board, stone: Stone, session: BrainSession, budget: SearchBudget) -> Move | None:
+    def _search_move(
+        self,
+        board: Board,
+        stone: Stone,
+        session: BrainSession,
+        budget: SearchBudget,
+        parent: SearchBudget | None = None,
+    ) -> Move | None:
         from gomoku.diagnostics import ThreatInfo
 
         diag = session.diag
@@ -293,7 +300,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             diag.notes.append(f"Opponent VCF: {self._vcf_miss(self.opponent_space)}")
 
         # 5) Check if opponent has a VCT / PNS threat
-        opp_vct_move = self._check_opponent_vct(board, state, opp_state, stone, vcf_cache, session, budget)
+        opp_vct_move = self._check_opponent_vct(board, state, opp_state, stone, vcf_cache, session, budget, parent)
         if opp_vct_move is not None:
             if diag is not None:
                 diag.decision_path = "vct_aware_search"
@@ -362,6 +369,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         vcf_cache: _ThreatCache,
         session: BrainSession,
         budget: SearchBudget,
+        parent: SearchBudget | None = None,
     ) -> Move | None:
         """Check if the opponent has a forced VCT win and try to break it.
 
@@ -428,7 +436,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             move=str(opp_threat),
         )
         return self._vct_aware_search(
-            board, state, stone, opp_threat, vcf_cache, budget, notes=diag.notes if diag is not None else None
+            board, state, stone, opp_threat, vcf_cache, budget, parent, notes=diag.notes if diag is not None else None
         )
 
     def _vct_aware_search(
@@ -439,6 +447,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         opp_threat_move: Move,
         vcf_cache: _ThreatCache,
         budget: SearchBudget = UNLIMITED,
+        parent: SearchBudget | None = None,
         *,
         notes: list[str] | None = None,
     ) -> Move:
@@ -457,16 +466,30 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             if board.is_valid_move(opp_threat_move):
                 return opp_threat_move
             raise
+        eligible: list[Move] = []
         scoped, unproven = self._probe_breakers(
-            state, stone, scored, vcf_cache, "VCT-aware search", budget, notes=notes, screen=True
+            state, stone, scored, vcf_cache, "VCT-aware search", budget, notes=notes, screen=True, eligible=eligible
         )
         if scoped is not None:
             if notes is not None:
                 notes.append("Breaker probe: no win in scope")
             return scoped
+        if eligible and unproven is None and opp_threat_move not in eligible:
+            # Even the attack square was refuted. Keep an untested alternative.
+            unproven = eligible[0]
         if unproven is not None:
             if notes is not None:
                 notes.append("Breaker probe: unproven candidate")
+            if eligible and parent is not None and not parent.expired():
+                # Keep the provisional reply first: search_defence returns
+                # it if no complete iteration fits in the remaining time.
+                moves = [unproven, *(m for m in eligible if m != unproven)]
+                chosen = self._fallback.search_defence(
+                    board, stone, moves[: self._fallback.settings.max_candidates], parent
+                )
+                if notes is not None:
+                    notes.append(f"Reserved defence: {unproven} -> {chosen}")
+                return chosen
             return unproven
 
         logfire.info(
@@ -489,6 +512,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         budget: SearchBudget | None = None,
         *,
         screen: bool = False,
+        eligible: list[Move] | None = None,
         notes: list[str] | None = None,
     ) -> tuple[Move | None, Move | None]:
         """Probe candidate replies, best evaluation first, for the opponent's forced win.
@@ -609,13 +633,16 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 n=result.probed,
             )
             return result.no_win_in_scope, result.unproven
+        if eligible is not None and result.timed_out and self.settings.time_limit_s:
+            # Screen losses were removed above. Also exclude deep losses.
+            eligible.extend(m for _, m in scored if (m.row, m.col) not in result.lost)
         if result.unproven is not None:
             logfire.info("{label}: no scoped negative, best unproven {move}", label=label, move=str(result.unproven))
-        # Both probe modes consume a prefix in score order. A deep loss
-        # supersedes a short UNKNOWN only for replies in that prefix.
+        # An interrupted worker can leave gaps in the completed probes.
+        # Drop a short UNKNOWN only when its own deep probe established a loss.
         if result.unproven is None and pending:
-            for _, move in scored[result.probed :]:
-                if (move.row, move.col) in pending:
+            for _, move in scored:
+                if (move.row, move.col) in pending and (move.row, move.col) not in result.lost:
                     return None, move
         return None, result.unproven
 

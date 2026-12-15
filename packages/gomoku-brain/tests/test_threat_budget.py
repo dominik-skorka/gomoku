@@ -488,3 +488,141 @@ def test_keep_attack_budget_for_forcing_wins(clock, monkeypatch, history, win):
     move = brain.choose_move(board, stone, BrainSession(diag=diag, _t0=0))
     assert diag.decision_path == "pns_win"
     assert move == win
+
+
+_H5 = [
+    (5, 5),
+    (9, 5),
+    (4, 8),
+    (6, 6),
+    (5, 4),
+    (8, 7),
+    (8, 4),
+    (7, 7),
+    (5, 6),
+    (5, 7),
+    (5, 3),
+    (5, 2),
+    (6, 7),
+    (8, 6),
+    (6, 8),
+    (9, 9),
+    (8, 8),
+    (7, 8),
+    (6, 4),
+    (10, 4),
+    (11, 3),
+    (7, 4),
+    (9, 6),
+    (6, 3),
+    (4, 1),
+    (10, 5),
+    (8, 5),
+    (9, 7),
+    (10, 7),
+    (10, 8),
+    (7, 5),
+    (11, 9),
+    (12, 10),
+    (6, 5),
+]
+
+
+@pytest.mark.parametrize("pressure", [False, True], ids=["control", "late-proof"])
+def test_h5_late_opponent_proof(monkeypatch, pressure):
+    board, stone = _position(_H5)
+    brain = ThreatBrain(
+        depth=5,
+        pns_nodes=120_000,
+        time_limit_s=2,
+        pns_time_s=2,
+        probe_threads=1,
+        fallback={
+            "time_limit_s": 2,
+            "depth": 5,
+            "max_candidates": 12,
+            "eval_ordering_depth": 11,
+            "evaluator": "pattern_open3",
+        },
+    )
+    search = threat.pns_threat_status
+    now = 0.0
+    tick = 0.0
+    proofs = []
+
+    def clock():
+        nonlocal now
+        now += tick
+        return now
+
+    def measured(state, side, **kwargs):
+        nonlocal now, tick
+        result = search(state, side, **kwargs)
+        if side == stone.opponent() and not kwargs.get("check_root_counterattacks") and result[0] is PNSStatus.PROVED:
+            proofs.append(result[1])
+            if pressure:
+                # Model a late proof. Subsequent budget checks cost ten virtual microseconds each.
+                now = kwargs["budget"].deadline - 0.100
+                tick = 0.000010
+        return result
+
+    monkeypatch.setattr(threat, "time", SimpleNamespace(monotonic=clock))
+    monkeypatch.setattr(threat, "pns_threat_status", measured)
+    diag = MoveDiagnostics(move_number=35, stone=stone)
+    move = brain.choose_move(board, stone, BrainSession(diag=diag, _t0=0))
+    assert proofs == [Move(row=10, col=9)]
+    assert board.is_valid_move(move)
+    status, reply = search(
+        board.place_stone(move, stone), stone.opponent(), max_nodes=200_000, max_time_s=inf, space=brain.opponent_space
+    )
+    assert status is PNSStatus.DISPROVED, (move, status, reply, diag.notes)
+
+
+@pytest.mark.parametrize("threads", [1, 4])
+@pytest.mark.parametrize("outcome", ["complete", "interrupted", "scoped", "expired"])
+def test_reserved_defence_shortlist(clock, monkeypatch, threads, outcome):
+    board, stone = _position(_H5)
+    state = SearchState.from_board(board, stone)
+    brain = ThreatBrain(time_limit_s=2, pns_time_s=2, pns_nodes=120_000, probe_threads=threads)
+    parent = SearchBudget.start(2, lambda: clock.now)
+    tactics = parent.child(1.8)
+    attack, lost, first, other = [Move(row=r, col=c) for r, c in [(10, 9), (4, 3), (4, 7), (7, 6)]]
+    scored = [(4.0, attack), (3.0, lost), (2.0, first), (1.0, other)]
+    monkeypatch.setattr(threat, "_scored_moves", lambda *args: scored)
+    monkeypatch.setattr(threat, "_attack_cells", lambda *args: [(attack.row, attack.col)])
+    monkeypatch.setattr(threat, "_vcf_state", lambda *args, **kwargs: None)
+
+    def evaluate(after, *args, max_nodes, **kwargs):
+        if not after.is_empty(attack.row, attack.col):
+            assert max_nodes == 2_000
+            return PNSStatus.PROVED, None
+        if not after.is_empty(lost.row, lost.col):
+            return PNSStatus.PROVED, None
+        if outcome == "scoped" and not after.is_empty(other.row, other.col):
+            return PNSStatus.DISPROVED, None
+        return PNSStatus.UNKNOWN, None
+
+    original = threat.probe_in_order
+
+    def stop_after_probes(*args):
+        result = original(*args)
+        clock.now = parent.deadline if outcome == "expired" else tactics.deadline
+        result.timed_out = True
+        return result
+
+    calls = []
+
+    def search(board, stone, session, budget, moves):
+        calls.append(moves)
+        assert moves == [first, other]
+        assert budget.deadline == parent.deadline
+        if outcome == "interrupted":
+            raise threat.SearchTimeout
+        return other
+
+    monkeypatch.setattr(threat, "pns_threat_status", evaluate)
+    monkeypatch.setattr(threat, "probe_in_order", stop_after_probes)
+    monkeypatch.setattr(brain._fallback, "_iterative_search", search)
+    chosen = brain._vct_aware_search(board, state, stone, attack, {}, tactics, parent)
+    assert chosen == (other if outcome in {"complete", "scoped"} else first)
+    assert len(calls) == int(outcome in {"complete", "interrupted"})

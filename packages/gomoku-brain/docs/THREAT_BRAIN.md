@@ -562,6 +562,23 @@ limit of any individual search. Unlimited moves and VCT mode skip the screen.
 an inconclusive stage the brain may continue while time remains.
 An interrupted probe provides no proof of safety.
 
+When the finite defensive probe stage times out with an unproven reply
+and no scoped negative, Threat can spend the remaining parent time on
+a constrained AlphaBeta search (#216). It excludes proved losses from
+both phases. The provisional reply comes first, followed by unresolved
+or untested moves in static order up to the fallback's `max_candidates`.
+If the original attack square was refuted and only untested replies
+remain, the first eligible reply serves as the provisional move.
+No completed AlphaBeta iteration means the provisional reply stands.
+A completed scoped negative bypasses this recheck. The diagnostic
+path stays `vct_aware_search` with a `Reserved defence` note.
+
+In the H5 fixture, proving the opponent's J11 late could leave time for
+just one inconclusive deep probe. Returning H5 immediately allowed J11.
+The recheck lets AlphaBeta compare alternatives within the same move
+deadline. Its choice is still heuristic and may vary with time.
+
+
 ### Step 7 — Fork defence and experimental alternatives (#141)
 
 The default `defence_policy = "baseline"` blocks the highest-ranked fork
