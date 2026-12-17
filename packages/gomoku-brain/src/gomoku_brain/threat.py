@@ -14,6 +14,7 @@ and tests still import them from this module.
 
 import threading
 import time
+from contextvars import ContextVar
 from dataclasses import replace
 from typing import Any, override
 
@@ -29,7 +30,7 @@ from gomoku_brain.brain_base import BrainSession, brain_session
 from gomoku_brain.candidates import get_candidate_moves
 from gomoku_brain.defence import compare_breakers
 from gomoku_brain.evaluate import find_fork_cells
-from gomoku_brain.pns import PNSStatus, _attack_cells, pns_threat_status
+from gomoku_brain.pns import PNSStatus, PNSTrace, _attack_cells, pns_threat_status
 from gomoku_brain.pns import pns_threat_search as pns_threat_search
 from gomoku_brain.probe import Verdict, probe_in_order
 from gomoku_brain.search_budget import UNLIMITED, SearchBudget, SearchTimeout
@@ -97,6 +98,10 @@ _CANDIDATE_RADIUS = 2
 # ---------------------------------------------------------------------------
 # ThreatBrain
 # ---------------------------------------------------------------------------
+
+
+# Bind one fresh trace around a single get_move call. Opponent probes never write it.
+own_pns_trace: ContextVar[PNSTrace | None] = ContextVar("own_pns_trace", default=None)
 
 
 class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
@@ -292,6 +297,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 max_time_s=self._own_pns_time(state, stone),
                 budget=budget,
                 space=self.own_space,
+                trace=own_pns_trace.get(),
             )
             if diag is not None:
                 diag.notes.append(f"Own PNS: {status.name}")
