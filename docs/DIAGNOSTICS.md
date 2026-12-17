@@ -415,3 +415,56 @@ override such as `alphabeta,top_candidates=3` takes precedence over both.
 |------|-------------|
 | `--diagnostics` / `--no-diagnostics` | Override config setting |
 | `--diagnostics-dir PATH` | Override output directory |
+
+## Replaying missed Threat wins under the API deadline
+
+Run from the repository root in a clean checkout. Use a free-threaded interpreter
+and record the host, CPU allocation and any concurrent load with the result.
+
+```bash
+UV_PYTHON=3.14t uv sync --frozen --all-packages
+LOGFIRE_IGNORE_NO_CONFIG=1 UV_PYTHON=3.14t uv run --frozen python scripts/diagnose_missed_wins.py > /tmp/missed-wins.jsonl
+```
+
+The ten lines in `scripts/missed_wins.txt` contain archive IDs, a prefix
+(Black first), the historical move and a reference win, separated by pipes.
+The first ID identifies a case in the output. Its original thread count is
+independent of the current run's `threads`. Each ID gives threads, game and
+move, with numbering starting at one. Game 52 is the L7 versus I7 example.
+
+After a metadata line and one unrecorded warm-up per thread count, the runner
+emits ten isolated reference searches (200,000 nodes, 30 s) interleaved with
+120 timed decisions. For each prefix it runs three repetitions at 1 and 4
+probe threads, alternating the order of the 120,000 and 200,000 node ceilings
+between repetitions. The API profile shares 2 s across the entire decision.
+Each call starts with a new brain. Game 52 includes 12 additional controls
+with `enabled=false`, disabling only the PNS trace. Pair controls by case,
+repeat, threads and nodes. Never infer overhead from a single timed move.
+
+The metadata includes resolved settings for all four configurations.
+The decision rows give the final move, path, emergency flag and elapsed
+seconds. Bind a fresh `PNSTrace` to `own_pns_trace` for one decision and
+reset the token afterwards as in the script. Only the attacker's own PNS
+writes the trace. Opponent probes and fallback work are excluded.
+
+- `nodes` counts distinct table entries including the root and partial
+  expansions. An expansion can cross the ceiling. `iterations` counts loop
+  entries, including a final interrupted selection.
+- `stage_limit` is the requested PNS allowance. `parent_limit` is tactical
+  time available on entry, excluding the fallback reserve. The smaller
+  allowance applies. `remaining` is sampled at solver exit. Use
+  `defence_seconds` for the actual tactical time available after control
+  returns to Threat, including the cost of restoring the board and releasing
+  the graph. Isolated probes have no defence stage. Unbounded times are null. All times are seconds on a monotonic clock.
+- `SKIPPED` means own PNS was never entered. `solved` covers PROVED and
+  DISPROVED within the configured threat space. `wins` lists proved root
+  children found by search, or the immediate winning move returned at a
+  solved leaf. Search can stop at the first proof. Other moves can also win.
+- For UNKNOWN, `reasons` records limits observed at exit. These include
+  `stage_deadline`, `parent_deadline`, `cancelled`, `node_limit` and
+  `iteration_guard` (four times the node ceiling). Keep simultaneous reasons
+  together. `unresolved` records an unknown cause. UNKNOWN cannot disprove a win.
+
+Compare the trace with the final path. A fallback can select a reference win
+without proving it. A reference mismatch alone cannot establish a loss.
+Use fixed-work tests for correctness and repeated samples for timing.

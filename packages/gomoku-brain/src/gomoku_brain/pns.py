@@ -26,7 +26,7 @@ disproved, or left unknown when the budget ran out.
 
 import threading
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from enum import Enum, auto
 from functools import cache
 
@@ -731,6 +731,22 @@ class PNSStatus(Enum):
     UNKNOWN = auto()  # no resolution before budget exhaustion or cancellation
 
 
+@dataclass(slots=True)
+class PNSTrace:
+    """One optional per-call sample. Limits and times are seconds relative to PNS entry."""
+
+    status: str = "SKIPPED"
+    reasons: tuple[str, ...] = ()
+    nodes: int = 0
+    iterations: int = 0
+    elapsed: float = 0.0
+    stage_limit: float = 0.0
+    parent_limit: float | None = None
+    remaining: float | None = None
+    defence_seconds: float | None = None
+    wins: tuple[str, ...] = ()
+
+
 def pns_threat_status(
     board: Board | SearchState,
     stone: Stone,
@@ -741,6 +757,8 @@ def pns_threat_status(
     vcf_depth: int = 20,
     check_root_counterattacks: bool = False,
     budget: SearchBudget | None = None,
+    *,
+    trace: PNSTrace | None = None,
 ) -> tuple[PNSStatus, Move | None]:
     """Run Proof-Number Search in threat-space and report how it ended.
 
@@ -776,23 +794,62 @@ def pns_threat_status(
 
     state = board if isinstance(board, SearchState) else SearchState.from_board(board, stone)
     parent = budget if budget is not None else SearchBudget(clock=time.monotonic)
-    stage = parent.with_stop(stop).child(max_time_s)
+    start = parent.clock()
+    stage = replace(parent.with_stop(stop), deadline=min(parent.deadline, start + max_time_s))
+    table: _NodeTable = {}
+    # Guard against repeated stale path repairs without new nodes.
+    iterations_left = max_nodes * 4
+
+    def finish(status: PNSStatus, move: Move | None = None) -> tuple[PNSStatus, Move | None]:
+        if trace is not None:
+            end = stage.clock()
+            trace.status = status.name
+            trace.nodes = len(table)  # includes partial expansions on timeout
+            trace.iterations = max_nodes * 4 - iterations_left
+            trace.elapsed = end - start
+            trace.stage_limit = max_time_s
+            trace.wins = ()
+            trace.parent_limit = trace.remaining = None
+            if parent.deadline != float("inf"):
+                trace.parent_limit = max(0.0, parent.deadline - start)
+                trace.remaining = max(0.0, parent.deadline - end)
+            reasons = []
+            if status is PNSStatus.UNKNOWN:
+                if any(event.is_set() for event in stage.stops):
+                    reasons.append("cancelled")
+                if end >= stage.deadline:
+                    if stage.deadline == parent.deadline:
+                        reasons.append("parent_deadline")
+                    if stage.deadline < parent.deadline or start + max_time_s <= parent.deadline:
+                        reasons.append("stage_deadline")
+                if table and len(table) >= max_nodes:
+                    reasons.append("node_limit")
+                if table and iterations_left == 0:
+                    reasons.append("iteration_guard")
+            else:
+                reasons.append("solved")
+            trace.reasons = tuple(reasons) or ("unresolved",)
+            if move is not None:
+                trace.wins = tuple(
+                    str(Move(row=r, col=c))
+                    for child, (r, c) in zip(root.children, root.moves, strict=True)
+                    if child.proof == 0
+                ) or (str(move),)
+        return status, move
+
     if stage.expired():
-        return PNSStatus.UNKNOWN, None
+        return finish(PNSStatus.UNKNOWN)
     root = _PNSNode(_NodeType.OR)
-    table: _NodeTable = {state.zobrist: root}
+    table[state.zobrist] = root
     _evaluate_leaf(root, state, attacker)
     if stage.expired():
-        return PNSStatus.UNKNOWN, None
+        return finish(PNSStatus.UNKNOWN)
 
     if root.proof == 0:
-        return PNSStatus.PROVED, _find_winning_move(state, stone)
+        return finish(PNSStatus.PROVED, _find_winning_move(state, stone))
     if root.disproof == 0:
-        return PNSStatus.DISPROVED, None
+        return finish(PNSStatus.DISPROVED)
     nodes_created = 1
-    # Every iteration either creates a node or repairs a stale path, so
-    # this bound is never reached in practice; it guarantees termination.
-    iterations_left = max_nodes * 4
 
     entry_ply = state.ply
     previous: list[Cell] = []
@@ -841,7 +898,7 @@ def pns_threat_status(
             except SearchTimeout:
                 # The DAG is private to this call. Never propagate an incomplete
                 # AND/OR node or interpret the partial table as a solved root.
-                return PNSStatus.UNKNOWN, None
+                return finish(PNSStatus.UNKNOWN)
     finally:
         while state.ply > entry_ply:
             state.unmake()
@@ -850,10 +907,10 @@ def pns_threat_status(
         # Root is OR -> return the move to a proved child.
         for child, move in zip(root.children, root.moves, strict=True):
             if child.proof == 0:
-                return PNSStatus.PROVED, Move(row=move[0], col=move[1])
+                return finish(PNSStatus.PROVED, Move(row=move[0], col=move[1]))
     if root.disproof == 0:
-        return PNSStatus.DISPROVED, None
-    return PNSStatus.UNKNOWN, None
+        return finish(PNSStatus.DISPROVED)
+    return finish(PNSStatus.UNKNOWN)
 
 
 def pns_threat_search(
