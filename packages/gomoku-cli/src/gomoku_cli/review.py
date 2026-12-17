@@ -688,6 +688,8 @@ def _escalate(
             if move == blunder.better or move in five_cells(history, stone, size):
                 return True
             return path in WIN_PATHS
+        if move == blunder.played:
+            return False  # Every participating oracle already proved the loss after this move.
         status = oracle.defence_status(history, move)
         if second_oracle is not None and second_oracle.defence_status(history, move) != status:
             second_oracle.note(history, "oracles disagree on defence retry")

@@ -730,3 +730,18 @@ def test_retry_disagreement_does_not_assign_bug_or_tuning(second_status):
     _escalate(b, [*history, b.played], FakeSlot({"repeat": move}), FakeOracle(), SIZE, 10, second)
     assert b.attempts[0].good is None
     assert b.verdict == "unclassified"
+
+
+def test_repeated_played_loss_retains_full_proof():
+    moves = [(7, 7), (0, 0), (7, 8), (14, 14)]
+
+    class LimitedScreen(FakeOracle):
+        def status(self, line, stone=None, *, screen=False):
+            if line == moves:
+                return ("UNKNOWN" if screen else "PROVED"), None
+            return super().status(line, stone, screen=screen)
+
+    slot = FakeSlot({"repeat": moves[-1]}, brain_type="random")
+    result = review_game(0, _record(moves), 2, LimitedScreen(), {"b": slot}, SIZE, second_oracle=LimitedScreen())
+    assert [(b.kind, b.verdict) for b in result.blunders] == [("losing_move", "bug")]
+    assert [a.good for a in result.blunders[0].attempts] == [False]
