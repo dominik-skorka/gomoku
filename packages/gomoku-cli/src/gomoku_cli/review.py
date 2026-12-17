@@ -470,6 +470,8 @@ def review_game(
             ):
                 blunder.verdict = "disputed"
                 blunder.remedy = "the second oracle cannot confirm the suggested defence"
+                if not second_oracle.can_validate(moves[:ply]):
+                    second_oracle.note(moves[:ply], blunder.remedy)
 
     blunders += _unconverted_wins(index, record, opening_len, statuses, blunders, size)
 
@@ -717,7 +719,10 @@ def _escalate(
     brain_type, settings = slot.settings()
     variants = [("repeat", {}), *escalations(brain_type, settings)]
 
+    reported_second_limit = False
+
     def is_good(move: Cell, path: str | None) -> bool | None:
+        nonlocal reported_second_limit
         if blunder.kind == "missed_block":
             return move == blunder.better
         if blunder.kind in ("missed_win", "unconverted_win"):
@@ -727,9 +732,16 @@ def _escalate(
         if move == blunder.played:
             return False  # Every participating oracle already proved the loss after this move.
         status = oracle.defence_status(history, move, confirm_unknown=True)
-        if second_oracle is not None and second_oracle.defence_status(history, move, confirm_unknown=True) != status:
-            second_oracle.note(history, "oracles disagree on defence retry")
-            return None
+        if second_oracle is not None:
+            second_status = second_oracle.defence_status(history, move, confirm_unknown=True)
+            if second_status == "UNKNOWN" and not second_oracle.can_validate(history):
+                if not reported_second_limit:
+                    second_oracle.note(history, "inconclusive defence retry")
+                    reported_second_limit = True
+                return None
+            if second_status != status:
+                second_oracle.note(history, "oracles disagree on defence retry")
+                return None
         return {"DISPROVED": True, "PROVED": False}.get(status)
 
     for name, overrides in variants:

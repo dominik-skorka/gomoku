@@ -862,3 +862,37 @@ def test_retry_unknown_cached_across_variants_and_charged_once(monkeypatch):
     assert len(b.attempts) == 5 and all(a.good is None for a in b.attempts)
     assert b.verdict == "unclassified"
     assert "budget exhausted" in oracle.notes[-1]
+
+
+def test_second_opinion_reports_exhaustion(monkeypatch):
+    from gomoku_cli import review
+
+    moves = _cells("H8 A1 I8 O15")
+    first, other = _cells("F6 G6")
+    monkeypatch.setattr(review, "_nearby", lambda *_: [first, other])
+    times = iter([0.0, 1.0, 1.0, 2.0, 2.0, 31.0])
+    monkeypatch.setattr(review, "monotonic", lambda: next(times))
+    table = {(tuple(moves), None): ("PROVED", None)}
+    second = FakeOracle({**table, ((*moves[:3], first), None): ("UNKNOWN", None)})
+    second.brain_space = True
+    result = review_game(0, _record(moves), 2, FakeOracle(table), {}, SIZE, second_oracle=second)
+    assert result.blunders[0].verdict == "disputed"
+    assert result.validation_notes == ["move 4 (second oracle): defence validation budget exhausted"]
+
+
+def test_both_retry_oracles_report_exhaustion(monkeypatch):
+    from gomoku_cli import review
+
+    times = iter([0.0, 30.0, 30.0, 60.0])
+    monkeypatch.setattr(review, "monotonic", lambda: next(times))
+    history = _cells("H8 A1 I8")
+    played, better, retry = _cells("O15 G8 J8")
+    first, second = FakeOracle(screen_default="UNKNOWN"), FakeOracle(screen_default="UNKNOWN")
+    second.brain_space = True
+    for oracle in (first, second):
+        monkeypatch.setattr(oracle, "_check_reply", lambda *_: "UNKNOWN")
+    b = Blunder(0, 3, "b", "white", "losing_move", played, better, "", None, 10)
+    _escalate(b, [*history, played], FakeSlot({"repeat": retry}, "random"), first, SIZE, 10, second)
+    assert b.verdict == "unclassified"
+    assert first.notes == ["move 4 (primary oracle): defence validation budget exhausted"]
+    assert second.notes == ["move 4 (second oracle): defence validation budget exhausted"]
