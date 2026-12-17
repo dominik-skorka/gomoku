@@ -745,3 +745,120 @@ def test_repeated_played_loss_retains_full_proof():
     result = review_game(0, _record(moves), 2, LimitedScreen(), {"b": slot}, SIZE, second_oracle=LimitedScreen())
     assert [(b.kind, b.verdict) for b in result.blunders] == [("losing_move", "bug")]
     assert [a.good for a in result.blunders[0].attempts] == [False]
+
+
+def _cells(prefix):
+    return [(int(s[1:]) - 1, ord(s[0]) - 65) for s in prefix.split()]
+
+
+def test_screened_unknown_has_a_second_chance(engine):
+    from gomoku_cli import review
+
+    history = _cells("E8 E10 I10 K10 H7 H11 E7 D9 D7")
+    played, expected = _cells("C8 F11")
+    oracle = _Oracle(engine, OracleConfig())
+    assert oracle.status([*history, expected], screen=True)[0] == "UNKNOWN"
+    assert review._find_saving_move(history, played, Stone.WHITE, oracle, SIZE) == expected
+
+
+@pytest.mark.parametrize(
+    ("prefix", "moves", "expected"),
+    [
+        ("E6 G5 J6 F7 G10 J8 H6 G6 H5 G7 G8 H7 E7 I7 J7 G4 G3 I8 J9 I9 I6 I10 I11 K8 H8 L8 M8 E8 H4", "F5 I5 F2", True),
+        ("I10 E8 F9 H10 F5 E7 J10 F7 I9 D7 G7 C7 B7 H8", "J9 I8 I11", None),
+    ],
+)
+def test_retry_confirmation(engine, prefix, moves, expected):
+    history = _cells(prefix)
+    played, better, retry = _cells(moves)
+    oracle = _Oracle(engine, OracleConfig())
+    b = Blunder(
+        0, len(history), "b", "white" if len(history) % 2 else "black", "losing_move", played, better, "", None, 10
+    )
+    _escalate(b, [*history, played], FakeSlot({"repeat": retry}, "random"), oracle, SIZE, 10)
+    assert b.attempts[0].good is expected
+    assert b.verdict == ("tuning" if expected else "unclassified")
+
+
+def test_unknown_retry_needs_full_check(monkeypatch):
+    oracle = FakeOracle(screen_default="UNKNOWN")
+    calls = []
+
+    def confirm(line, remaining):
+        calls.append(line)
+        return "DISPROVED"
+
+    monkeypatch.setattr(oracle, "_check_reply", confirm)
+    history = _cells("H8 A1 I8")
+    played, better, retry = _cells("O15 G8 J8")
+    b = Blunder(0, 3, "b", "white", "losing_move", played, better, "", None, 10)
+    _escalate(b, [*history, played], FakeSlot({"repeat": retry}, "random"), oracle, SIZE, 10)
+    assert calls == [[*history, retry]]
+    assert b.verdict == "tuning"
+
+
+@pytest.mark.parametrize(
+    ("stones", "candidate"), [("H8 I8", "J8"), ("H8 H9", "H10"), ("H8 J10", "I9"), ("H8 I7", "J6")]
+)
+def test_open_three_directions(stones, candidate):
+    from gomoku_cli import review
+
+    left, right = _cells(stones)
+    (move,) = _cells(candidate)
+    assert review._open_three([left, (0, 0), right], Stone.BLACK, SIZE, [move]) == move
+    assert review._open_three([left, (0, 0), right], Stone.WHITE, SIZE, [move]) is None
+
+
+@pytest.mark.parametrize("limit", [0, 1, 2])
+def test_open_three_respects_screen_and_defers_full_check(monkeypatch, limit):
+    from gomoku_cli import review
+
+    history = _cells("E8 E10 I10 K10 H7 H11 E7 D9 D7")
+    first, last, counter, played = _cells("F7 G7 F11 C8")
+    oracle = FakeOracle(screen_default="UNKNOWN")
+    oracle.config.screen_moves = limit
+    monkeypatch.setattr(review, "_nearby", lambda *_: [first, last, counter])
+    queries = []
+
+    def status(line, stone=None, *, screen=False):
+        if screen:
+            queries.append(("screen", line[-1]))
+        return "UNKNOWN", None
+
+    def check(line, remaining):
+        queries.append(("full", line[-1]))
+        return "DISPROVED"
+
+    monkeypatch.setattr(oracle, "status", status)
+    monkeypatch.setattr(oracle, "_check_reply", check)
+    result = review._find_saving_move(history, played, Stone.WHITE, oracle, SIZE)
+    if limit == 2:
+        assert result == counter
+        assert queries == [("screen", first), ("screen", counter), ("full", counter)]
+    else:
+        assert result is None
+        assert queries == [("screen", first)][:limit]
+
+
+def test_retry_unknown_cached_across_variants_and_charged_once(monkeypatch):
+    from gomoku_cli import review
+
+    history = _cells("H8 A1 I8")
+    played, better, retry, other = _cells("O15 G8 J8 K8")
+    oracle = FakeOracle(screen_default="UNKNOWN")
+    times = iter([10.0, 40.0])
+    monkeypatch.setattr(review, "monotonic", lambda: next(times))
+    calls = []
+
+    def check(line, remaining):
+        calls.append((line[-1], remaining))
+        return "UNKNOWN"
+
+    monkeypatch.setattr(oracle, "_check_reply", check)
+    slot = FakeSlot({"repeat": retry, "more_pns": retry, "deeper": other, "wider": other, "all": retry})
+    b = Blunder(0, 3, "b", "white", "losing_move", played, better, "", None, 10)
+    _escalate(b, [*history, played], slot, oracle, SIZE, 10)
+    assert calls == [(retry, 30.0)]
+    assert len(b.attempts) == 5 and all(a.good is None for a in b.attempts)
+    assert b.verdict == "unclassified"
+    assert "budget exhausted" in oracle.notes[-1]
