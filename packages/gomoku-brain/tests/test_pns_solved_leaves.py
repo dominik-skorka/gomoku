@@ -65,12 +65,18 @@ def test_stale_parent_refreshes_without_reopening_shared_leaf(monkeypatch, prove
             pns._link(root, parent, (0, col))
             pns._link(parent, leaf, (1, 0))
             pns._update_ancestors(parent)
-        pns._update_ancestors(root)
-        # Another path solved the shared leaf. The root still selects stale.
-        pns._mark(leaf, proved)
-        pns._update_ancestors(fresh)
         return 3
 
+    select = pns._select_mpn
+
+    def select_after_transposition(root):
+        if root.expanded:
+            # Simulate another path solving the leaf after the root cached its choice.
+            pns._mark(leaf, proved)
+            pns._update_ancestors(fresh)
+        return select(root)
+
+    monkeypatch.setattr(pns, "_select_mpn", select_after_transposition)
     monkeypatch.setattr(pns, "_expand", build_graph)
     status, _ = pns.pns_threat_status(Board(size=9), Stone.BLACK, max_nodes=5)
     assert status is (pns.PNSStatus.PROVED if proved else pns.PNSStatus.DISPROVED)
