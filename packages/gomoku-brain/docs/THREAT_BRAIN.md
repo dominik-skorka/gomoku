@@ -509,8 +509,18 @@ review passed. Results apply to these budgets and runner conditions.
 
 `time_limit_s` starts before root detection. Both perspectives, VCF,
 PNS or VCT, breaker workers, fork ranking and fallback share one
-monotonic parent deadline. Tactical stages share the first 90% of a
-finite budget. At 2 s that leaves a nominal 200 ms for AlphaBeta.
+monotonic parent deadline. The main tactical stages share the first 90% of a
+finite budget. At 2 s that leaves a nominal 200 ms in reserve.
+
+If tactics expire without a decision, own PNS may have prevented the
+opponent VCF check (#219). With VCF enabled, Threat spends at most half
+the remaining time (capped at 100 ms) on a second opportunity to detect
+an opponent VCF and classify breakers. It prefers a durable breaker,
+otherwise taking the first verified breaker. An interrupted classification
+can still supply a verified defence. This only breaks the scoped line.
+Without a verified move, AlphaBeta uses the original parent deadline.
+The check can reduce positional search time.
+
 If tactics finish earlier, AlphaBeta can use all remaining parent time
 up to its own limit. Expired parents never restart. Zero disables the overall CLI limit. The API
 caps unlimited or longer requests at `api.max_time_limit_s` (default
@@ -990,7 +1000,9 @@ drawing conclusions about move quality under a deadline. An explicit
 an emergency move before fallback. Review also counts
 `threat_fallback_timeout` when timed AlphaBeta cannot return a result.
 `threat_reserved_fallback` indicates a successful return after tactical
-expiry. Track elapsed-time overruns separately from both emergency paths.
+expiry via AlphaBeta. A verified defence from the reserve instead uses
+`vcf_aware_search` with the note `Reserved VCF defence: verified breaker`.
+Track elapsed-time overruns separately from both emergency paths.
 
 For each side, `diagnostics.json` reports the number of such moves and
 affected games, all path counts and timeout positions ordered by duration.

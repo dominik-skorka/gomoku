@@ -626,3 +626,107 @@ def test_reserved_defence_shortlist(clock, monkeypatch, threads, outcome):
     chosen = brain._vct_aware_search(board, state, stone, attack, {}, tactics, parent)
     assert chosen == (other if outcome in {"complete", "scoped"} else first)
     assert len(calls) == int(outcome in {"complete", "interrupted"})
+
+
+@pytest.mark.parametrize("exchange", [False, True])
+def test_reserved_defence_before_unrestricted_search(clock, monkeypatch, exchange):
+    # #218, position 39 after 35 stones. The independent fork replay excludes
+    # every reply outside these sets (including the two observed fallback moves).
+    prefix = [
+        109,
+        70,
+        130,
+        143,
+        141,
+        142,
+        69,
+        158,
+        127,
+        157,
+        113,
+        99,
+        129,
+        128,
+        156,
+        173,
+        188,
+        172,
+        174,
+        186,
+        144,
+        200,
+        214,
+        159,
+        187,
+        160,
+        161,
+        145,
+        131,
+        171,
+        170,
+        201,
+        185,
+        202,
+        199,
+    ]
+    history = [divmod(i, 15) for i in prefix + ([204, 203] if exchange else []) + [189, 146, 176]]
+    board, stone = _position(history)
+    before = board.model_copy(deep=True)
+    brain = ThreatBrain(time_limit_s=2, pns_time_s=2, probe_threads=1)
+    losing = Move(row=7, col=9) if exchange else Move(row=12, col=4)
+    replies = {"E12", "F11", "I15", "K12", "K13", "K14", "L15", "L7", "L8", "M11", "M9", "N10", "N9"}
+    if not exchange:
+        replies.update(("I14", "J14"))
+
+    def spend(*args, budget, **kwargs):
+        clock.now += budget.remaining()
+        return PNSStatus.UNKNOWN, None
+
+    monkeypatch.setattr(threat, "pns_threat_status", spend)
+    monkeypatch.setattr(brain, "_fallback_move", lambda *args: losing)
+    diag = MoveDiagnostics(move_number=len(history) + 1, stone=stone)
+    move = brain.choose_move(board, stone, BrainSession(diag=diag, _t0=0))
+    assert str(move) in replies
+    assert board == before and board.is_valid_move(move)
+    assert diag.chosen_move == move and diag.decision_path == "vcf_aware_search"
+
+
+@pytest.mark.parametrize("limit", [1, 4])
+@pytest.mark.parametrize("outcome", ["absent", "timeout", "empty", "partial", "confirmed", "durable"])
+def test_reserved_defence_budget(clock, monkeypatch, limit, outcome):
+    board, stone = _position(_F1)
+    brain = ThreatBrain(time_limit_s=limit)
+    parent_end = clock.now + limit
+    attack, verified, fallback = (Move(row=0, col=i) for i in range(3))
+
+    def interrupt(*args):
+        clock.now = args[-2].deadline
+        raise threat.SearchTimeout
+
+    def detect(*args, budget, **kwargs):
+        assert budget.remaining() == pytest.approx(min(limit * 0.05, 0.1))
+        if outcome == "timeout":
+            clock.now = budget.deadline
+            budget.checkpoint()
+        return None if outcome == "absent" else attack
+
+    def classify(*args, budget, **kwargs):
+        assert outcome not in ("absent", "timeout")
+        if outcome == "empty":
+            return [], []
+        if outcome == "durable":
+            return [verified], [attack, verified]
+        clock.now = budget.deadline
+        raise threat.BreakerTimeout(verified if outcome == "confirmed" else None)
+
+    def positional(board, stone, budget):
+        assert budget.deadline == parent_end and budget.remaining() > 0
+        assert outcome not in ("confirmed", "durable")
+        return fallback
+
+    monkeypatch.setattr(brain, "_search_move", interrupt)
+    monkeypatch.setattr(threat, "_vcf", detect)
+    monkeypatch.setattr(threat, "classify_vcf_breakers", classify)
+    monkeypatch.setattr(brain, "_fallback_move", positional)
+    move = brain.choose_move(board, stone, BrainSession(diag=None, _t0=0))
+    assert move == (verified if outcome in ("confirmed", "durable") else fallback)

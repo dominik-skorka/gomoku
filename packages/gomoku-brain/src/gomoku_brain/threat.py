@@ -126,7 +126,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         # ``fallback`` win over the top-level ``depth``.  ``vcf_depth``
         # is deliberately not defaulted here: the threat brain has
         # its own VCF checks. An interrupted tactical stage is inconclusive,
-        # and the reserved time is for the positional search.
+        # so the reserve may also cover a bounded opponent VCF check.
         # Only the fallback keys actually given count (as before, when they
         # came as a partial dict), so an unset fallback depth stays ``depth``.
         fallback = s.fallback.model_dump(exclude_unset=True) if s.fallback is not None else {}
@@ -153,6 +153,16 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
             diag.notes.append("Tactical deadline before a completed decision")
         if parent.expired():
             return _emergency_move(board, stone, session, "threat_timeout")
+        if interrupted and self.settings.vcf_depth > 0:
+            # Own PNS can exhaust tactics before the opponent VCF check.
+            guard = parent.child(min(0.1, parent.remaining() / 2))
+            defence = self._reserved_defence(board, stone, guard)
+            if defence is not None:
+                if diag is not None:
+                    diag.notes.append("Reserved VCF defence: verified breaker")
+                    diag.chosen_move = defence
+                    diag.decision_path = "vcf_aware_search"
+                return defence
         if diag is not None:
             diag.notes.append("Falling back to alpha-beta")
         try:
@@ -166,6 +176,31 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 diag.notes.append(f"Reserved fallback source: {diag.decision_path}")
                 diag.decision_path = "threat_reserved_fallback"
         return move
+
+    def _reserved_defence(self, board: Board, stone: Stone, budget: SearchBudget) -> Move | None:
+        """Keep only a completed VCF defence within the fallback reserve."""
+        depth = self.settings.vcf_depth
+        cache: _ThreatCache = {}
+        try:
+            budget.checkpoint()
+            if _vcf(board, stone.opponent(), depth, cache=cache, space=self.opponent_space, budget=budget) is None:
+                return None
+            budget.checkpoint()
+            state = SearchState.from_board(board, stone)
+            durable, breakers = classify_vcf_breakers(
+                state,
+                get_candidate_moves(state, radius=_CANDIDATE_RADIUS),
+                stone,
+                depth,
+                cache=cache,
+                space=self.opponent_space,
+                budget=budget,
+            )
+        except BreakerTimeout as exc:
+            return exc.defence
+        except SearchTimeout:
+            return None
+        return next(iter(durable or breakers), None)
 
     def _fallback_move(self, board: Board, stone: Stone, budget: SearchBudget) -> Move:
         budget.checkpoint()
