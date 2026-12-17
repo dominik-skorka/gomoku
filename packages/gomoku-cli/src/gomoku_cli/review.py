@@ -282,13 +282,13 @@ class _Oracle:
     def can_validate(self, history: list[Cell]) -> bool:
         return not self._unsupported and self._spent.get(tuple(history), 0.0) < self.config.time_s
 
-    def defence_status(self, history: list[Cell], move: Cell) -> str:
-        """Use the same screen and confirmation for suggestions and retries."""
+    def defence_status(self, history: list[Cell], move: Cell, *, confirm_unknown: bool = False) -> str:
+        """Give an actual retry or a second opinion priority over speculative candidates."""
         key = (*history, move)
         if key in self._validated:
             return self._validated[key]
         status, _ = self.status([*history, move], screen=True)
-        if status != "DISPROVED":
+        if status == "PROVED" or (status == "UNKNOWN" and not confirm_unknown):
             return status
         return self.validate(history, move)
 
@@ -466,10 +466,12 @@ def review_game(
                 blunder.kind == "losing_move"
                 and blunder.better is not None
                 and again[1] != blunder.better
-                and second_oracle.defence_status(moves[:ply], blunder.better) != "DISPROVED"
+                and second_oracle.defence_status(moves[:ply], blunder.better, confirm_unknown=True) != "DISPROVED"
             ):
                 blunder.verdict = "disputed"
                 blunder.remedy = "the second oracle cannot confirm the suggested defence"
+                if not second_oracle.can_validate(moves[:ply]):
+                    second_oracle.note(moves[:ply], blunder.remedy)
 
     blunders += _unconverted_wins(index, record, opening_len, statuses, blunders, size)
 
@@ -647,6 +649,27 @@ def _classify(
     return None
 
 
+def _open_three(history: list[Cell], stone: Stone, size: int, candidates: list[Cell]) -> Cell | None:
+    """First distance-ordered move creating a straight three with both ends free."""
+    offset = 0 if stone is Stone.BLACK else 1
+    own = set(history[offset::2])
+    occupied = set(history)
+    for row, col in candidates:
+        for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):
+            length = 1
+            for sign in (-1, 1):
+                r, c = row + sign * dr, col + sign * dc
+                while (r, c) in own:
+                    length += 1
+                    r, c = r + sign * dr, c + sign * dc
+                if not (0 <= r < size and 0 <= c < size) or (r, c) in occupied:
+                    break
+            else:
+                if length == 3:
+                    return row, col
+    return None
+
+
 def _find_saving_move(history: list[Cell], played: Cell, stone: Stone, oracle: _Oracle, size: int) -> Cell | None:
     """A scoped negative for the opponent, or None if none was found."""
     _, threat_move = oracle.status(history, stone.opponent())
@@ -654,14 +677,29 @@ def _find_saving_move(history: list[Cell], played: Cell, stone: Stone, oracle: _
     if threat_move is not None:
         tr, tc = threat_move
         candidates.sort(key=lambda c: (max(abs(c[0] - tr), abs(c[1] - tc)), c))
-    unresolved = False
-    for cell in candidates[: oracle.config.screen_moves]:
+    screened = candidates[: oracle.config.screen_moves]
+    counter = _open_three(history, stone, size, candidates)
+    # Keep the direct block and all but the last slot in the original order.
+    if len(screened) > 1 and counter is not None and counter not in screened:
+        screened[-1] = counter
+
+    unresolved = set()
+    for cell in screened:
         status = oracle.defence_status(history, cell)
         if status == "DISPROVED":
             return cell
         if not oracle.can_validate(history):
             break
-        unresolved |= status == "UNKNOWN"
+        if status == "UNKNOWN":
+            unresolved.add(cell)
+
+    # At most one extra confirmation, only after ordinary candidates fail.
+    if counter is not None and counter in unresolved and oracle.can_validate(history):
+        result = oracle.validate(history, counter)
+        if result == "DISPROVED":
+            return counter
+        if result == "PROVED":
+            unresolved.remove(counter)
     reason = "inconclusive defence search" if unresolved else "no verified alternative among screened moves"
     oracle.note(history, reason)
     return None
@@ -681,7 +719,10 @@ def _escalate(
     brain_type, settings = slot.settings()
     variants = [("repeat", {}), *escalations(brain_type, settings)]
 
+    reported_second_limit = False
+
     def is_good(move: Cell, path: str | None) -> bool | None:
+        nonlocal reported_second_limit
         if blunder.kind == "missed_block":
             return move == blunder.better
         if blunder.kind in ("missed_win", "unconverted_win"):
@@ -690,10 +731,17 @@ def _escalate(
             return path in WIN_PATHS
         if move == blunder.played:
             return False  # Every participating oracle already proved the loss after this move.
-        status = oracle.defence_status(history, move)
-        if second_oracle is not None and second_oracle.defence_status(history, move) != status:
-            second_oracle.note(history, "oracles disagree on defence retry")
-            return None
+        status = oracle.defence_status(history, move, confirm_unknown=True)
+        if second_oracle is not None:
+            second_status = second_oracle.defence_status(history, move, confirm_unknown=True)
+            if second_status == "UNKNOWN" and not second_oracle.can_validate(history):
+                if not reported_second_limit:
+                    second_oracle.note(history, "inconclusive defence retry")
+                    reported_second_limit = True
+                return None
+            if second_status != status:
+                second_oracle.note(history, "oracles disagree on defence retry")
+                return None
         return {"DISPROVED": True, "PROVED": False}.get(status)
 
     for name, overrides in variants:

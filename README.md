@@ -273,8 +273,12 @@ everything with the working tree's search.  It flags:
 | `unsound_proof` | The brain claimed a forced win the oracle disproves, or the oracle's own proof failed after it was followed |
 | `unconverted_win` | The brain claimed a forced win (`vcf_win`, `pns_win`, `vct_win`), but a later move of its own was no win, or the game ended without its five.  Needs no oracle to spot; the report draws the position of the claim and of the break |
 
-For a `losing_move`, the reviewer screens up to 40 alternatives. It checks
-promising candidates again with root counterattacks enabled. Only
+For a `losing_move`, the reviewer screens up to 40 alternatives. It can
+use the last slot for a counterattack that creates a straight three with
+both ends open. If the usual search fails, this candidate can receive
+one full check even when its initial screen was inconclusive. The reviewer
+also gives actual retries a full check after an inconclusive screen, if
+validation time remains. Full checks enable root counterattacks. Only
 `DISPROVED` for the opponent qualifies a defence within this search space.
 `PROVED` rules it out and `UNKNOWN` leaves it unresolved. If no defence is
 verified, the report explains the search limitation in the game notes

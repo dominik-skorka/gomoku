@@ -679,6 +679,23 @@ root. Ordinary status queries keep their original defaults. Missing support
 or acknowledgement makes validation inconclusive. The primary and second
 oracles retain their respective threat spaces.
 
+The reviewer orders nearby alternatives by distance from the threat,
+breaking ties by coordinates. It also looks along the four board axes
+for the first move in that order that makes a contiguous run of three
+friendly stones with an empty cell at each end. If outside the screen,
+this move replaces only the last entry (default 40, minimum two slots
+for replacement). This can displace a valid defence. It is an ordering
+heuristic, never proof of safety.
+
+A cheap PROVED rejects the move. A cheap DISPROVED still needs full
+confirmation. If no defence qualifies, the reviewer can spend one
+additional full query on the selected three after a cheap UNKNOWN.
+A retry or a suggestion checked by the other oracle can go directly
+from a cheap UNKNOWN to full validation. A repeated played loss keeps
+its existing proof. Full results, including UNKNOWN, are reused by
+position and move within the same oracle. An unresolved retry cannot
+establish a successful defence.
+
 Each oracle shares one additional `--oracle-time` allowance (default 30 s)
 per position across candidate validation and retries. Each query receives
 the remaining time and the full `--oracle-nodes` ceiling (default 200,000).
