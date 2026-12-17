@@ -269,9 +269,19 @@ everything with the working tree's search.  It flags:
 |---|---|
 | `missed_win` | The mover could complete five, or had a proven forced win that is disproved after its move and the reply |
 | `missed_block` | The opponent threatened five on a single cell and the mover played elsewhere |
-| `losing_move` | After the move the opponent has a proven forced win; the report shows a move that held |
+| `losing_move` | The opponent has a proven win after the move and a verified alternative leaves no win in the checked threat space |
 | `unsound_proof` | The brain claimed a forced win the oracle disproves, or the oracle's own proof failed after it was followed |
 | `unconverted_win` | The brain claimed a forced win (`vcf_win`, `pns_win`, `vct_win`), but a later move of its own was no win, or the game ended without its five.  Needs no oracle to spot; the report draws the position of the claim and of the break |
+
+For a `losing_move`, the reviewer screens up to 40 alternatives. It checks
+promising candidates again with root counterattacks enabled. Only
+`DISPROVED` for the opponent qualifies a defence within this search space.
+`PROVED` rules it out and `UNKNOWN` leaves it unresolved. If no defence is
+verified, the report explains the search limitation in the game notes
+(JSON `validation_notes`) without counting a losing move. An older solver
+without this capability cannot confirm a defence. The same check applies
+to retries. Inconclusive retries without a verified success leave the
+classification open (`?`) instead of assigning BUG or TUNING.
 
 An `unconverted_win` where the oracle disproves the win at the break is a
 bug (the claim was unsound); one where the oracle still proves it is
@@ -281,8 +291,8 @@ replayed with the same engine: once unchanged, then with larger
 settings, cheapest first — for the threat brain a 10× PNS budget, one
 more fallback ply, a doubled fallback width, and all of them together.
 The first setting that finds a good move is reported as **TUNING**,
-with its think-time cost; if none does, the blunder is a **BUG** in the
-brain's logic:
+with its think-time cost. If every attempt fails conclusively, the
+report labels the blunder **BUG**.
 
 ```
 board: X black, O white (lower case: the move just before), ! played, * a better move
