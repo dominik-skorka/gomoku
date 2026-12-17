@@ -55,6 +55,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 from gomoku.board import Board
@@ -138,14 +139,14 @@ class GameReview:
     statuses: list[tuple[str, Cell | None] | None]
     blunders: list[Blunder]
     size: int = 15
+    validation_notes: list[str] = field(default_factory=list)
 
 
 @dataclass
 class OracleConfig:
     nodes: int = 200_000
     time_s: float = 30.0
-    # Saving-move search: smaller budget per candidate (a DISPROVED result
-    # is exact whatever the budget) and a cap on candidates tried.
+    # A cheap negative only qualifies a candidate for root counterattack validation.
     screen_nodes: int = 20_000
     screen_time_s: float = 3.0
     screen_moves: int = 40
@@ -273,6 +274,63 @@ class _Oracle:
         # Search in the engine's own threat space (the second oracle: judge
         # B in the threat space B plays in).
         self.brain_space = brain_space
+        self.notes: list[str] = []
+        self._spent: dict[tuple[Cell, ...], float] = {}
+        self._validated: dict[tuple[Cell, ...], str] = {}
+        self._unsupported = False
+
+    def can_validate(self, history: list[Cell]) -> bool:
+        return not self._unsupported and self._spent.get(tuple(history), 0.0) < self.config.time_s
+
+    def defence_status(self, history: list[Cell], move: Cell) -> str:
+        """Use the same screen and confirmation for suggestions and retries."""
+        key = (*history, move)
+        if key in self._validated:
+            return self._validated[key]
+        status, _ = self.status([*history, move], screen=True)
+        if status != "DISPROVED":
+            return status
+        return self.validate(history, move)
+
+    def validate(self, history: list[Cell], move: Cell) -> str:
+        """Share one allowance across extra queries at this position, including retries."""
+        position = tuple(history)
+        key = (*position, move)
+        if key in self._validated:
+            return self._validated[key]
+        used = self._spent.get(position, 0.0)
+        remaining = self.config.time_s - used
+        if not self._unsupported and remaining > 0:
+            start = monotonic()
+            status = self._check_reply([*history, move], remaining)
+            self._spent[position] = used + (monotonic() - start)
+            if status is not None:
+                self._validated[key] = status
+                return status
+            self._unsupported = True
+        return "UNKNOWN"
+
+    def _check_reply(self, moves: list[Cell], remaining: float) -> str | None:
+        request: dict[str, Any] = {
+            "op": "status",
+            "moves": moves,
+            "nodes": self.config.nodes,
+            "time_s": remaining,
+            "check_root_counterattacks": True,
+        }
+        if self.brain_space:
+            request["space"] = "brain"
+        reply = self.engine.query(request, timeout_s=remaining * 4 + 60)
+        # Historical workers can silently ignore an unknown request field.
+        return reply["status"] if reply.get("root_checked") is True else None
+
+    def note(self, history: list[Cell], reason: str) -> None:
+        if self._unsupported:
+            reason = "root counterattack validation unsupported"
+        elif self._spent.get(tuple(history), 0.0) >= self.config.time_s:
+            reason = "defence validation budget exhausted"
+        role = "second" if self.brain_space else "primary"
+        self.notes.append(f"move {len(history) + 1} ({role} oracle): {reason}")
 
     def status(self, moves: list[Cell], stone: Stone | None = None, *, screen: bool = False) -> tuple[str, Cell | None]:
         nodes = self.config.screen_nodes if screen else self.config.nodes
@@ -332,6 +390,8 @@ def review_game(
     not escalated, and left out of the bug count.  It catches an oracle
     that cannot see a threat the candidate now uses.
     """
+    first_note = len(oracle.notes)
+    second_note = len(second_oracle.notes) if second_oracle is not None else 0
     moves = record.moves
     won = record.reason == "five in a row"
     statuses: list[tuple[str, Cell | None] | None] = []
@@ -401,6 +461,16 @@ def review_game(
                     "check the search spaces and budgets by hand"
                 )
 
+            # The oracles can agree on the kind but rely on different defences.
+            elif (
+                blunder.kind == "losing_move"
+                and blunder.better is not None
+                and again[1] != blunder.better
+                and second_oracle.defence_status(moves[:ply], blunder.better) != "DISPROVED"
+            ):
+                blunder.verdict = "disputed"
+                blunder.remedy = "the second oracle cannot confirm the suggested defence"
+
     blunders += _unconverted_wins(index, record, opening_len, statuses, blunders, size)
 
     for blunder in blunders:
@@ -418,10 +488,13 @@ def review_game(
                 "check the claimed proof and compare both threat spaces before tuning",
             )
         elif escalate:
-            _escalate(blunder, moves, slots[blunder.engine], oracle, size, escalate_timeout_s)
+            _escalate(blunder, moves, slots[blunder.engine], oracle, size, escalate_timeout_s, second_oracle)
         else:
             blunder.verdict, blunder.remedy = "unclassified", "escalation disabled"
-    return GameReview(index=index, record=record, statuses=statuses, blunders=blunders, size=size)
+    notes = oracle.notes[first_note:] + (second_oracle.notes[second_note:] if second_oracle is not None else [])
+    return GameReview(
+        index=index, record=record, statuses=statuses, blunders=blunders, size=size, validation_notes=notes
+    )
 
 
 def _unconverted_wins(
@@ -581,9 +654,16 @@ def _find_saving_move(history: list[Cell], played: Cell, stone: Stone, oracle: _
     if threat_move is not None:
         tr, tc = threat_move
         candidates.sort(key=lambda c: (max(abs(c[0] - tr), abs(c[1] - tc)), c))
+    unresolved = False
     for cell in candidates[: oracle.config.screen_moves]:
-        if oracle.status([*history, cell], screen=True)[0] == "DISPROVED":
+        status = oracle.defence_status(history, cell)
+        if status == "DISPROVED":
             return cell
+        if not oracle.can_validate(history):
+            break
+        unresolved |= status == "UNKNOWN"
+    reason = "inconclusive defence search" if unresolved else "no verified alternative among screened moves"
+    oracle.note(history, reason)
     return None
 
 
@@ -594,6 +674,7 @@ def _escalate(
     oracle: _Oracle,
     size: int,
     timeout_s: float,
+    second_oracle: _Oracle | None = None,
 ) -> None:
     history = moves[: blunder.ply]
     stone = _stone_at(blunder.ply)
@@ -607,7 +688,10 @@ def _escalate(
             if move == blunder.better or move in five_cells(history, stone, size):
                 return True
             return path in WIN_PATHS
-        status, _ = oracle.status([*history, move])
+        status = oracle.defence_status(history, move)
+        if second_oracle is not None and second_oracle.defence_status(history, move) != status:
+            second_oracle.note(history, "oracles disagree on defence retry")
+            return None
         return {"DISPROVED": True, "PROVED": False}.get(status)
 
     for name, overrides in variants:
@@ -617,12 +701,17 @@ def _escalate(
             continue
         move = (int(reply["move"][0]), int(reply["move"][1]))
         path = reply.get("path")
-        good = True if move == blunder.better else is_good(move, path)
+        good = is_good(move, path)
         blunder.attempts.append(Attempt(name, overrides, move, float(reply["ms"]), good, path))
         if good:
             break  # variants run cheapest first
 
     fixed = [a for a in blunder.attempts if a.good]
+    if not fixed and blunder.kind == "losing_move" and any(a.good is None for a in blunder.attempts):
+        blunder.verdict = "unclassified"
+        blunder.remedy = "inconclusive defence retry"
+        oracle.note(history, blunder.remedy)
+        return
     if not fixed:
         blunder.verdict = "bug"
         blunder.remedy = "no setting tried finds a good move; the brain's logic needs a fix"
@@ -854,6 +943,8 @@ def format_report(spec_a: EngineSpec, spec_b: EngineSpec, reviews: list[GameRevi
             f"{t.tuning} fixable by tuning the brain's settings, {t.bugs} need a fix in the brain's code"
             + (f", {t.disputed} disputed by the second oracle" if t.disputed else "")
         )
+    for game in reviews:
+        lines.extend(f"game {game.index + 1}, {note}" for note in game.validation_notes)
     games = {r.index: r for r in reviews}
     if blunders:
         lines.append("")
@@ -882,6 +973,7 @@ def save_review(path: Path, spec_a: EngineSpec, spec_b: EngineSpec, reviews: lis
                 "record": asdict(r.record),
                 "oracle": [None if s is None else {"status": s[0], "move": s[1]} for s in r.statuses],
                 "blunders": [asdict(b) for b in r.blunders],
+                "validation_notes": r.validation_notes,
             }
             for r in reviews
         ],

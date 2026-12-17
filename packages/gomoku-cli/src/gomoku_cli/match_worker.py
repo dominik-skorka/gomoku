@@ -22,12 +22,16 @@ revision's code.  Protocol, one JSON object per line:
   in the brain's own threat space, if it has one) and returns
   ``{"status": "PROVED"|"DISPROVED"|"UNKNOWN", "move": [r, c] | null}``.
 
+  Defence validation requests set ``check_root_counterattacks`` to true.
+  Only a solver that ran this check returns ``root_checked: true``.
+
 A request that fails gets ``{"error": MESSAGE}`` and the worker
 carries on.  An empty line ends the session.  Everything a brain or its logging
 prints goes to stderr, so stdout carries only the protocol.
 """
 
 import argparse
+import inspect
 import json
 import os
 import sys
@@ -129,6 +133,8 @@ def main() -> None:
         return reply
 
     def status(request: dict[str, Any]) -> dict[str, Any]:
+        validate = request.get("check_root_counterattacks", False)
+        unsupported = {"status": "UNKNOWN", "move": None, "root_checked": False}
         board, stone = position(request["moves"])
         if request.get("stone") is not None:  # ask about the side *not* to move
             stone = Stone(request["stone"])
@@ -136,6 +142,8 @@ def main() -> None:
         try:
             from gomoku_brain.pns import pns_threat_status
         except ImportError:  # revisions before PNSStatus: a miss is only "unknown"
+            if validate:
+                return unsupported
             from gomoku_brain.pns import pns_threat_search
 
             found = pns_threat_search(board, stone, max_nodes=nodes, max_time_s=time_s)
@@ -145,12 +153,19 @@ def main() -> None:
             # (threat brains that have one), so a brain configured to see
             # more threats is not judged by a search that sees fewer.
             space = getattr(brain_for({}), "own_space", None) if request.get("space") == "brain" else None
+            options: dict[str, Any] = {}
             if space is not None:
-                state, found = pns_threat_status(board, stone, max_nodes=nodes, max_time_s=time_s, space=space)
-            else:
-                state, found = pns_threat_status(board, stone, max_nodes=nodes, max_time_s=time_s)
+                options["space"] = space
+            if validate:
+                if "check_root_counterattacks" not in inspect.signature(pns_threat_status).parameters:
+                    return unsupported
+                options["check_root_counterattacks"] = True
+            state, found = pns_threat_status(board, stone, max_nodes=nodes, max_time_s=time_s, **options)
             name = state.name
-        return {"status": name, "move": None if found is None else [found.row, found.col]}
+        result: dict[str, Any] = {"status": name, "move": None if found is None else [found.row, found.col]}
+        if validate:
+            result["root_checked"] = True
+        return result
 
     def profile(request: dict[str, Any]) -> dict[str, Any]:
         import cProfile

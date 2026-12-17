@@ -672,6 +672,21 @@ worker process (`match_worker.py`), optionally from another git revision
   (unconverted wins), retries each blunder with larger settings to tell
   tuning issues from bugs, and draws each blunder's position.
 
+For a proposed defence in a losing-move review, the status worker must
+acknowledge `check_root_counterattacks=true` with `root_checked=true`.
+This allows PNS to consider moves that neutralise an incoming VCF at the
+root. Ordinary status queries keep their original defaults. Missing support
+or acknowledgement makes validation inconclusive. The primary and second
+oracles retain their respective threat spaces.
+
+Each oracle shares one additional `--oracle-time` allowance (default 30 s)
+per position across candidate validation and retries. Each query receives
+the remaining time and the full `--oracle-nodes` ceiling (default 200,000).
+The reviewer charges elapsed validation time, including worker communication,
+and reuses results for identical replies. The deadline is cooperative.
+The initial screen and engine thinking time are separate. A scoped negative
+is evidence about the searched threats only.
+
 CI runs `review` on every pull request that touches the engine and `match`
 on demand (the `match` label); see the main README.
 

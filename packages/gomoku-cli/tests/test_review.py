@@ -39,6 +39,9 @@ class FakeOracle(_Oracle):
         self.table = table or {}
         self.screen_default = screen_default
 
+    def _check_reply(self, moves, remaining):
+        return self.status(moves)[0]
+
     def status(self, moves, stone=None, *, screen=False):
         key = (tuple(moves), None if stone is None else int(stone))
         return self.table.get(key, (self.screen_default if screen else "DISPROVED", None))
@@ -399,8 +402,17 @@ class TestReviewEndToEnd:
             assert len(review.statuses) == len(record.moves) - 7 + 1
             assert all(s is None or s[0] in {"PROVED", "DISPROVED", "UNKNOWN"} for s in review.statuses)
             for blunder in review.blunders:
-                assert blunder.verdict in {"tuning", "bug"}
                 assert blunder.attempts or blunder.kind == "unsound_proof"
+                if (
+                    blunder.kind == "losing_move"
+                    and any(a.good is None for a in blunder.attempts)
+                    and not any(a.good for a in blunder.attempts)
+                ):
+                    assert blunder.verdict == "unclassified"
+                    assert blunder.remedy == "inconclusive defence retry"
+                    assert any(blunder.remedy in note for note in review.validation_notes)
+                else:
+                    assert blunder.verdict in {"tuning", "bug"}
 
     def test_cli_report_json_and_exit_code(self, tmp_path: Path):
         out = tmp_path / "review.json"
@@ -603,3 +615,118 @@ class TestBoards:
         assert "!" in text.split("=> BUG")[1] and "*" in text.split("=> BUG")[1]
         plain = format_report(EngineSpec("x"), EngineSpec("y"), [review], boards=False)
         assert "board:" not in plain and "  8 " not in plain
+
+
+@pytest.mark.parametrize(
+    ("line", "played", "candidate"),
+    [
+        ("G5 H8 J6 F8 K5 K6 F10 G7 L4 I7 M3 N2 I5 I8 J5 H5 L5 M5", "G8", "J8"),
+        ("I7 F8 H9 G9 G6 K5 I9 H10 E7 I11 J12 G10 H7 I10 G7 F7 F10 G11 G12 J10 K10 I8 G5", "G4", "G8"),
+        ("E11 J10 K8 H5 J7 F6 K6 J9 K7 K9 L7 M7 L8 H8 I9 H7 K5 K4 H6", "J8", "I8"),
+        ("E8 E10 I10 K10 H7 H11 E7 D9 D7", "C8", "B7"),
+    ],
+)
+def test_review_rejects_refuted_defence(engine, monkeypatch, line, played, candidate):
+    from gomoku_cli import review
+
+    def cell(x):
+        return int(x[1:]) - 1, ord(x[0]) - ord("A")
+
+    history = list(map(cell, line.split()))
+    side = Stone.WHITE if len(history) % 2 else Stone.BLACK
+    oracle = _Oracle(engine, OracleConfig())
+    alternative = cell(candidate)
+    after = [*history, alternative]
+    assert oracle.status(after)[0] == "DISPROVED"
+    # Isolate the recorded suggestion from the ordering of unrelated moves.
+    monkeypatch.setattr(review, "_nearby", lambda *_: [alternative])
+    assert review._find_saving_move(history, cell(played), side, oracle, SIZE) is None
+    blunder = Blunder(0, len(history), "b", side.name.lower(), "losing_move", cell(played), alternative, "", None, 1)
+    _escalate(blunder, [*history, cell(played)], FakeSlot({"repeat": alternative}), oracle, SIZE, 10)
+    assert blunder.attempts[0].good is False
+    if candidate == "B7":
+        assert oracle.validate(history, cell("F11")) == "DISPROVED"
+
+
+def test_validation_continues_after_refutation_and_unknown(monkeypatch):
+    from gomoku_cli import review
+
+    candidates = [(3, 5), (4, 5), (5, 5)]
+    monkeypatch.setattr(review, "_nearby", lambda *_: candidates)
+    replies = iter(["PROVED", "UNKNOWN", "DISPROVED"])
+    oracle = FakeOracle()
+    monkeypatch.setattr(oracle, "_check_reply", lambda *_: next(replies))
+    assert review._find_saving_move([(7, 7)], (1, 1), Stone.WHITE, oracle, SIZE) == candidates[-1]
+
+
+@pytest.mark.parametrize("brain_space", [True, False])
+def test_validation_charges_only_extra_queries_and_reuses_answers(monkeypatch, brain_space):
+    from gomoku_cli import review
+
+    times = iter([1.0, 3.0, 8.0, 11.0])
+    monkeypatch.setattr(review, "monotonic", lambda: next(times))
+    requests = []
+
+    class Worker:
+        def query(self, request, **kwargs):
+            requests.append(request)
+            return {"status": "PROVED", "root_checked": True}
+
+    oracle = _Oracle(Worker(), OracleConfig(nodes=12345, time_s=5), brain_space=brain_space)
+    history = [(3, 3)]
+    assert oracle.validate(history, (3, 4)) == "PROVED"
+    assert oracle.validate(history, (3, 4)) == "PROVED"
+    assert oracle.validate(history, (3, 5)) == "PROVED"
+    assert oracle.validate(history, (3, 6)) == "UNKNOWN"
+    assert [r["time_s"] for r in requests] == [5, 3]
+    assert all(r["nodes"] == 12345 and r["check_root_counterattacks"] for r in requests)
+    assert all((r.get("space") == "brain") == brain_space for r in requests)
+    oracle.note(history, "incomplete")
+    assert "budget exhausted" in oracle.notes[-1]
+
+
+@pytest.mark.parametrize("ack", [None, False])
+def test_legacy_validation_cannot_confirm_loss(ack, tmp_path):
+    from gomoku_cli import review
+
+    moves = [(7, 7), (0, 0), (7, 8), (14, 14)]
+
+    class Worker:
+        def query(self, request, **kwargs):
+            status = "PROVED" if request["moves"] == moves else "DISPROVED"
+            reply = {"status": status, "move": None}
+            if ack is not None:
+                reply["root_checked"] = ack
+            return reply
+
+    oracle = _Oracle(Worker(), OracleConfig())
+    result = review_game(0, _record(moves), 2, oracle, {}, SIZE)
+    assert not result.blunders
+    specs = EngineSpec("x"), EngineSpec("y")
+    assert "unsupported" in format_report(*specs, [result])
+    path = tmp_path / "report.json"
+    review.save_review(path, *specs, [result])
+    assert "unsupported" in json.loads(path.read_text())["games"][0]["validation_notes"][0]
+
+
+def test_oracles_agreeing_on_loss_can_disagree_on_defence(monkeypatch):
+    from gomoku_cli import review
+
+    moves = [(7, 7), (0, 0), (7, 8), (14, 14)]
+    monkeypatch.setattr(review, "_nearby", lambda *_: [(5, 5), (5, 6)])
+    table = {(tuple(moves), None): ("PROVED", None)}
+    first, second = FakeOracle(table), FakeOracle(table)
+    monkeypatch.setattr(second, "_check_reply", lambda line, _: "PROVED" if line[-1] == (5, 5) else "DISPROVED")
+    result = review_game(0, _record(moves), 2, first, {}, SIZE, second_oracle=second)
+    assert [(b.kind, b.verdict) for b in result.blunders] == [("losing_move", "disputed")]
+
+
+@pytest.mark.parametrize("second_status", ["UNKNOWN", "PROVED"])
+def test_retry_disagreement_does_not_assign_bug_or_tuning(second_status):
+    history = [(7, 7), (0, 0), (7, 8)]
+    move = (7, 6)
+    second = FakeOracle({((*history, move), None): (second_status, None)})
+    b = Blunder(0, 3, "b", "white", "losing_move", (14, 14), move, "", None, 10)
+    _escalate(b, [*history, b.played], FakeSlot({"repeat": move}), FakeOracle(), SIZE, 10, second)
+    assert b.attempts[0].good is None
+    assert b.verdict == "unclassified"
