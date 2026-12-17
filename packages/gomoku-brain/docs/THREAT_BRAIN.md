@@ -347,7 +347,8 @@ function PNS(board, attacker, max_nodes):
 
     while root is neither proved nor disproved and nodes < max_nodes:
         mpn, path = select_most_proving_node(root)  # walk to best leaf
-        expand(mpn)                                  # generate children
+        if not mpn.expanded and mpn.proof != 0 and mpn.disproof != 0:
+            expand(mpn)
         backpropagate_path(path)                     # update PN/DN along path
 
     if root is proved:    return PROVED, root's proved child's move
@@ -358,10 +359,11 @@ function PNS(board, attacker, max_nodes):
 ### Optimisations
 
 - **Path-based backpropagation**: Only nodes on the selection path are updated
-  after each expansion — O(depth) per iteration instead of O(graph size).
-  A shared node can leave another parent's cached best child stale; the
-  next walk then ends on an already-solved node, and updating that path
-  repairs it.
+  on each iteration, in O(depth) time. A shared node can leave another
+  parent's cached best child stale. The next walk can reach a solved leaf
+  that has never been expanded. A zero proof or disproof number settles
+  the leaf even when `expanded` is false. Skip expansion in that case and
+  still propagate the result up the selected path to refresh the parent.
 - **One mutable board**: Nodes store no positions.  A single `SearchState`
   retains the common prefix of consecutive selection paths. Only the
   previous suffix is undone and the new suffix played. Prefixes compare

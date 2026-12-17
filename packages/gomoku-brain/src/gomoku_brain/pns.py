@@ -821,10 +821,9 @@ def pns_threat_status(
             previous = moves
 
             try:
-                # 3) Expand the leaf (state is already at its position).  A
-                #    stale walk can end on an expanded, solved node; it then
-                #    only needs the backpropagation below.
-                if not mpn.expanded:
+                # A stale path can reach a solved leaf that was never expanded.
+                # Preserve its result and refresh the ancestors below.
+                if not mpn.expanded and mpn.proof != 0 and mpn.disproof != 0:
                     nodes_created += _expand(
                         mpn,
                         state,
