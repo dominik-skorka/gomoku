@@ -743,6 +743,7 @@ class PNSTrace:
     stage_limit: float = 0.0
     parent_limit: float | None = None
     remaining: float | None = None
+    defence_seconds: float | None = None
     wins: tuple[str, ...] = ()
 
 

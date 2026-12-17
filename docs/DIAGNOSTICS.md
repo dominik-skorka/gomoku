@@ -441,6 +441,7 @@ Each call starts with a new brain. Game 52 includes 12 additional controls
 with `enabled=false`, disabling only the PNS trace. Pair controls by case,
 repeat, threads and nodes. Never infer overhead from a single timed move.
 
+The metadata includes resolved settings for all four configurations.
 The decision rows give the final move, path, emergency flag and elapsed
 seconds. Bind a fresh `PNSTrace` to `own_pns_trace` for one decision and
 reset the token afterwards as in the script. Only the attacker's own PNS
@@ -451,9 +452,10 @@ writes the trace. Opponent probes and fallback work are excluded.
   entries, including a final interrupted selection.
 - `stage_limit` is the requested PNS allowance. `parent_limit` is tactical
   time available on entry, excluding the fallback reserve. The smaller
-  allowance applies. `remaining` is tactical time still available for defence
-  at PNS exit, before subsequent work. An unlimited parent gives null for
-  both parent fields. All times are seconds on a monotonic clock.
+  allowance applies. `remaining` is sampled at solver exit. Use
+  `defence_seconds` for the actual tactical time available after control
+  returns to Threat, including the cost of restoring the board and releasing
+  the graph. Isolated probes have no defence stage. Unbounded times are null. All times are seconds on a monotonic clock.
 - `SKIPPED` means own PNS was never entered. `solved` covers PROVED and
   DISPROVED within the configured threat space. `wins` lists proved root
   children found by search, or the immediate winning move returned at a

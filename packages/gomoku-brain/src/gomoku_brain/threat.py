@@ -290,6 +290,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
 
         # 3) Try broader threat search (PNS or VCT)
         if self.settings.threat_search == "pns":
+            trace = own_pns_trace.get()
             status, move = pns_threat_status(
                 state,
                 stone,
@@ -297,8 +298,11 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
                 max_time_s=self._own_pns_time(state, stone),
                 budget=budget,
                 space=self.own_space,
-                trace=own_pns_trace.get(),
+                trace=trace,
             )
+            if trace is not None and budget.deadline != float("inf"):
+                # Include board restoration and release of the search graph.
+                trace.defence_seconds = budget.remaining()
             if diag is not None:
                 diag.notes.append(f"Own PNS: {status.name}")
             if status is PNSStatus.PROVED and move is not None:

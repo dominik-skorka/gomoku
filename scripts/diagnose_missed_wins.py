@@ -45,10 +45,14 @@ def schedule():
                 yield repeat + 1, threads, nodes
 
 
-def decide(board, side, threads, nodes, enabled):
+def configuration(threads, nodes):
     spec = review_ci.profile_spec("api", None)
     spec.overrides.update(probe_threads=threads, pns_nodes=nodes)
-    name, settings = resolve_session_brain("threat", spec.overrides, GomokuSettings())
+    return resolve_session_brain("threat", spec.overrides, GomokuSettings())
+
+
+def decide(board, side, threads, nodes, enabled):
+    name, settings = configuration(threads, nodes)
     brain = BRAINS[name].brain_cls(**settings)
     trace = PNSTrace() if enabled else None
     diag = _start_diagnostics(side)
@@ -74,7 +78,7 @@ def main():
         python=sys.version,
         platform=platform.platform(),
         revision=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-        overrides=review_ci.profile_spec("api", None).overrides,
+        settings={f"{t}T-{n}": configuration(t, n)[1] for t in (1, 4) for n in (120000, 200000)},
     )
     cases = list(positions())
     for threads in (1, 4):

@@ -20,3 +20,4 @@ def test_replay_matrix():
     assert own_pns_trace.get() is before
     assert result["trace"]["status"] == "UNKNOWN"
     assert "node_limit" in result["trace"]["reasons"]
+    assert 0 <= result["trace"]["defence_seconds"] <= result["trace"]["remaining"]
