@@ -468,3 +468,48 @@ writes the trace. Opponent probes and fallback work are excluded.
 Compare the trace with the final path. A fallback can select a reference win
 without proving it. A reference mismatch alone cannot establish a loss.
 Use fixed-work tests for correctness and repeated samples for timing.
+
+## Replay a claimed win through the first break (#227)
+
+Run in a dedicated process at the repository root with default settings.
+The runner temporarily replaces two internal PNS functions during isolated
+calls. Never import and run it alongside live searches in the same process.
+
+```bash
+unset GOMOKU_CONFIG
+UV_PYTHON=3.14t uv sync --frozen --all-packages
+LOGFIRE_IGNORE_NO_CONFIG=1 UV_PYTHON=3.14t uv run --frozen python -m scripts.diagnose_lost_wins > lost-wins.jsonl
+```
+
+The five rows of `scripts/lost_wins.txt` contain observation IDs
+(threads/game/break ply), moves before the break, the recorded break move
+and the earlier claim ply. Plies start at 1. Black starts on a 15×15 board
+with A1 at (0, 0). After a metadata line, expect 17 attacker turns for
+seven observations. Replay always advances by the recorded moves.
+
+1. Compare `decision` (API profile, 2 s shared, 120,000 nodes, indicated
+   probe threads) with `fresh` (isolated PNS, 200,000 nodes, 30 s). At the
+   claim, require a proved edge for the recorded attack. The reconstructed
+   graph is evidence about this replay. The original graph was not saved.
+2. Follow `edge` through each recorded attack and `reply`. Only `covered`
+   continues the original proof. An absent edge can reflect a terminal
+   shortcut or selective generation. It does not refute the claim. A new
+   proof on a later turn cannot retrospectively establish coverage.
+3. At each subsequent turn, `retry` re-solves the first proved continuation
+   in `hints` with the same isolated limits as `fresh`. Only the root
+   attack list is filtered. All replies and later attacks use the ordinary
+   solver. `bounded` repeats that test with 120,000 nodes and the smaller
+   of the observed stage and parent allowances in a new call. This models
+   the PNS window alone and excludes retrieval and fallback costs.
+4. Check `played_check` at the break even if another move was found.
+   A missing win path in the game log can coexist with a proved move.
+   `NOT_TESTED` means the root generator was bypassed or omitted that move.
+   A null probe means no applicable test. Compare nodes and elapsed seconds
+   only for matching positions and budgets. The node ceiling is checked
+   between expansions and can be exceeded by the final batch.
+
+Treat a saved move only as a hint. Require the exact board, side, rules,
+threat settings and solver version, a covered sequence of legal moves and
+a fresh proof within the remaining shared budget. Discard unmatched hints.
+Keep UNKNOWN distinct from a scoped disproof. The same solver performs both
+searches, so neither is an independent game-theoretic certificate.
