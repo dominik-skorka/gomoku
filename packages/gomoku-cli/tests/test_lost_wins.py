@@ -74,3 +74,10 @@ def test_confirm_one_candidate_and_restore_hooks(runner, monkeypatch):
     with pytest.raises(RuntimeError, match="interrupted"):
         runner.search(board, Stone.BLACK, "H8")
     assert (pns._evaluate_leaf, pns._attack_cells) == hooks
+
+
+def test_hint_timeout_before_root_generation(runner):
+    result, root = runner.search(Board(size=15), Stone.BLACK, "H8", seconds=0)
+    assert root is None
+    assert result["status"] == "UNKNOWN"
+    assert result["reasons"] == ("stage_deadline",)

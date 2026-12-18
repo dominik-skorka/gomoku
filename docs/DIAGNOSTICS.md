@@ -504,6 +504,7 @@ seven observations. Replay always advances by the recorded moves.
 4. Check `played_check` at the break even if another move was found.
    A missing win path in the game log can coexist with a proved move.
    `NOT_TESTED` means the root generator was bypassed or omitted that move.
+   Exhaustion before generation preserves UNKNOWN and its budget reason.
    A null probe means no applicable test. Compare nodes and elapsed seconds
    only for matching positions and budgets. The node ceiling is checked
    between expansions and can be exceeded by the final batch.

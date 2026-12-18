@@ -75,7 +75,7 @@ def search(board, side, hint=None, nodes=200000, seconds=30):
     if hint:
         result["candidate"] = hint
         # A forced block or immediate win bypasses the root generator.
-        if eligible is not True:
+        if eligible is False or (eligible is None and trace.status != "UNKNOWN"):
             result.update(
                 status="NOT_TESTED",
                 move=None,
