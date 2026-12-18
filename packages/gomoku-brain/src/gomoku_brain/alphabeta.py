@@ -723,6 +723,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
         # immediately (winning) or promote it (blocking).
         urgent = self._find_urgent_move(state, candidates, stone)
         fours: set[tuple[int, int]] = set()
+        ranked_shallow = urgent is None and depth < self.settings.eval_ordering_depth
         if urgent is not None:
             state.make(urgent.row, urgent.col, stone)
             try:
@@ -790,6 +791,13 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                     ):
                         continue
 
+            # Extend own split fours without changing which moves skip LMR (#234).
+            # Only shallow ordering has already scanned the entire candidate list.
+            own_four = (
+                depth >= 2
+                and ext_left > 0
+                and ((move.row, move.col) in fours if ranked_shallow else _makes_four_threat_move(state, move, stone))
+            )
             state.make(move.row, move.col, stone)
             try:
                 if _check_win(state, move):
@@ -804,7 +812,7 @@ class AlphaBetaBrain(Brain[AlphaBetaBrainSettings], name="alphabeta"):
                 is_threat = False
                 if (ext_left > 0 or self.settings.lmr) and depth >= 2:
                     is_threat = four_threat if four_threat is not None else _is_four_threat_move(state, move, stone)
-                    if is_threat and ext_left > 0:
+                    if (is_threat or own_four) and ext_left > 0:
                         child_depth = depth  # extend: don't decrement
                         child_ext = ext_left - 1
 

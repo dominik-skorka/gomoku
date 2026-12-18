@@ -265,8 +265,11 @@ list[tuple[Move, Move | None]]
 Related checks: `has_unblockable_four_grid` (any unblockable four?) and
 `makes_four_threat` / `has_any_four_threat_grid` (any four at all?) use
 the same rules.  `is_four_threat` is different on purpose: an alpha-beta
-heuristic for move ordering, threat extensions and quiescence that counts
-unbroken runs of four, blocked or not.  Counting split fours there nearly
+heuristic that counts unbroken runs of four, blocked or not. Move
+ordering, LMR and quiescence move generation retain that rule. Threat
+extensions also cover the mover's own split fours (#234), using the
+exact pre-move check or its cached shallow ordering result. Blocking a
+split four alone does not earn an extension. Counting split fours in QS nearly
 tripled quiescence's node count without a measurable gain.  In move
 ordering, threat extensions and LMR it showed no net tactical gain in a
 short review (indicative); in extensions and LMR it cost 24 % more

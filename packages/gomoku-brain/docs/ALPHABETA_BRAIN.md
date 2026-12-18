@@ -474,12 +474,21 @@ reused for the extension and LMR decisions.
 Futility stays a selective heuristic: quiet moves are cut on a static
 bound, not a proof.  The margin of 1,500 is conservative — it roughly
 covers a live-three plus a fork bonus.  Not exempt: blocking an opponent's
-three, and split threes (outside the default attack space).  Threat
-extensions, LMR and quiescence move generation still classify unbroken
-fours only (`_is_four_threat_move`); quiescence covers the mover's split
-fours through its VCF probe.  Counting split fours in threat ordering,
-extensions and LMR was measured and left out (#168).  Futility runs after
-the branching cap; at shallow nodes the cap keeps the mover's fours (see
+three, and split threes (outside the default attack space).  LMR and
+quiescence move generation retain the unbroken-four rule (#168).
+Quiescence also probes the mover's VCF, including split fours.
+
+At depth 2 or greater, an extension keeps the current depth for one
+child and consumes one remaining extension. It applies to unbroken fours
+made or blocked and to the mover's own split fours (#234). Shallow
+ordering already identifies these moves. Other nodes check the move
+before placing the stone. The extra eligibility does not exempt a move
+from LMR. After `H8 G7 I9 H6 F8 I5 I8 J4 K3 G8 G9 G6 I7`, White's G4
+forces G5 just as G5 forces G4. Both leave Black a winning attack.
+Extending only G5 hid the loss after G4 at Hard depth 4.
+
+Futility runs after the branching cap. At shallow nodes the cap keeps
+the mover's fours (see
 Move Ordering), but an exact three ranked past it is never reached.
 
 ---
