@@ -514,3 +514,49 @@ threat settings and solver version, a covered sequence of legal moves and
 a fresh proof within the remaining shared budget. Discard unmatched hints.
 Keep UNKNOWN distinct from a scoped disproof. The same solver performs both
 searches, so neither is an independent game-theoretic certificate.
+
+## Compare PNS root ordering (#231)
+
+Use a dedicated process and the same clean environment as for #227.
+Avoid other benchmarks while collecting timings.
+
+```bash
+unset GOMOKU_CONFIG
+UV_PYTHON=3.14t uv sync --frozen --all-packages
+LOGFIRE_IGNORE_NO_CONFIG=1 UV_PYTHON=3.14t uv run --frozen python -m scripts.compare_pns_ordering > ordering.jsonl
+```
+
+The runner groups the seven fixture IDs into five distinct histories. It
+solves each claim once (200k nodes, 30 s), follows only proved edges for
+the actual moves and uses the first legal proved continuation at the break.
+This assumes a hint is available. Reconstruction time is excluded and no
+proof, score or table is reused by the timed decisions.
+
+After warm-up, each position runs all six permutations of A/B/C for
+each API probe setting (1T, 4T), alternating which setting starts. Every
+trial uses a fresh Threat instance, 2 s shared and 120k own PNS nodes.
+The hooks operate only during traced own PNS, on the root attack list.
+They are process-wide while installed. Never run other searches concurrently
+in this process.
+
+- A keeps the generated order with the same instrumentation.
+- B moves the first occurrence of the hint to the front, preserving the
+  remaining order and multiplicity. It changes tie breaking only.
+- C keeps just the hint at the root as a diagnostic control. A negative
+  result here cannot rule out other wins. This control is unsuitable as
+  a replacement for full search.
+
+Read one metadata row, five reconstruction rows and 180 decision rows.
+The first ID labels a history. Use the separate `threads` field for the
+actual profile. A null `rank` means no eligible hint reached the generator,
+including a skipped search. Such trials retain baseline behaviour. Report
+them separately. Rank 1 is a no-op for B. A proof counts only when the
+fresh trace says PROVED, even if a fallback selects the same move.
+
+Pair on (case, threads, repeat). Count transitions into and out of PROVED
+relative to A. Inspect the move and path as well as the status. Compare
+median nodes and median and nearest-rank p95 seconds for total decision
+(`elapsed`) and own search (`trace.elapsed`). Include timeouts. Do not
+interpret lower node counts at timeout as less work to a proof. These
+selected positions and repeated timings cannot establish Elo or predict
+the hit rate of a live cache.
