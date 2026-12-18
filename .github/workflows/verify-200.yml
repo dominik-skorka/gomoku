@@ -1,0 +1,60 @@
+name: Paired timeout verification 200
+on:
+  push:
+    branches: [fix/200-paired-match-timeout]
+    paths: [.github/workflows/verify-200.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  batch:
+    name: paired-${{ matrix.key }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {key: baseline, minutes: 1}
+          - {key: deadline, minutes: 3}
+          - {key: ordinary, minutes: 3}
+          - {key: complete, minutes: 3}
+    steps:
+      - name: Play without step timeout
+        if: matrix.key == 'baseline'
+        run: &play |
+          python3 -u - <<'PYTHON'
+          import json, os, time
+          case = os.environ["CASE"]
+          with open("partial.jsonl", "w") as stream:
+              print(json.dumps({"game": 1, "case": case}), file=stream, flush=True)
+              print("Flushed record 1", case)
+              if case in ("baseline", "deadline"):
+                  time.sleep(240)
+              if case == "ordinary":
+                  raise SystemExit(17)
+          with open("checkpoint.json", "w") as stream:
+              json.dump({"case": case, "complete": True}, stream)
+          PYTHON
+        env: &case
+          CASE: ${{ matrix.key }}
+      - name: Play batch
+        if: matrix.key != 'baseline'
+        timeout-minutes: 1
+        env: *case
+        run: *play
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.key }}
+          path: checkpoint.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diagnostic-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.key }}
+          path: partial.jsonl
+          retention-days: 14
+          if-no-files-found: ignore
+
