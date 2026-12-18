@@ -4,6 +4,7 @@ name: Strength match
 # (see `gomoku match` in the README).  Too slow for every push, so it runs
 # when the `match` label is added to a pull request (remove and re-add it
 # to run again) or by hand.  The blunder review runs first, as a gate.
+# Other labels on the same PR do not cancel a running match.
 # Fails only when the PR is significantly weaker than its base.
 on:
   pull_request:
@@ -46,7 +47,9 @@ on:
         required: false
 
 concurrency:
-  group: match-${{ (github.event_name == 'workflow_dispatch' && inputs.mode != 'legacy' && github.run_id) || github.event.pull_request.number || github.ref }}
+  group: >-
+    match-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.label.name)
+    || (inputs.mode != 'legacy' && github.run_id) || github.ref }}
   cancel-in-progress: true
 
 jobs:
