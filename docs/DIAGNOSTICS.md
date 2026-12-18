@@ -560,3 +560,63 @@ median nodes and median and nearest-rank p95 seconds for total decision
 interpret lower node counts at timeout as less work to a proof. These
 selected positions and repeated timings cannot establish Elo or predict
 the hit rate of a live cache.
+
+## Audit quiet replies after breaker decisions (#78)
+
+Run offline from the repository root. Verification can take several minutes.
+Keep all three files from the same run. Timed decisions may vary with load.
+
+```bash
+unset GOMOKU_CONFIG
+export UV_PYTHON=3.14t LOGFIRE_IGNORE_NO_CONFIG=1
+uv sync --frozen --all-packages
+audit_quiet() { uv run --frozen python -m scripts.audit_quiet_replies "$@"; }
+audit_quiet replay > replay.jsonl
+audit_quiet screen replay.jsonl > screen.jsonl
+audit_quiet verify screen.jsonl > verify.jsonl
+audit_quiet report replay.jsonl screen.jsonl verify.jsonl
+audit_quiet controls
+audit_quiet alternatives 4T/46/11
+audit_quiet inspect 4T/46/11 D2
+```
+
+The input is fixed in `scripts/quiet_sample.txt`. From the #220 local
+Threat matches (57bead33 vs 987bfc1c, seed 1, 150 games per probe profile),
+take 1T then 4T, ascending game index then ply, excluding seven opening
+moves. Keep the 2,838 recorded vcf_aware_search and vct_aware_search
+decisions. Use CPython 3.14.10t `random.Random(78).sample(pool, 120)`.
+Rows contain profile / zero-based game / one-based ply, recorded path and
+moves **including** the historical choice. Replay the prefix without that
+last move on a 15×15 board, Black first. Sampling is by decision, so a
+prefix may occur twice. The original #78 sample cannot be reconstructed
+from the published examples alone.
+
+- Replay uses four workers with fresh Threat instances, the API profile
+  (2 s shared, 120k nodes) and the recorded probe thread setting. The two
+  H9 controls precede the sample. Keep path changes separate.
+- Screen the current choice. Rank radius-two replies by static score and
+  exclude four and straight live-three attacks as in the default space.
+  Test the first three by giving the opponent another turn after each
+  setup (2k nodes, 50 ms each). This hypothetical turn can raise an alarm
+  even when the defender wins immediately. Screen seconds include ranking
+  and quick calls, excluding the offline reference probe.
+- The reference uses 200k nodes and 15 s per call. Check for an existing
+  opponent proof after the breaker with root counterattacks enabled.
+  PROVED and UNKNOWN are separate groups. Only DISPROVED enters verification.
+- Verify every shortlisted reply regardless of quick status. Check a
+  defender five first. Require an attacking proof after the hypothetical
+  extra turn and after **every legal answer**, including distant cells,
+  with root counterattacks enabled after each answer. Stop on the first
+  failed or inconclusive requirement. UNKNOWN leaves the reply unresolved.
+  One fully verified reply suffices to classify a decision as quiet.
+  A scoped negative for every tested setup covers only the shortlist.
+- For each hit, use alternatives to probe all radius-two replacements.
+  Inspect a scoped negative against its ranked quiet candidates until a
+  verified loss or exhaustion of the list. An unresolved setup precludes
+  certifying the alternative unless separately resolved. Controls include
+  historical replies even when no longer quiet (null rank).
+
+The audit uses the same selective solver throughout. It cannot certify
+game-theoretic wins, determine what the opponent actually played, or turn
+a detected vulnerability into an avoidable loss without an alternative.
+Screening is additional offline work. No extra time is granted to the brain.
