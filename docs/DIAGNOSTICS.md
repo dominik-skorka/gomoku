@@ -620,3 +620,31 @@ The audit uses the same selective solver throughout. It cannot certify
 game-theoretic wins, determine what the opponent actually played, or turn
 a detected vulnerability into an avoidable loss without an alternative.
 Screening is additional offline work. No extra time is granted to the brain.
+
+## Compare forcing counter-fours (#78)
+
+Run in a dedicated process. The experiment temporarily patches process-wide
+brain methods and must not run alongside other decisions in that process.
+Use the same environment and archived sample as the quiet audit above.
+
+```bash
+unset GOMOKU_CONFIG
+export LOGFIRE_IGNORE_NO_CONFIG=1
+uv run --frozen python -m scripts.compare_counter_fours > pairs.jsonl
+uv run --frozen python -m scripts.compare_counter_fours check pairs.jsonl > checks.jsonl
+```
+
+Exclude the metadata and four explanatory warmups (4T/46/11 replayed
+with one and four threads). Compare A (instrumented baseline) with B for
+each case, alternating AB and BA. B stably promotes existing scored moves
+that create an own four with a specified block, respecting split-four
+settings. It also admits those moves to the short VCT screen alongside
+opponent attack cells. Both changes use the existing shared deadline.
+A screen negative can end probing early. Timing alone can change choices.
+
+The second command requires the complete ordered sample. It audits both
+distinct decisions for changed pairs and rechecks the five earlier hits,
+even on agreement. After a reference DISPROVED, check the top three quiet
+replies, previous hits still quiet and the immediate block if present.
+Use the quiet audit proof criteria above. Distinguish forced blocks from
+quiet setups. Absence of a proof on this list does not establish safety.
