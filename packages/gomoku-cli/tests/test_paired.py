@@ -226,3 +226,49 @@ def test_failed_batch_keeps_only_diagnostics(tmp_path, monkeypatch):
         actions.play(CONFIG, manifest, "alphabeta-0", 3)
     assert "illegal move" in Path("partial.jsonl").read_text()
     assert not Path("checkpoint.json").exists()
+
+
+def test_play_deadline_precedes_batch_timeout():
+    workflow = (Path(__file__).resolve().parents[3] / ".github/workflows/match.yml").read_text()
+    batch = workflow.split("\n  batch:\n")[1].split("\n  aggregate:\n")[0]
+    job, steps = batch.split("    steps:\n")
+    assert "    timeout-minutes: 300\n" in job
+    play, checkpoint, diagnostic = steps.split("      - uses: actions/upload-artifact@v4")
+    play = play.split("      - ")[-1]
+    assert "gomoku_cli.paired_actions play" in play
+    assert "        timeout-minutes: 285\n" in play
+    assert "continue-on-error" not in play
+    assert "path: checkpoint.json" in checkpoint and "if:" not in checkpoint
+    assert "if: failure()" in diagnostic and "path: partial.jsonl" in diagnostic
+    for upload in (checkpoint, diagnostic):
+        assert "retention-days: 14" in upload
+
+
+def test_resume_ignores_timeout_diagnostic(source):
+    manifest, batches, _, artifacts = source
+    # The interrupted job supplied a diagnostic in place of its checkpoint.
+    artifacts[-1] = {"name": "diagnostic-3-1-alphabeta-1"}
+    recovered = actions.recover(CONFIG, manifest, 3)["batches"]
+    assert recovered == {"alphabeta-0": batches["alphabeta-0"]}
+    assert actions.pending(CONFIG, recovered, False) == ["alphabeta-1"]
+
+
+def test_play_flushes_before_batch_completion(tmp_path, monkeypatch):
+    manifest, batches = fixture()
+    monkeypatch.chdir(tmp_path)
+    expected = batches["alphabeta-0"]["games"]
+
+    def complete(*args, on_game, **kwargs):
+        games = [match.GameRecord(**g) for g in expected]
+        for i, game in enumerate(games):
+            on_game(game)
+            lines = Path("partial.jsonl").read_text().splitlines()
+            assert [json.loads(line) for line in lines] == expected[: i + 1]
+            assert not Path("checkpoint.json").exists()
+        return games
+
+    monkeypatch.setattr(match, "play_schedule", complete)
+    actions.play(CONFIG, manifest, "alphabeta-0", 3)
+    checkpoint = json.loads(Path("checkpoint.json").read_text())
+    assert checkpoint["games"] == expected
+    validate_batch(checkpoint, manifest, range(1))

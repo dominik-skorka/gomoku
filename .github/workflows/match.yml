@@ -160,7 +160,11 @@ jobs:
         with:
           name: paired-${{ github.run_id }}-${{ github.run_attempt }}-plan
           path: plan
-      - env:
+      # Share the remaining 15 minutes between setup and artifact upload.
+      # A play timeout fails the step so failure() can upload flushed games.
+      - name: Play batch
+        timeout-minutes: 285
+        env:
           BATCH_KEY: ${{ matrix.key }}
         run: uv run --frozen python -m gomoku_cli.paired_actions play
       - uses: actions/upload-artifact@v4

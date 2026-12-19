@@ -410,6 +410,20 @@ An interrupted job can lose its whole batch. If preparation failed, evidence
 expired, or validation fails, start a fresh comparison. Never combine samples
 from incompatible runs.
 
+**Timeout diagnostics.** Each paired batch has a 300-minute job limit.
+The play step stops after 285 minutes, leaving up to 15 minutes for setup
+and artifact uploads combined. A play timeout fails the batch. If the
+runner is still available and time remains, the failure step uploads
+`partial.jsonl` with one record per completed game. In the failed Actions
+run, open **Summary → Artifacts** and download
+`diagnostic-<run ID>-<attempt>-<batch key>` within 14 days. The file may
+be empty if no game finished. Runner loss, cancellation or the job limit
+can prevent the upload.
+
+Diagnostics cannot be used as checkpoints. Resume keeps validated
+checkpoints from successful batches and replays the entire unfinished
+batch, including any games present in its diagnostic file.
+
 Inspect the aggregate job summary and download the `combined` artifact for
 the full records. Partial runs report coverage only. Each brain uses the
 original paired estimator across every global opening ID. Positive B−A Elo
