@@ -2,17 +2,29 @@ import bundled from "../../public/config/config.json";
 
 /**
  * Client configuration, owned by the web UI (the API stays generic): where
- * the API is, and the difficulty levels with the engine and parameters each
- * one sends to `POST /v1/move`.
+ * the API servers are, and the difficulty levels with the server, engine and
+ * parameters each one sends to `POST /v1/move`.
  *
  * It lives in `public/config/config.json`, served at `/config/config.json` and read at
  * start-up, so a deployment can change it (Docker: the file is mounted, see
  * compose.yaml) without rebuilding.  The copy bundled at build time is the
  * fallback when the served file is missing or invalid.
  */
+/** One server with the Gomoku REST API, e.g. the Python or the Rust one. */
+export interface ApiConfig {
+  /** Stable key: levels and saved settings name their server by it. */
+  readonly id: string;
+  /** Name shown to the player; a proper name, so not translated. */
+  readonly label: string;
+  /** Base URL, e.g. `/api`. */
+  readonly base: string;
+}
+
 export interface LevelConfig {
   /** Stable key: saved settings, translations (`levels.<id>` in locales) and player bars use it. */
   readonly id: string;
+  /** The server that plays, by `apis[].id`; without it the first one. */
+  readonly api?: string;
   /** Engine name sent as `brain` (a registry name or a server alias). */
   readonly brain: string;
   /** Sent as `brain_overrides`, merged over the server's settings for that brain. */
@@ -22,7 +34,9 @@ export interface LevelConfig {
 }
 
 export interface AppConfig {
-  readonly apiBase: string;
+  /** The only server's base URL.  A file has either this or `apis`. */
+  readonly apiBase?: string;
+  readonly apis?: readonly ApiConfig[];
   readonly defaultLevel: string;
   readonly levels: readonly LevelConfig[];
   /**
@@ -38,12 +52,38 @@ export const MAX_IDLE_DEFRAG_SECONDS = 86_400;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+function parseApis(raw: unknown, errors: string[]): ApiConfig[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    errors.push("apis must be a non-empty array");
+    return [];
+  }
+  const apis: ApiConfig[] = [];
+  raw.forEach((a: unknown, i) => {
+    const where = `apis[${i}]`;
+    if (!isRecord(a)) {
+      errors.push(`${where} is not an object`);
+      return;
+    }
+    if (typeof a.id !== "string" || !/^[\w-]+$/.test(a.id)) errors.push(`${where}.id must be letters, digits, _ or -`);
+    if (typeof a.label !== "string" || a.label === "") errors.push(`${where}.label must be a non-empty string`);
+    if (typeof a.base !== "string" || a.base === "") errors.push(`${where}.base must be a non-empty string`);
+    if (apis.some((o) => o.id === a.id)) errors.push(`${where}.id "${String(a.id)}" is used twice`);
+    apis.push({ id: String(a.id), label: String(a.label), base: String(a.base) });
+  });
+  return apis;
+}
+
 /** A valid configuration, or the reasons it is not. */
 export function parseConfig(raw: unknown): { config: AppConfig } | { errors: string[] } {
   const errors: string[] = [];
   if (!isRecord(raw)) return { errors: ["config is not a JSON object"] };
-  const apiBase = raw.apiBase;
-  if (typeof apiBase !== "string" || apiBase === "") errors.push("apiBase must be a non-empty string");
+  const { apiBase } = raw;
+  const apis = raw.apis === undefined ? undefined : parseApis(raw.apis, errors);
+  if (apis === undefined) {
+    if (typeof apiBase !== "string" || apiBase === "") errors.push("apiBase must be a non-empty string");
+  } else if (apiBase !== undefined) {
+    errors.push("apiBase and apis cannot be used together");
+  }
   const levels: LevelConfig[] = [];
   if (!Array.isArray(raw.levels) || raw.levels.length === 0) {
     errors.push("levels must be a non-empty array");
@@ -56,6 +96,8 @@ export function parseConfig(raw: unknown): { config: AppConfig } | { errors: str
       }
       if (typeof l.id !== "string" || !/^[\w-]+$/.test(l.id))
         errors.push(`${where}.id must be letters, digits, _ or -`);
+      if (l.api !== undefined && !apis?.some((a) => a.id === l.api))
+        errors.push(`${where}.api must be the id of one of the apis`);
       if (typeof l.brain !== "string" || l.brain === "") errors.push(`${where}.brain must be a non-empty string`);
       if (l.overrides !== undefined && !isRecord(l.overrides)) errors.push(`${where}.overrides must be an object`);
       if (typeof l.typicalSeconds !== "number" || l.typicalSeconds < 0)
@@ -63,6 +105,7 @@ export function parseConfig(raw: unknown): { config: AppConfig } | { errors: str
       if (levels.some((o) => o.id === l.id)) errors.push(`${where}.id "${String(l.id)}" is used twice`);
       levels.push({
         id: String(l.id),
+        ...(l.api !== undefined && { api: String(l.api) }),
         brain: String(l.brain),
         overrides: isRecord(l.overrides) ? l.overrides : {},
         typicalSeconds: Number(l.typicalSeconds),
@@ -78,7 +121,7 @@ export function parseConfig(raw: unknown): { config: AppConfig } | { errors: str
   if (errors.length > 0) return { errors };
   return {
     config: {
-      apiBase: apiBase as string,
+      ...(apis ? { apis } : { apiBase: apiBase as string }),
       defaultLevel: defaultLevel as string,
       levels,
       idleDefragSeconds: idle as number,
@@ -92,6 +135,11 @@ const bundledConfig: AppConfig = parsedBundle.config;
 
 /** The configuration in use.  The bundled one until `loadConfig` has run. */
 export let config: AppConfig = bundledConfig;
+
+/** The API servers, the default one first.  `apiBase` stands for a single server without a name. */
+export function apiServers(): readonly ApiConfig[] {
+  return config.apis ?? [{ id: "default", label: "", base: config.apiBase ?? "/api" }];
+}
 
 /** Read `/config.json`; if it is missing or invalid, say why and keep the bundled copy. */
 export async function loadConfig(fetcher: typeof fetch = fetch): Promise<void> {

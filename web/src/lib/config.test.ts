@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import bundled from "../../public/config/config.json";
-import { config, loadConfig, parseConfig } from "./config";
+import { apiServers, config, loadConfig, parseConfig } from "./config";
 
 const good = {
   apiBase: "/api",
@@ -52,6 +52,48 @@ describe("parseConfig", () => {
       expect(parseConfig({ ...good, idleDefragSeconds: bad })).toEqual({
         errors: ["idleDefragSeconds must be a number from 0 to 86400"],
       });
+  });
+});
+
+describe("several API servers", () => {
+  const apis = [
+    { id: "python", label: "Python", base: "/api" },
+    { id: "rust", label: "Rust", base: "/api-rust" },
+  ];
+  const { apiBase: _, ...rest } = good;
+  const [first, second] = good.levels;
+
+  it("accepts apis instead of apiBase, and a server per level", () => {
+    const levels = [first, { ...second, api: "rust", overrides: {} }];
+    expect(parseConfig({ ...rest, apis, levels })).toEqual({
+      config: { ...rest, apis, levels, idleDefragSeconds: 30 },
+    });
+  });
+
+  it("names every problem", () => {
+    const errorsOf = (raw: object) => {
+      const parsed = parseConfig(raw);
+      return "errors" in parsed ? parsed.errors : [];
+    };
+    expect(errorsOf({ ...good, apis })).toEqual(["apiBase and apis cannot be used together"]);
+    expect(errorsOf({ ...rest, apis: [] })).toEqual(["apis must be a non-empty array"]);
+    expect(errorsOf({ ...rest, apis: [1, { id: "a/b", label: "", base: "" }, apis[0], apis[0]] })).toEqual([
+      "apis[0] is not an object",
+      "apis[1].id must be letters, digits, _ or -",
+      "apis[1].label must be a non-empty string",
+      "apis[1].base must be a non-empty string",
+      'apis[3].id "python" is used twice',
+    ]);
+    const unknown = [first, { ...second, api: "java" }];
+    expect(errorsOf({ ...rest, apis, levels: unknown })).toEqual(["levels[1].api must be the id of one of the apis"]);
+    expect(errorsOf({ ...good, levels: unknown })).toEqual(["levels[1].api must be the id of one of the apis"]);
+  });
+
+  it("lists the servers of either form", async () => {
+    await loadConfig(async () => new Response(JSON.stringify({ ...rest, apis })));
+    expect(apiServers()).toEqual(apis);
+    await loadConfig(async () => new Response(JSON.stringify({ ...good, apiBase: "/elsewhere" })));
+    expect(apiServers()).toMatchObject([{ base: "/elsewhere" }]);
   });
 });
 

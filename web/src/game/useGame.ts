@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { ApiError, requestMove } from "../api/client";
-import { levelById } from "./levels";
+import { levelById, serverOf } from "./levels";
 import type { Cell } from "./rules";
 import { type GameSettings, gameReducer, initialState, isEngineTurn, modeOf, sideSettings, sideToMove } from "./state";
 
@@ -16,7 +16,7 @@ export type Speed = (typeof SPEEDS)[number];
 
 /**
  * Game state plus the engine loop: whenever an engine plays the side to
- * move, ask `POST /v1/move` for its move.  A new game or an undo aborts the
+ * move, ask its level's server (`POST /v1/move`) for its move.  A new game or an undo aborts the
  * request in flight (and the reducer drops any reply that still arrives).
  *
  * Engine vs engine plays itself; it can be paused, advanced one move at a
@@ -55,7 +55,10 @@ export function useGame(initial: GameSettings) {
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
       setEngine({ kind: "thinking", since: Date.now() });
-      requestMove({ grid, sideToMove: side, brain: preset.brain, overrides: preset.overrides }, controller.signal)
+      requestMove(
+        { apiBase: serverOf(preset).base, grid, sideToMove: side, brain: preset.brain, overrides: preset.overrides },
+        controller.signal,
+      )
         .then((move) => {
           if (paused) setSteps((n) => Math.max(0, n - 1));
           dispatch({

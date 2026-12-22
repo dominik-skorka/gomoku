@@ -1,15 +1,29 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { useEffect, useRef, useState } from "react";
-import { api } from "../api/client";
+import { apiClient } from "../api/client";
 import type { components } from "../api/schema";
-import { exportConfig, type Level, levelChanges, resetAllLevels, setLevelChange, useLevels } from "../game/levels";
-import { config } from "../lib/config";
+import {
+  exportConfig,
+  type Level,
+  levelChanges,
+  resetAllLevels,
+  serverOf,
+  setLevelChange,
+  useLevels,
+} from "../game/levels";
+import { type ApiConfig, apiServers, config } from "../lib/config";
 import { t } from "../lib/i18n";
 import { InfoTip } from "./InfoTip";
 import { Button } from "./ui";
 
 type BrainInfo = components["schemas"]["BrainInfo"];
+
+/** A server and its engines; undefined while they are unknown. */
+interface ServerEngines {
+  readonly server: ApiConfig;
+  readonly brains: readonly BrainInfo[] | undefined;
+}
 
 interface Field {
   /** Path from the top of the settings, e.g. ["threats", "own", "fours"]. */
@@ -257,18 +271,41 @@ function ParamInput({
   );
 }
 
-function LevelEditor({ level, brains }: { level: Level; brains: readonly BrainInfo[] }) {
-  const brain = brains.find((b) => b.name === level.brain);
+function LevelEditor({ level, engines }: { level: Level; engines: readonly ServerEngines[] }) {
+  const own = serverOf(level);
+  const ownBrains = engines.find((e) => e.server.id === own.id)?.brains;
+  const brain = ownBrains?.find((b) => b.name === level.brain);
   const groups = brain ? groupsOf(brain.settings_schema) : [];
   const changed = level.id in levelChanges();
-  const names = brains.map((b) => b.name);
-  if (!names.includes(level.brain)) names.unshift(level.brain); // a server alias the registry does not list
+  const several = engines.length > 1;
+  // Server ids have no "/", so the first one ends the id.
+  const optionValue = (server: ApiConfig, name: string) => (several ? `${server.id}/${name}` : name);
+  // With named servers a change says which one it is for, even if it is the only one.
+  const save = (api: string, brain: string, overrides: Record<string, unknown>) =>
+    setLevelChange(level.id, { ...(config.apis && { api }), brain, overrides });
+  const select = (value: string) => {
+    const slash = several ? value.indexOf("/") : -1;
+    save(several ? value.slice(0, slash) : own.id, value.slice(slash + 1), {});
+  };
+  const optionsOf = ({ server, brains = [] }: ServerEngines) => {
+    const names = brains.map((b) => b.name);
+    // A server alias the registry does not list, or a server that does not answer.
+    if (server.id === own.id && !names.includes(level.brain)) names.unshift(level.brain);
+    return names.map((n) => (
+      <option key={n} value={optionValue(server, n)}>
+        {n}
+      </option>
+    ));
+  };
   // What the server plays with for this brain, as the baseline overrides change.
   const server = useQuery({
-    queryKey: ["brain-settings", level.brain],
+    queryKey: ["brain-settings", own.id, level.brain],
+    // Not before its engines are known: from a server that is down it would
+    // fail too, and Retry, which asks for the engines, would not repeat it.
+    enabled: ownBrains !== undefined,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await api.GET("/v1/brains/{name}/settings", {
+      const { data, error } = await apiClient(own.base).GET("/v1/brains/{name}/settings", {
         params: { path: { name: level.brain } },
       });
       if (!data) throw new Error(JSON.stringify(error));
@@ -298,7 +335,7 @@ function LevelEditor({ level, brains }: { level: Level; brains: readonly BrainIn
       if (same(group, server.data?.[top])) delete overrides[top];
       else overrides[top] = group;
     }
-    setLevelChange(level.id, { brain: level.brain, overrides });
+    save(own.id, level.brain, overrides);
   };
 
   const input = (f: Field) => {
@@ -325,23 +362,34 @@ function LevelEditor({ level, brains }: { level: Level; brains: readonly BrainIn
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-[minmax(0,1fr)_7rem_1.75rem] items-center gap-x-2 px-1.5 sm:grid-cols-[minmax(0,1fr)_8.5rem_1.75rem]">
-        <label htmlFor="level-brain" className="text-sm font-semibold">
-          {t.engineLabel}
-        </label>
+        <div className="min-w-0">
+          <label htmlFor="level-brain" className="text-sm font-semibold">
+            {t.engineLabel}
+          </label>
+          {/* A closed list shows the engine's name only, not its group. */}
+          {several && (
+            <span data-testid="level-server" className="block truncate text-xs text-muted">
+              {own.label}
+            </span>
+          )}
+        </div>
         <select
           id="level-brain"
           className="h-9 rounded-lg border border-line bg-surface-strong px-2 text-sm"
-          value={level.brain}
-          onChange={(e) => setLevelChange(level.id, { brain: e.target.value, overrides: {} })}
+          value={optionValue(own, level.brain)}
+          onChange={(e) => select(e.target.value)}
         >
-          {names.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
+          {several
+            ? engines.map((e) => (
+                <optgroup key={e.server.id} label={e.server.label}>
+                  {optionsOf(e)}
+                </optgroup>
+              ))
+            : engines.map(optionsOf)}
         </select>
       </div>
-      {server.isError && <p className="px-1.5 text-xs text-muted">{t.serverValuesUnavailable}</p>}
+      {!ownBrains && <p className="px-1.5 text-xs text-muted">{t.parametersUnavailable}</p>}
+      {ownBrains && server.isError && <p className="px-1.5 text-xs text-muted">{t.serverValuesUnavailable}</p>}
       <div className="flex flex-col gap-1">{top.flatMap((g) => g.fields.map(input))}</div>
       {/* Nested settings need the server's values as their baseline. */}
       {server.data &&
@@ -379,8 +427,8 @@ function LevelEditor({ level, brains }: { level: Level; brains: readonly BrainIn
 }
 
 /**
- * Difficulty levels editor: engine and parameters per level, from the
- * engines' settings schemas (GET /v1/brains).  Changes are this browser's
+ * Difficulty levels editor: server, engine and parameters per level, from the
+ * engines' settings schemas (GET /v1/brains of every server).  Changes are this browser's
  * own (levels.ts); "Export" turns them into a config.json for everyone.
  */
 export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -388,16 +436,21 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
   const scrollRef = useRef<HTMLDivElement>(null);
   const levels = useLevels();
   const [selected, setSelected] = useState(config.defaultLevel);
-  const brains = useQuery({
-    queryKey: ["brains"],
-    enabled: open,
-    staleTime: Number.POSITIVE_INFINITY,
-    queryFn: async () => {
-      const { data, error } = await api.GET("/v1/brains");
-      if (!data) throw new Error(JSON.stringify(error));
-      return data.brains;
-    },
+  const servers = apiServers();
+  // One query per server, so one that is down does not hide the others' engines.
+  const queries = useQueries({
+    queries: servers.map((server) => ({
+      queryKey: ["brains", server.id],
+      enabled: open,
+      staleTime: Number.POSITIVE_INFINITY,
+      queryFn: async () => {
+        const { data, error } = await apiClient(server.base).GET("/v1/brains");
+        if (!data) throw new Error(JSON.stringify(error));
+        return data.brains;
+      },
+    })),
   });
+  const engines = servers.map((server, i) => ({ server, brains: queries[i]?.data }));
 
   useEffect(() => {
     const d = ref.current;
@@ -481,16 +534,31 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
           ))}
         </div>
 
-        {brains.isPending && <p className="text-sm text-muted">{t.loadingEngines}</p>}
-        {brains.isError && (
-          <div className="flex items-center gap-3 text-sm">
-            <span className="text-red-600 dark:text-red-400">{t.enginesUnavailable}</span>
-            <Button className="h-8 px-3" onClick={() => brains.refetch()}>
-              {t.retry}
-            </Button>
-          </div>
-        )}
-        {brains.data && level && <LevelEditor key={level.id} level={level} brains={brains.data} />}
+        {servers.map((server, i) => {
+          const query = queries[i];
+          const prefix = servers.length > 1 ? `${server.label}: ` : "";
+          if (query?.isPending)
+            return (
+              <p key={server.id} className="text-sm text-muted">
+                {prefix}
+                {t.loadingEngines}
+              </p>
+            );
+          if (query?.isError)
+            return (
+              <div key={server.id} className="flex items-center gap-3 text-sm">
+                <span className="text-red-600 dark:text-red-400">
+                  {prefix}
+                  {t.enginesUnavailable}
+                </span>
+                <Button className="h-8 px-3" onClick={() => query.refetch()}>
+                  {t.retry}
+                </Button>
+              </div>
+            );
+          return null;
+        })}
+        {level && engines.some((e) => e.brains) && <LevelEditor key={level.id} level={level} engines={engines} />}
       </div>
 
       {/* Footer outside the scrolling settings: it stays on screen and the scrollbar ends above it. */}

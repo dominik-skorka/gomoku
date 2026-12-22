@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultsOf, getPath, groupsOf, setPath } from "../components/LevelSettingsDialog";
-import { config } from "../lib/config";
-import { exportConfig, levelById, levelChanges, levels, resetAllLevels, setLevelChange } from "./levels";
+import { config, loadConfig } from "../lib/config";
+import { exportConfig, levelById, levelChanges, levels, resetAllLevels, serverOf, setLevelChange } from "./levels";
 
 describe("levels", () => {
   beforeEach(() => resetAllLevels());
@@ -29,6 +29,71 @@ describe("levels", () => {
 
   it("fall back to the default level for an unknown id", () => {
     expect(levelById("gone").id).toBe(config.defaultLevel);
+  });
+});
+
+describe("levels on several servers", () => {
+  const python = { id: "python", label: "Python", base: "/api" };
+  const rust = { id: "rust", label: "Rust", base: "/api-rust" };
+  const load = (apis: object[]) =>
+    loadConfig(
+      async () =>
+        new Response(
+          JSON.stringify({
+            apis,
+            defaultLevel: "a",
+            levels: [
+              { id: "a", brain: "alphabeta", overrides: {}, typicalSeconds: 1 },
+              { id: "b", api: apis.length > 1 ? "rust" : undefined, brain: "alphabeta", typicalSeconds: 1 },
+            ],
+          }),
+        ),
+    );
+
+  beforeAll(() => load([python, rust]));
+  beforeEach(() => resetAllLevels());
+  afterAll(async () => {
+    resetAllLevels();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await loadConfig(async () => new Response("", { status: 404 })); // back to the bundled one
+    warn.mockRestore();
+  });
+
+  it("play on their server, the first one unless they name another", () => {
+    expect(levels().map((l) => serverOf(l).id)).toEqual(["python", "rust"]);
+    setLevelChange("a", { api: "rust", brain: "alphabeta", overrides: {} });
+    expect(serverOf(levelById("a"))).toEqual(rust);
+    expect(JSON.parse(exportConfig())).toMatchObject({ apis: [python, rust], levels: [{ api: "rust" }, {}] });
+  });
+
+  it("count the server when deciding whether a level is changed", () => {
+    setLevelChange("a", { api: "rust", brain: "alphabeta", overrides: {} });
+    expect(levelChanges()).toHaveProperty("a");
+    setLevelChange("a", { api: "python", brain: "alphabeta", overrides: {} });
+    expect(levelChanges()).toEqual({});
+  });
+
+  it("keep a change saved before there were several servers on the first one", () => {
+    setLevelChange("b", { brain: "threat", overrides: {} });
+    expect(levelById("b")).toMatchObject({ brain: "threat" });
+    expect(serverOf(levelById("b"))).toEqual(python);
+  });
+
+  it("ignore a change for a server the configuration no longer has", async () => {
+    setLevelChange("a", { api: "rust", brain: "threat", overrides: {} });
+    await load([python]);
+    expect(levelChanges()).toEqual({});
+    expect(levelById("a")).toMatchObject({ brain: "alphabeta" });
+    await load([python, rust]);
+    expect(levelById("a")).toMatchObject({ api: "rust", brain: "threat" });
+  });
+
+  it("survive a reload with their server", async () => {
+    setLevelChange("a", { api: "rust", brain: "threat", overrides: {} });
+    vi.resetModules();
+    const fresh = await import("./levels");
+    fresh.setLevelChange("b", { brain: "threat", overrides: {} }); // saves what was read
+    expect(JSON.parse(localStorage.getItem("gomoku.levels") ?? "{}")).toMatchObject({ a: { api: "rust" } });
   });
 });
 

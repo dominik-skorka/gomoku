@@ -650,6 +650,216 @@ test("level settings: the scrollbar stays inside the rounded window, between tit
   expect((titleBox?.y ?? Number.NaN) + (titleBox?.height ?? Number.NaN)).toBeLessThanOrEqual(layout.scrollerTop);
 });
 
+// --- Several API servers (#243) ---------------------------------------------
+
+/** Python has mcts and plays alphabeta at depth 4; Rust has no mcts and plays it at depth 6. */
+async function stubTwoServers(page: Page) {
+  await page.route("**/config.json", (route) =>
+    route.fulfill({
+      json: {
+        apis: [
+          { id: "python", label: "Python", base: "/api" },
+          { id: "rust", label: "Rust", base: "/api-rust" },
+        ],
+        defaultLevel: "medium",
+        levels: [
+          { id: "medium", brain: "alphabeta", overrides: { depth: 2 }, typicalSeconds: 0 },
+          { id: "hard", brain: "alphabeta", overrides: {}, typicalSeconds: 0 },
+        ],
+      },
+    }),
+  );
+  await stubBrains(page);
+  const python = await stubEngine(page, [
+    [0, 0],
+    [0, 2],
+    [0, 4],
+    [0, 6],
+  ]);
+  const alphabeta = BRAINS.brains.filter((b) => b.name === "alphabeta");
+  await page.route("**/api-rust/v1/brains", (route) => route.fulfill({ json: { brains: alphabeta } }));
+  await page.route("**/api-rust/v1/brains/*/settings", (route) =>
+    route.fulfill({ json: { name: "alphabeta", type: "alphabeta", settings: { depth: 6, lmr: true } } }),
+  );
+  const rust: unknown[] = [];
+  await page.route("**/api-rust/v1/move", async (route) => {
+    const move = { row: 2, col: 2 * rust.length, position: "" };
+    rust.push(route.request().postDataJSON());
+    await route.fulfill({ json: { move, brain: "stub", diagnostics: null } });
+  });
+  return { python, rust };
+}
+
+async function openLevel(page: Page, name: RegExp) {
+  await page.getByRole("button", { name: "Difficulty levels" }).click();
+  const dialog = page.getByRole("dialog", { name: "Difficulty levels" });
+  await dialog.getByRole("tab", { name }).click();
+  return dialog;
+}
+
+test("several servers: the same engine from each plays in one game", async ({ page }) => {
+  const { python, rust } = await stubTwoServers(page);
+  await page.goto("/");
+  const dialog = await openLevel(page, /Hard/);
+  const engine = dialog.getByLabel("Algorithm");
+  await expect(engine.locator("optgroup")).toHaveCount(2);
+  await expect(engine.locator('optgroup[label="Python"] option')).toHaveText(["negamax", "alphabeta", "threat"]);
+  await expect(engine.locator('optgroup[label="Rust"] option')).toHaveText(["alphabeta"]);
+
+  // Each server's own values, although the engine has the same name.
+  await expect(engine).toHaveValue("python/alphabeta");
+  await expect(dialog.getByTestId("level-server")).toHaveText("Python");
+  await expect(dialog.locator("#param-depth")).toHaveValue("4");
+  await engine.selectOption("rust/alphabeta");
+  await expect(dialog.getByTestId("level-server")).toHaveText("Rust");
+  await expect(dialog.locator("#param-depth")).toHaveValue("6");
+  await expect(dialog.getByTestId("param-depth")).not.toHaveAttribute("data-changed");
+  await expect(dialog.getByRole("tab", { name: /Hard/ })).toContainText("edited here");
+  await dialog.locator("#param-depth").fill("5");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.reload(); // the choice is saved in this browser
+
+  await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
+  const newGame = page.getByRole("dialog");
+  for (const [colour, level] of [
+    [/Black/, "Medium"],
+    [/White/, "Hard"],
+  ] as const) {
+    const side = newGame.getByRole("group", { name: colour });
+    await side.getByText("Computer", { exact: true }).click();
+    await side.getByText(level, { exact: true }).click();
+  }
+  await newGame.getByRole("button", { name: "Start" }).click();
+  await expect(bar(page, "black")).toContainText("Computer · Medium · alphabeta (Python)");
+  await expect(bar(page, "white")).toContainText("Computer · Hard · alphabeta (Rust)");
+  // The page does not grow wider than the screen, and even on a small phone
+  // the server stays readable; the name and the engine before it may be cut.
+  const viewport = page.viewportSize();
+  for (const width of [viewport?.width ?? 0, 320]) {
+    await page.setViewportSize({ width, height: viewport?.height ?? 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    for (const [colour, server] of [
+      ["black", "(Python)"],
+      ["white", "(Rust)"],
+    ] as const) {
+      const label = bar(page, colour).getByText(server);
+      // Less than a pixel too narrow already cuts the text, and scrollWidth is rounded.
+      const missing = await label.evaluate((e) => {
+        const text = document.createRange();
+        text.selectNodeContents(e);
+        return text.getBoundingClientRect().width - e.getBoundingClientRect().width;
+      });
+      expect(missing).toBeLessThan(0.01);
+    }
+  }
+  await page.setViewportSize(viewport ?? { width: 1280, height: 720 });
+
+  await expect.poll(() => rust.length).toBeGreaterThan(2);
+  await page.getByRole("button", { name: "Pause" }).filter({ visible: true }).click();
+  for (const r of python) expect(r).toMatchObject({ side_to_move: 1, brain_overrides: { depth: 2 } });
+  for (const r of rust) expect(r).toMatchObject({ side_to_move: 2, brain: "alphabeta", brain_overrides: { depth: 5 } });
+});
+
+test("several servers: one that is down does not block the other", async ({ page }) => {
+  const { python, rust } = await stubTwoServers(page);
+  let down = true;
+  await page.route("**/api-rust/**", (route) => (down ? route.fulfill({ status: 502, body: "{}" }) : route.fallback()));
+  await page.goto("/");
+  const dialog = await openLevel(page, /Hard/);
+  const engine = dialog.getByLabel("Algorithm");
+  await expect(engine.locator('optgroup[label="Python"] option')).toHaveCount(3);
+  // The page asks a few times before it gives up.
+  const note = dialog.getByText("Rust: Could not load the algorithms from the server.");
+  await expect(note).toBeVisible({ timeout: 15_000 });
+  await engine.selectOption("python/negamax");
+  await expect(dialog.locator("#param-depth")).toHaveValue("3");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await startGame(page, "Computer", "Human"); // reloads the page; Medium plays on Python
+  await expect.poll(() => python.length).toBe(1);
+  expect(rust).toHaveLength(0);
+  // Naming the engine and its server keeps the bar on one line, as high as a human's.
+  const height = async (colour: "black" | "white") => (await bar(page, colour).boundingBox())?.height;
+  await expect(status(page)).toHaveText(/Your move/);
+  expect(await height("black")).toBe(await height("white"));
+
+  // Once it answers, Retry brings its engines.
+  await openLevel(page, /Hard/);
+  await expect(note).toBeVisible({ timeout: 15_000 });
+  down = false;
+  await dialog.getByRole("button", { name: "Retry" }).click();
+  await expect(engine.locator('optgroup[label="Rust"] option')).toHaveText(["alphabeta"]);
+  await expect(note).toHaveCount(0);
+});
+
+test("several servers: a level whose server is down stays on it and says so", async ({ page }) => {
+  const { python } = await stubTwoServers(page);
+  let down = true;
+  await page.route("**/api-rust/**", (route) => (down ? route.fulfill({ status: 502, body: "{}" }) : route.fallback()));
+  await page.goto("/");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "gomoku.levels",
+      JSON.stringify({ medium: { api: "rust", brain: "alphabeta", overrides: {} } }),
+    ),
+  );
+  await page.reload();
+  const dialog = await openLevel(page, /Medium/);
+  await expect(dialog.getByLabel("Algorithm")).toHaveValue("rust/alphabeta");
+  await expect(dialog.getByText("The parameters cannot be shown until this level's server answers.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "gomoku.settings",
+      JSON.stringify({
+        size: 15,
+        winLength: 5,
+        black: { kind: "engine", preset: "medium" },
+        white: { kind: "human", preset: "medium" },
+      }),
+    ),
+  );
+  await page.reload();
+  await startDefault(page);
+  await expect(bar(page, "black").getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(bar(page, "black")).toContainText("alphabeta (Rust)");
+  expect(python).toHaveLength(0);
+
+  // Once the server answers, Retry brings the level's values too, not only the engines.
+  await openLevel(page, /Medium/);
+  await expect(dialog.getByRole("button", { name: "Retry" })).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(1000); // whatever else was asked meanwhile has failed as well
+  down = false;
+  await dialog.getByRole("button", { name: "Retry" }).click();
+  await expect(dialog.locator("#param-depth")).toHaveValue("6");
+  await expect(dialog.getByText(/default values could not be loaded/)).toHaveCount(0);
+});
+
+test("a single named server: looks as before, but a change is saved with its server", async ({ page }) => {
+  await stubTwoServers(page);
+  await page.route("**/config.json", (route) =>
+    route.fulfill({
+      json: {
+        apis: [{ id: "python", label: "Python", base: "/api" }],
+        defaultLevel: "hard",
+        levels: [{ id: "hard", brain: "alphabeta", overrides: {}, typicalSeconds: 0 }],
+      },
+    }),
+  );
+  await page.goto("/");
+  const dialog = await openLevel(page, /Hard/);
+  await dialog.getByLabel("Algorithm").selectOption("negamax");
+  await expect(dialog.locator("optgroup")).toHaveCount(0);
+  await expect(dialog.getByTestId("level-server")).toHaveCount(0);
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("gomoku.levels") ?? "{}"));
+  // So a second server listed before it later does not take the level over.
+  expect(await saved()).toEqual({ hard: { api: "python", brain: "negamax", overrides: {} } });
+  await dialog.locator("#param-depth").fill("5");
+  expect(await saved()).toEqual({ hard: { api: "python", brain: "negamax", overrides: { depth: 5 } } });
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await startGame(page, "Human", "Computer");
+  await expect(bar(page, "white")).not.toContainText("Python");
+});
+
 // --- Idle disk defragmenter (#120) ---------------------------------------
 
 const defragPanel = (page: Page) => page.getByTestId("defrag-panel");
