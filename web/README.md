@@ -32,20 +32,11 @@ are the fallback. Levels can also be tuned per browser from the gear icon;
 
 ## Two API servers
 
-A `config.json` can list several servers with the same API, such as this
+`public/config/config.json` lists two servers with the same API: this
 repository's and the Rust one of
 [gomoku-rs](https://github.com/dominik-skorka/gomoku-rs). The level settings
-then offer the algorithms of each, and two of them can play one game. To try
-it, replace `apiBase` in `public/config/config.json` with:
-
-```json
-"apis": [
-  { "id": "python", "label": "Python", "base": "/api" },
-  { "id": "rust", "label": "Rust", "base": "/api-rust" }
-],
-```
-
-and run, each in its own terminal:
+offer the algorithms of each, and two of them can play one game. For
+development run each in its own terminal:
 
 ```bash
 uv run gomoku-api                                 # in this repository, port 8000
@@ -59,8 +50,10 @@ cargo run --release -p gomoku-api -- --port 8001  # in gomoku-rs
 pnpm dev                                          # in web/
 ```
 
-`API_TARGET` and `API_RUST_TARGET` name other addresses. A level plays on the
-first server unless it has an `api` with the id of another. See ADR-8 in
+Without the Rust server everything else works; the level settings only say
+that it could not be reached. `API_TARGET` and `API_RUST_TARGET` name other
+addresses. A level plays on the first server unless it has an `api` with the id
+of another. See ADR-8 in
 [docs/WEB_ARCHITECTURE.md](../docs/WEB_ARCHITECTURE.md).
 
 ## API contract

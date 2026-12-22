@@ -1,5 +1,9 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 
+// The shipped config.json also names a Rust server.  Unless a test answers for
+// it, it is down: no test may reach one that happens to run on this machine.
+test.beforeEach(({ page }) => page.route("**/api-rust/**", (route) => route.fulfill({ status: 502, body: "{}" })));
+
 /** Engine stub: answers each move request with the next cell of `cells`. */
 async function stubEngine(page: Page, cells: [number, number][]) {
   const requests: unknown[] = [];
@@ -441,6 +445,11 @@ async function stubBrains(page: Page) {
 }
 
 test("level settings: show the server's values, mark and send changes, restore them", async ({ page }) => {
+  // The shipped levels on one server; for several see below.
+  await page.route("**/config.json", async (route) => {
+    const { apis: _, ...shipped } = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...shipped, apiBase: "/api" } });
+  });
   await stubBrains(page);
   const requests = await stubEngine(page, [
     [0, 0],

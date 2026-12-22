@@ -54,7 +54,11 @@ uv run gomoku playback recordings/gomoku_20260405_143012.json
 docker compose up --build
 ```
 
-Open <http://localhost:8080>.  See [docs/WEB_ARCHITECTURE.md](docs/WEB_ARCHITECTURE.md)
+Open <http://localhost:8080>.  The site runs two engine servers: this
+repository's and the Rust port,
+[gomoku-rs](https://github.com/dominik-skorka/gomoku-rs), which Docker builds
+from GitHub.  The button "Difficulty levels" chooses the engine of each level
+from either, so they can also play each other.  See [docs/WEB_ARCHITECTURE.md](docs/WEB_ARCHITECTURE.md)
 for how the website is built and run.
 
 ![Gomoku in the browser — computer vs computer](assets/web_game.png)
