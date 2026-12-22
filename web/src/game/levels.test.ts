@@ -67,19 +67,33 @@ describe("settings form", () => {
       properties: {
         depth: { type: "integer", default: 4 },
         evaluator,
+        move_generator: { $ref: "#/$defs/MoveGeneratorName", default: "radius" },
         fallback: { anyOf: [{ $ref: "#/$defs/AB" }, { type: "null" }], default: null },
       },
       $defs: {
-        EvaluatorName: { type: "string" },
-        AB: { properties: { evaluator } },
+        EvaluatorName: { type: "string", description: "A name, for developers." },
+        MoveGeneratorName: { type: "string" },
+        AB: { properties: { evaluator }, description: "Settings, for developers." },
       },
     };
     const field = { key: "evaluator", type: "string", description: "Static evaluation." };
     expect(groupsOf(named)).toMatchObject([
-      { path: [], fields: [{ key: "depth" }, { ...field, path: ["evaluator"] }] },
-      { path: ["fallback"], fields: [{ ...field, path: ["fallback", "evaluator"] }] },
+      {
+        path: [],
+        fields: [
+          { key: "depth" },
+          { ...field, path: ["evaluator"] },
+          { key: "move_generator", type: "string", description: undefined },
+        ],
+      },
+      { path: ["fallback"], description: undefined, fields: [{ ...field, path: ["fallback", "evaluator"] }] },
     ]);
-    expect(defaultsOf(named)).toEqual({ depth: 4, evaluator: "pattern", fallback: { evaluator: "pattern" } });
+    expect(defaultsOf(named)).toEqual({
+      depth: 4,
+      evaluator: "pattern",
+      move_generator: "radius",
+      fallback: { evaluator: "pattern" },
+    });
   });
 
   it("builds the schema defaults, nested ones included", () => {

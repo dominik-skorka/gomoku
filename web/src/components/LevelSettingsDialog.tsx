@@ -55,10 +55,9 @@ export function groupsOf(schema: Schema): Group[] {
     const fields: Field[] = [];
     const nested: [Schema, string, string | undefined][] = [];
     for (const [key, property] of Object.entries((node.properties ?? {}) as Record<string, Schema>)) {
-      // What stands beside a `$ref`, such as the description, goes first.
-      const p = { ...resolve(property, defs), ...property };
+      const p = resolve(property, defs);
       const type = p.type;
-      const desc = typeof p.description === "string" ? p.description : undefined;
+      const desc = typeof property.description === "string" ? property.description : undefined;
       if (type === "integer" || type === "number" || type === "boolean" || type === "string") {
         fields.push({
           path: [...path, key],
@@ -69,7 +68,7 @@ export function groupsOf(schema: Schema): Group[] {
           description: desc,
         });
       } else {
-        const obj = objectSchema(p, defs);
+        const obj = objectSchema(property, defs);
         if (obj && depth < 4) nested.push([obj, key, desc]);
       }
     }
