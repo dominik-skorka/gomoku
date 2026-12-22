@@ -279,7 +279,8 @@ sends it.  The Rust server believes it only from private networks
 (`GOMOKU_API__TRUSTED_PROXIES` in `compose.yaml`): if Docker is set up to use
 other addresses, add them, or all players share one limit.  Another proxy in
 front of the edge needs `trusted_proxies` in the Caddyfile; keep it to that
-proxy's address.
+proxy's address, and if the address is public, add it to the Rust server's
+list too.
 
 ### ADR-4: TypeScript types generated from OpenAPI
 
@@ -346,7 +347,8 @@ instead:
 GOMOKU_RS_CONTEXT=../gomoku-rs docker compose up --build
 ```
 
-To take a newer engine, change the commit in `compose.yaml`.
+To take a newer engine, change the commit in `compose.yaml` and build again
+(see [Operating](#operating)).
 
 For frontend development with hot reload, run the API (from source or in
 its container) and Vite separately:
@@ -402,11 +404,13 @@ shared limit would need Redis.
 | Logs of one component | `docker compose logs -f api` |
 | Restart one component | `docker compose restart api` |
 | Upgrade only the web UI | `docker compose up -d --build web` |
+| Update the Rust engine, after changing its commit in `compose.yaml` or `GOMOKU_RS_CONTEXT` | `docker compose up -d --build api-rust` |
+| Run without the Rust engine | `docker compose stop api-rust` |
 | Run three engine replicas | `docker compose up -d --scale api=3` |
 
 ### Building behind a TLS-intercepting proxy
 
-Both Dockerfiles accept an optional extra CA certificate as a build secret:
+All Dockerfiles, also that of gomoku-rs, accept an optional extra CA certificate as a build secret:
 
 ```bash
 docker build --secret id=extra_ca,src=/path/to/ca.pem -f packages/gomoku-fastapi/Dockerfile .
