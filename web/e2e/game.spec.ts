@@ -379,7 +379,9 @@ const BRAINS = {
         properties: {
           depth: { type: "integer", minimum: 1, maximum: 10, default: 4 },
           lmr: { type: "boolean", default: false, description: "Late move reductions." },
+          evaluator: { $ref: "#/$defs/EvaluatorName", default: "pattern", description: "Static evaluation." },
         },
+        $defs: { EvaluatorName: { type: "string" } },
       },
     },
     {
@@ -423,7 +425,7 @@ test("config.json decides the levels and what each sends to the engine", async (
 
 const SERVER_SETTINGS: Record<string, Record<string, unknown>> = {
   negamax: { depth: 3 },
-  alphabeta: { depth: 4, lmr: false },
+  alphabeta: { depth: 4, lmr: false, evaluator: "pattern" },
   threat: {
     pns_time_s: 5,
     threats: { own: { fours: true, threes: true }, defence: { block_fours: true } },
@@ -502,6 +504,29 @@ test("level settings: show the server's values, mark and send changes, restore t
   await dialog.getByRole("tab", { name: /Easy/ }).click();
   await expect(dialog.getByLabel("Algorithm")).toHaveValue("negamax");
   await expect(dialog.locator("#param-depth")).toHaveValue("2");
+});
+
+test("level settings: a setting of a named string type is a text field", async ({ page }) => {
+  await stubBrains(page);
+  const requests = await stubEngine(page, [[0, 0]]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Difficulty levels" }).click();
+  const dialog = page.getByRole("dialog", { name: "Difficulty levels" });
+  await dialog.getByRole("tab", { name: /Hard/ }).click();
+  await expect(dialog.locator("#param-evaluator")).toHaveValue("pattern");
+  await expect(dialog.getByTestId("group-evaluator")).toHaveCount(0);
+  await dialog.locator("#param-evaluator").fill("pattern_open3");
+  await expect(dialog.getByTestId("param-evaluator")).toHaveAttribute("data-changed", "true");
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
+  const newGame = page.getByRole("dialog");
+  await newGame.getByRole("group", { name: /Black/ }).getByText("Computer", { exact: true }).click();
+  await newGame.getByRole("group", { name: /Black/ }).getByText("Hard", { exact: true }).click();
+  await newGame.getByRole("group", { name: /White/ }).getByText("Human", { exact: true }).click();
+  await newGame.getByRole("button", { name: "Start" }).click();
+  await expect.poll(() => requests.length).toBeGreaterThan(0);
+  expect(requests.at(-1)).toMatchObject({ brain: "alphabeta", brain_overrides: { evaluator: "pattern_open3" } });
 });
 
 test("level settings: nested groups send the whole group with the change", async ({ page }) => {

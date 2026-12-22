@@ -31,25 +31,22 @@ export interface Group {
 
 type Schema = Record<string, unknown>;
 
+/** The schema a `$ref` points to; any other schema as it is. */
+function resolve(p: Schema, defs: Record<string, Schema>): Schema {
+  return typeof p.$ref === "string" ? (defs[p.$ref.split("/").at(-1) ?? ""] ?? p) : p;
+}
+
 /** The object schema behind a `$ref` or a nullable `anyOf: [$ref, null]`, if any. */
 function objectSchema(p: Schema, defs: Record<string, Schema>): Schema | null {
-  const ref = (s: Schema) => (typeof s.$ref === "string" ? (defs[s.$ref.split("/").at(-1) ?? ""] ?? null) : null);
-  if (p.properties) return p;
-  const direct = ref(p);
-  if (direct) return direct;
-  if (Array.isArray(p.anyOf)) {
-    for (const variant of p.anyOf as Schema[]) {
-      const r = ref(variant) ?? (variant.properties ? variant : null);
-      if (r) return r;
-    }
-  }
-  return null;
+  const variants = [p, ...(Array.isArray(p.anyOf) ? (p.anyOf as Schema[]) : [])];
+  return variants.map((v) => resolve(v, defs)).find((v) => v.properties) ?? null;
 }
 
 /**
  * The editable settings of a brain, from the JSON Schema GET /v1/brains
- * returns: scalar settings, and nested groups (`$ref`, nullable objects)
- * walked into, top level first.
+ * returns: scalar settings (also behind a `$ref`, which a named type gives),
+ * and nested groups (objects behind a `$ref`, nullable objects) walked into,
+ * top level first.
  */
 export function groupsOf(schema: Schema): Group[] {
   const defs = (schema.$defs ?? {}) as Record<string, Schema>;
@@ -57,9 +54,10 @@ export function groupsOf(schema: Schema): Group[] {
   const walk = (node: Schema, path: string[], description: string | undefined, depth: number) => {
     const fields: Field[] = [];
     const nested: [Schema, string, string | undefined][] = [];
-    for (const [key, p] of Object.entries((node.properties ?? {}) as Record<string, Schema>)) {
+    for (const [key, property] of Object.entries((node.properties ?? {}) as Record<string, Schema>)) {
+      const p = resolve(property, defs);
       const type = p.type;
-      const desc = typeof p.description === "string" ? p.description : undefined;
+      const desc = typeof property.description === "string" ? property.description : undefined;
       if (type === "integer" || type === "number" || type === "boolean" || type === "string") {
         fields.push({
           path: [...path, key],
@@ -70,7 +68,7 @@ export function groupsOf(schema: Schema): Group[] {
           description: desc,
         });
       } else {
-        const obj = objectSchema(p, defs);
+        const obj = objectSchema(property, defs);
         if (obj && depth < 4) nested.push([obj, key, desc]);
       }
     }
