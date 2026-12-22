@@ -76,6 +76,7 @@
   "serverValue": "Default",
   "useServerValue": "Restore the default",
   "serverValuesUnavailable": "The default values could not be loaded from the server; empty fields use them.",
+  "parametersUnavailable": "The parameters cannot be shown until this level's server answers.",
   "edited": "edited here",
   "about": "what is this?",
   "defragTitle": "Defragmenting Gomoku",

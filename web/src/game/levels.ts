@@ -1,15 +1,17 @@
 import { useSyncExternalStore } from "react";
-import { config, type LevelConfig } from "../lib/config";
+import { type ApiConfig, apiServers, config, type LevelConfig } from "../lib/config";
 
 /**
  * Difficulty levels in use: the configuration's levels (`config.json`) with
  * this browser's changes from the Level settings dialog on top.  The
  * changes are stored per browser (localStorage) and replace a level's
- * engine and parameters; "Restore defaults" drops them.
+ * server, engine and parameters; "Restore defaults" drops them.
  */
 export type Level = LevelConfig;
 
 export interface LevelChange {
+  /** The server's id; without it the first one, as in changes saved before there were several. */
+  readonly api?: string;
   readonly brain: string;
   readonly overrides: Readonly<Record<string, unknown>>;
 }
@@ -25,7 +27,11 @@ function readChanges(): Changes {
     for (const [id, c] of Object.entries(raw as Record<string, unknown>)) {
       const change = c as Partial<LevelChange> | null;
       if (change && typeof change.brain === "string" && typeof change.overrides === "object" && change.overrides) {
-        out[id] = { brain: change.brain, overrides: change.overrides };
+        out[id] = {
+          ...(typeof change.api === "string" && { api: change.api }),
+          brain: change.brain,
+          overrides: change.overrides,
+        };
       }
     }
     return out;
@@ -59,8 +65,20 @@ function save(next: Changes) {
   for (const l of listeners) l();
 }
 
+/** The server a level plays on. */
+export function serverOf(level: { readonly api?: string }): ApiConfig {
+  const servers = apiServers();
+  return servers.find((s) => s.id === level.api) ?? (servers[0] as ApiConfig);
+}
+
+/**
+ * This browser's changes.  Those that name a server the configuration no
+ * longer has are left out: the level plays as config.json says, not on
+ * another server unnoticed.
+ */
 export function levelChanges(): Changes {
-  return changes;
+  const known = (c: LevelChange) => c.api === undefined || apiServers().some((s) => s.id === c.api);
+  return Object.fromEntries(Object.entries(changes).filter(([, c]) => known(c)));
 }
 
 export function setLevelChange(id: string, change: LevelChange | null): void {
@@ -70,6 +88,7 @@ export function setLevelChange(id: string, change: LevelChange | null): void {
   const same =
     change !== null &&
     base !== undefined &&
+    serverOf(change).id === serverOf(base).id &&
     change.brain === base.brain &&
     JSON.stringify(sorted(change.overrides)) === JSON.stringify(sorted(base.overrides));
   if (change === null || same) delete next[id];
@@ -83,9 +102,10 @@ export function resetAllLevels(): void {
 
 /** The levels in use, in configuration order. */
 export function levels(): readonly Level[] {
+  const changed = levelChanges();
   return config.levels.map((l) => {
-    const c = changes[l.id];
-    return c ? { ...l, brain: c.brain, overrides: c.overrides } : l;
+    const c = changed[l.id];
+    return c ? { id: l.id, ...c, typicalSeconds: l.typicalSeconds } : l;
   });
 }
 

@@ -131,7 +131,7 @@ reads at start-up:
 
 | File (repository) | Served at | Holds |
 |---|---|---|
-| `web/public/config/config.json` | `/config/config.json` | `apiBase`, `defaultLevel`, `levels[]`: `id`, `brain`, `overrides`, `typicalSeconds` |
+| `web/public/config/config.json` | `/config/config.json` | `apiBase` or `apis[]` (ADR-8), `defaultLevel`, `levels[]`: `id`, `api`, `brain`, `overrides`, `typicalSeconds` |
 | `web/public/locales/en.json`, `pl.json` | `/locales/<lang>.json` | All UI texts; level names under `levels.<id>` |
 
 The API only receives what it always accepted: a `brain` name and
@@ -185,6 +185,62 @@ defaults: an override repeating it is accepted (the web sends whole
 nested groups), one changing it is a 422 `invalid_brain_overrides` naming
 the setting, checked before the brain and its file access are built.  The
 API does not publish them, so clients never learn the server's paths.
+
+### ADR-8: Several API servers, chosen per level
+
+**Context.** The Rust port ([gomoku-rs](https://github.com/dominik-skorka/gomoku-rs))
+serves the same `v1` API.  Players should be able to pick engines from both
+servers, also against each other in one game (#242).
+
+**Decision.** `config.json` may list several servers in `apis` instead of
+the one `apiBase`; a level names its server in `api`, and without it plays
+on the first:
+
+```json
+{
+  "apis": [
+    { "id": "python", "label": "Python", "base": "/api" },
+    { "id": "rust", "label": "Rust", "base": "/api-rust" }
+  ],
+  "defaultLevel": "hard",
+  "levels": [
+    { "id": "medium", "api": "rust", "brain": "alphabeta", "overrides": {}, "typicalSeconds": 1 },
+    { "id": "hard", "brain": "alphabeta", "overrides": {}, "typicalSeconds": 1 }
+  ]
+}
+```
+
+The level editor groups the algorithms by server and reads schemas and
+values from the level's own server.  Every move goes to the server of the
+level that plays; the game state is in the browser (ADR-1), so the servers
+need not know about each other.  With several servers the player bars name
+the engine and its server.  With one server nothing looks different.
+
+**Alternatives.**
+
+| Option | Why not |
+|---|---|
+| Choose the server per colour in the New game dialog | A level edited for one server may not exist on the other (`mcts` is Python only), and its parameters would be edited against one server's defaults |
+| A gateway that merges both servers' engines into one list | A new service, and engine names would need a prefix that the API does not know |
+| Fall back to the other server when one is down | The game would continue with another engine unnoticed |
+
+**Consequences.**
+
+- A duel of the same engine needs two levels, e.g. Medium on Rust and Hard
+  on Python.
+- A server that is down only hides its own engines; a level on it keeps its
+  server and shows the error with Retry.
+- Choosing another engine or server clears the level's parameters, because
+  defaults and ranges may differ.
+- A change saved in the browser before there were several servers plays on
+  the first one.  A change for a server that `config.json` no longer lists is
+  ignored.
+- The TypeScript types come from the Python server's OpenAPI document
+  (ADR-4).  The other server has to stay compatible with it.
+
+**Validation.** `web/e2e/game.spec.ts` ("several servers"): a stub per
+server, each with its own values; `config.test.ts` and `levels.test.ts` for
+the configuration and saved changes.
 
 ### ADR-2: A static SPA, not a server-rendered framework
 
@@ -279,7 +335,9 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build api
 cd web && pnpm install && pnpm dev
 ```
 
-Vite proxies `/api` to `127.0.0.1:8000` exactly as Caddy does in production.
+Vite proxies `/api` to `127.0.0.1:8000` exactly as Caddy does in production,
+and `/api-rust` to `127.0.0.1:8001` for a second server
+([web/README.md](../web/README.md#two-api-servers)).
 
 ### Configuration
 

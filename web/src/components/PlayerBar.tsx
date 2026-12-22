@@ -1,9 +1,10 @@
 import { clsx } from "clsx";
 import { useEffect, useState } from "react";
-import { levelById } from "../game/levels";
+import { levelById, serverOf } from "../game/levels";
 import { BLACK, type Player } from "../game/rules";
 import { clockMs, formatClock, type GameState, sideSettings, sideToMove, soleHuman, turnKind } from "../game/state";
 import type { EngineStatus } from "../game/useGame";
+import { apiServers } from "../lib/config";
 import { t } from "../lib/i18n";
 import { errorText } from "../lib/status";
 import { Button } from "./ui";
@@ -111,11 +112,11 @@ export function PlayerBar({
   const clock = clockMs(state, player, now, engineSince);
 
   const you = soleHuman(state.settings);
-  const name = isEngine
-    ? `${t.engineKind} · ${t.level(levelById(side.preset).id).label}`
-    : you === player
-      ? t.youName
-      : t.human;
+  const level = levelById(side.preset);
+  const name = isEngine ? `${t.engineKind} · ${t.level(level.id).label}` : you === player ? t.youName : t.human;
+
+  // The same engine can play on several servers: say which one this is.
+  const showServer = isEngine && apiServers().length > 1;
 
   const { outcome } = state;
   let badge: React.ReactNode = null;
@@ -152,7 +153,16 @@ export function PlayerBar({
     >
       <Avatar player={player} engine={isEngine} />
       <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5">
-        <span className="truncate text-sm font-semibold">{name}</span>
+        {/* On a narrow screen the name gives way first, then the engine, and the server last. */}
+        <span className="flex text-sm font-semibold">
+          <span className="min-w-0 shrink-30 truncate">{name}</span>
+          {showServer && (
+            <>
+              <span className="min-w-0 truncate whitespace-pre">{` · ${level.brain}`}</span>
+              <span className="max-w-full shrink-0 truncate whitespace-pre">{` (${serverOf(level).label})`}</span>
+            </>
+          )}
+        </span>
         {/* A 16 px line keeps name + badge within the bar's min height, so the
             bar (and the board below White's bar) does not move when a badge appears (#128). */}
         {badge && <div className="text-xs leading-4 text-muted">{badge}</div>}

@@ -1,4 +1,4 @@
-import createClient from "openapi-fetch";
+import createClient, { type Client } from "openapi-fetch";
 import type { Cell, Grid, Player } from "../game/rules";
 import type { components, paths } from "./schema";
 
@@ -7,16 +7,20 @@ import type { components, paths } from "./schema";
  * `web/openapi/v1.json` (`pnpm gen:api`), which CI keeps in sync with the
  * server, so an incompatible API change breaks the web build, not the game.
  *
- * The base URL comes from `apiBase` in config.json (`configureApi`, called
- * at start-up); the default `/api` is same-origin: Caddy (production) and
- * the Vite dev server both proxy it to the API, so no CORS is involved.
+ * There is one client per server (`apis` or `apiBase` in config.json).  The
+ * default `/api` is same-origin: Caddy (production) and the Vite dev server
+ * both proxy it to the API, so no CORS is involved.
  */
-export let api = createClient<paths>({ baseUrl: "/api" });
-
-/** Point the client at the API (`apiBase` from config.json). */
-export function configureApi(baseUrl: string): void {
-  api = createClient<paths>({ baseUrl });
+export function apiClient(base: string): Client<paths> {
+  let client = clients.get(base);
+  if (!client) {
+    client = createClient<paths>({ baseUrl: base });
+    clients.set(base, client);
+  }
+  return client;
 }
+
+const clients = new Map<string, Client<paths>>();
 
 export type ApiErrorKind = "rate_limited" | "unavailable" | "rejected";
 
@@ -43,6 +47,8 @@ export interface EngineMove {
 
 export async function requestMove(
   args: {
+    /** Base URL of the server that plays. */
+    apiBase: string;
     grid: Grid;
     sideToMove: Player;
     brain: string;
@@ -57,10 +63,12 @@ export async function requestMove(
     brain_overrides: args.overrides ?? null,
   };
   const started = performance.now();
-  const result = await api.POST("/v1/move", { body, signal }).catch((err: unknown) => {
-    if (signal?.aborted) throw err;
-    throw new ApiError("unavailable", undefined, "The game server cannot be reached.");
-  });
+  const result = await apiClient(args.apiBase)
+    .POST("/v1/move", { body, signal })
+    .catch((err: unknown) => {
+      if (signal?.aborted) throw err;
+      throw new ApiError("unavailable", undefined, "The game server cannot be reached.");
+    });
   const { data, response } = result;
   const requestId = response.headers.get("X-Request-ID");
   if (!data) {

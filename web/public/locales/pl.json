@@ -76,6 +76,7 @@
   "serverValue": "Domyślnie",
   "useServerValue": "Przywróć domyślną",
   "serverValuesUnavailable": "Nie udało się pobrać wartości domyślnych z serwera; puste pola ich używają.",
+  "parametersUnavailable": "Parametry będą widoczne, gdy serwer tego poziomu odpowie.",
   "edited": "edytowany",
   "about": "co to jest?",
   "defragTitle": "Defragmentacja Gomoku",

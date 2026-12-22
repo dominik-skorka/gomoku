@@ -13,7 +13,7 @@ import { ResignDialog } from "./components/ResignDialog";
 import { Button, Card } from "./components/ui";
 import { COLORS, type DefragAction, kindAt } from "./defrag/defrag";
 import { useDefrag, useIdle } from "./defrag/useDefrag";
-import { levelById } from "./game/levels";
+import { levelById, serverOf } from "./game/levels";
 import { BLACK, type Cell, WHITE } from "./game/rules";
 import { canResign, canUndo, type GameSettings, isHumanTurn, migrateSettings, replay, sideToMove } from "./game/state";
 import { useGame } from "./game/useGame";
@@ -191,6 +191,7 @@ export function App() {
     try {
       const preset = levelById(config.defaultLevel);
       const move = await requestMove({
+        apiBase: serverOf(preset).base,
         grid: state.grid,
         sideToMove: side,
         brain: preset.brain,
@@ -251,7 +252,7 @@ export function App() {
       </header>
 
       <main className="mx-auto grid w-full max-w-6xl flex-1 gap-4 px-4 py-4 sm:gap-6 sm:py-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <section className="flex flex-col items-center gap-3">
+        <section className="flex min-w-0 flex-col items-center gap-3">
           {/* What happens next, for screen readers; the player bars show it visually. */}
           <p className="sr-only" aria-live="polite" data-testid="game-status">
             {statusText(state, engine)}
