@@ -280,13 +280,13 @@ function LevelEditor({ level, engines }: { level: Level; engines: readonly Serve
   const several = engines.length > 1;
   // Server ids have no "/", so the first one ends the id.
   const optionValue = (server: ApiConfig, name: string) => (several ? `${server.id}/${name}` : name);
-  const select = (value: string) =>
-    setLevelChange(
-      level.id,
-      several
-        ? { api: value.slice(0, value.indexOf("/")), brain: value.slice(value.indexOf("/") + 1), overrides: {} }
-        : { brain: value, overrides: {} },
-    );
+  // With named servers a change says which one it is for, even if it is the only one.
+  const save = (api: string, brain: string, overrides: Record<string, unknown>) =>
+    setLevelChange(level.id, { ...(config.apis && { api }), brain, overrides });
+  const select = (value: string) => {
+    const slash = several ? value.indexOf("/") : -1;
+    save(several ? value.slice(0, slash) : own.id, value.slice(slash + 1), {});
+  };
   const optionsOf = ({ server, brains = [] }: ServerEngines) => {
     const names = brains.map((b) => b.name);
     // A server alias the registry does not list, or a server that does not answer.
@@ -300,6 +300,9 @@ function LevelEditor({ level, engines }: { level: Level; engines: readonly Serve
   // What the server plays with for this brain, as the baseline overrides change.
   const server = useQuery({
     queryKey: ["brain-settings", own.id, level.brain],
+    // Not before its engines are known: from a server that is down it would
+    // fail too, and Retry, which asks for the engines, would not repeat it.
+    enabled: ownBrains !== undefined,
     staleTime: 60_000,
     queryFn: async () => {
       const { data, error } = await apiClient(own.base).GET("/v1/brains/{name}/settings", {
@@ -332,7 +335,7 @@ function LevelEditor({ level, engines }: { level: Level; engines: readonly Serve
       if (same(group, server.data?.[top])) delete overrides[top];
       else overrides[top] = group;
     }
-    setLevelChange(level.id, { ...(several && { api: own.id }), brain: level.brain, overrides });
+    save(own.id, level.brain, overrides);
   };
 
   const input = (f: Field) => {

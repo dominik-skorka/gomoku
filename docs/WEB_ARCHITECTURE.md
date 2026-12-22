@@ -232,8 +232,9 @@ the engine and its server.  With one server nothing looks different.
   server and shows the error with Retry.
 - Choosing another engine or server clears the level's parameters, because
   defaults and ranges may differ.
-- A change saved in the browser before there were several servers plays on
-  the first one.  A change for a server that `config.json` no longer lists is
+- A change made in the page is saved with its server, so reordering `apis`
+  does not move it.  One saved under `apiBase` names none and plays on the
+  first server.  A change for a server that `config.json` no longer lists is
   ignored.
 - The TypeScript types come from the Python server's OpenAPI document
   (ADR-4).  The other server has to stay compatible with it.

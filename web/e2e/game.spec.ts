@@ -793,7 +793,8 @@ test("several servers: one that is down does not block the other", async ({ page
 
 test("several servers: a level whose server is down stays on it and says so", async ({ page }) => {
   const { python } = await stubTwoServers(page);
-  await page.route("**/api-rust/**", (route) => route.fulfill({ status: 502, body: "{}" }));
+  let down = true;
+  await page.route("**/api-rust/**", (route) => (down ? route.fulfill({ status: 502, body: "{}" }) : route.fallback()));
   await page.goto("/");
   await page.evaluate(() =>
     localStorage.setItem(
@@ -822,6 +823,41 @@ test("several servers: a level whose server is down stays on it and says so", as
   await expect(bar(page, "black").getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(bar(page, "black")).toContainText("alphabeta (Rust)");
   expect(python).toHaveLength(0);
+
+  // Once the server answers, Retry brings the level's values too, not only the engines.
+  await openLevel(page, /Medium/);
+  await expect(dialog.getByRole("button", { name: "Retry" })).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(1000); // whatever else was asked meanwhile has failed as well
+  down = false;
+  await dialog.getByRole("button", { name: "Retry" }).click();
+  await expect(dialog.locator("#param-depth")).toHaveValue("6");
+  await expect(dialog.getByText(/default values could not be loaded/)).toHaveCount(0);
+});
+
+test("a single named server: looks as before, but a change is saved with its server", async ({ page }) => {
+  await stubTwoServers(page);
+  await page.route("**/config.json", (route) =>
+    route.fulfill({
+      json: {
+        apis: [{ id: "python", label: "Python", base: "/api" }],
+        defaultLevel: "hard",
+        levels: [{ id: "hard", brain: "alphabeta", overrides: {}, typicalSeconds: 0 }],
+      },
+    }),
+  );
+  await page.goto("/");
+  const dialog = await openLevel(page, /Hard/);
+  await dialog.getByLabel("Algorithm").selectOption("negamax");
+  await expect(dialog.locator("optgroup")).toHaveCount(0);
+  await expect(dialog.getByTestId("level-server")).toHaveCount(0);
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("gomoku.levels") ?? "{}"));
+  // So a second server listed before it later does not take the level over.
+  expect(await saved()).toEqual({ hard: { api: "python", brain: "negamax", overrides: {} } });
+  await dialog.locator("#param-depth").fill("5");
+  expect(await saved()).toEqual({ hard: { api: "python", brain: "negamax", overrides: { depth: 5 } } });
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await startGame(page, "Human", "Computer");
+  await expect(bar(page, "white")).not.toContainText("Python");
 });
 
 // --- Idle disk defragmenter (#120) ---------------------------------------
