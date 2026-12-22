@@ -3,6 +3,9 @@
 # curl and the OpenAPI docs at /docs talk to the container directly.
 #
 #   docker compose -f compose.yaml -f compose.dev.yaml up --build api
+#
+# Add `api-rust` for the Rust API on http://localhost:8001, where the same
+# `pnpm dev` expects it.
 services:
   api:
     ports:
@@ -12,3 +15,9 @@ services:
       # Direct calls from the host bypass the proxy, so do not trust
       # X-Forwarded-For from them.
       FORWARDED_ALLOW_IPS: 127.0.0.1
+
+  api-rust:
+    ports:
+      - "127.0.0.1:8001:8000"
+    environment:
+      GOMOKU_API__TRUSTED_PROXIES: "[]"

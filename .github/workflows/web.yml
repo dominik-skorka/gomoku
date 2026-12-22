@@ -85,3 +85,10 @@ jobs:
           push: false
           cache-from: type=gha,scope=web
           cache-to: type=gha,scope=web,mode=max
+      - name: compose.yaml and the edge's Caddyfile are valid
+        run: |
+          docker compose -f compose.yaml -f compose.dev.yaml config --quiet
+          docker compose run --rm --no-deps edge caddy validate --config /etc/caddy/Caddyfile
+      # The commit of gomoku-rs that compose.yaml names.
+      - name: gomoku-api-rust
+        run: docker compose build api-rust

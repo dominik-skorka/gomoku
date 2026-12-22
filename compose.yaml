@@ -56,6 +56,31 @@ services:
     # No published port: only the edge can reach the engine (which is also
     # why the API may trust X-Forwarded-For).
 
+  # The same API in Rust (gomoku-rs); the page offers its engines beside those
+  # of `api` (web/public/config/config.json).
+  api-rust:
+    <<: *restart
+    build:
+      # Compose fetches this commit from GitHub.  To take a newer engine,
+      # change the commit; to build a local checkout, set the variable:
+      #   GOMOKU_RS_CONTEXT=../gomoku-rs docker compose up --build
+      context: ${GOMOKU_RS_CONTEXT:-https://github.com/dominik-skorka/gomoku-rs.git#9864228fd500934a3a7d03ea010cbbbb01c89cf6}
+      args:
+        VERSION: ${GOMOKU_RS_VERSION:-dev}
+    image: ${GOMOKU_REGISTRY:-ghcr.io/dominik-skorka}/gomoku-api-rust:${GOMOKU_RS_VERSION:-dev}
+    environment:
+      # The same limits as for `api`, counted by each server for itself.
+      GOMOKU_API__RATE_LIMIT_DEFAULT: ${GOMOKU_RATE_LIMIT_DEFAULT:-240/minute}
+      GOMOKU_API__RATE_LIMIT_COMPUTE: ${GOMOKU_RATE_LIMIT_COMPUTE:-60/minute}
+      GOMOKU_API__MAX_TIME_LIMIT_S: ${GOMOKU_MAX_TIME_LIMIT_S:-10}
+      # The edge names the client in X-Forwarded-For and replaces what a
+      # client sent.  Its address is one of these private networks, from
+      # which Docker takes its own.
+      GOMOKU_API__TRUSTED_PROXIES: '["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]'
+    labels:
+      autoheal: "true"
+    # No published port, as for `api`.
+
   web:
     <<: *restart
     build:
@@ -88,6 +113,10 @@ services:
     depends_on:
       api:
         condition: service_healthy
+      # Not `healthy`: without this server the site works, only without its
+      # engines.
+      api-rust:
+        condition: service_started
       web:
         condition: service_healthy
 

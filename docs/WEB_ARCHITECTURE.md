@@ -1,7 +1,8 @@
 # Web architecture
 
 How the Gomoku website is built, run and operated: the browser game in
-`web/`, the REST API in `packages/gomoku-fastapi`, and the containers in
+`web/`, the REST API in `packages/gomoku-fastapi`, the same API in Rust from
+[gomoku-rs](https://github.com/dominik-skorka/gomoku-rs), and the containers in
 `deploy/` and `compose.yaml`.  Work on the website is tracked in
 [issue #82](https://github.com/dominik-skorka/gomoku/issues/82).
 
@@ -10,7 +11,7 @@ How the Gomoku website is built, run and operated: the browser game in
 | Goal | How it is met |
 |---|---|
 | Runs on a laptop and on any host | One `compose.yaml`; the same images everywhere |
-| Modular, each part replaceable | Three images (`api`, `web`, `edge`), each rebuilt, upgraded and restarted alone |
+| Modular, each part replaceable | Four images (`api`, `api-rust`, `web`, `edge`), each rebuilt, upgraded and restarted alone |
 | Survives failures | Stateless API replicas; restart policies + healthchecks + autoheal; the proxy retries another replica |
 | Scales | `docker compose up --scale api=N`; the edge balances over every replica |
 | Modern look on phone, tablet and laptop | React 19 SPA, responsive layout, SVG board, light/dark theme |
@@ -29,22 +30,26 @@ flowchart LR
     W["web<br/>Caddy: static files"]
     A1["api #1<br/>FastAPI + brains"]
     A2["api #N"]
+    R["api-rust<br/>gomoku-rs: axum + brains"]
     H["autoheal"]
   end
   UI -- "HTTPS /" --> E
-  UI -- "HTTPS /api/v1/move" --> E
+  UI -- "HTTPS /api/v1/move<br/>/api-rust/v1/move" --> E
   E -- "/*" --> W
   E -- "/api/* (prefix stripped)" --> A1
   E -.-> A2
+  E -- "/api-rust/* (prefix stripped)" --> R
   H -. "restart if unhealthy" .-> A1
   H -.-> W
+  H -.-> R
 ```
 
 | Component | Image | Technology | Responsibility |
 |---|---|---|---|
 | `web` | `gomoku-web` | React 19, Vite 8, TypeScript 6, Tailwind CSS 4, Motion | The game UI; built once into static files served by Caddy |
 | `api` | `gomoku-api` | Python 3.14 free-threaded, FastAPI, uvicorn (`packages/gomoku-fastapi/Dockerfile`) | Asks a brain for a move (`POST /v1/move`); stateless; Numba kernels precompiled in the image |
-| `edge` | `caddy` | Caddy 2.11 | The only published port: TLS (automatic certificates), `/api` routing, load balancing, security headers |
+| `api-rust` | `gomoku-api-rust` | Rust, axum (`Dockerfile` of gomoku-rs at the commit named in `compose.yaml`) | The same API with the engines of the Rust port |
+| `edge` | `caddy` | Caddy 2.11 | The only published port: TLS (automatic certificates), `/api` and `/api-rust` routing, load balancing, security headers |
 | `autoheal` | `willfarrell/autoheal` | — | Restarts containers whose healthcheck turns `unhealthy` |
 
 Inside `web`, the start screen has an easter egg (#120): left idle for
@@ -190,7 +195,8 @@ API does not publish them, so clients never learn the server's paths.
 
 **Context.** The Rust port ([gomoku-rs](https://github.com/dominik-skorka/gomoku-rs))
 serves the same `v1` API.  Players should be able to pick engines from both
-servers, also against each other in one game (#242).
+servers, also against each other in one game (#242).  `compose.yaml` runs
+both, and the shipped `config.json` lists both (#244).
 
 **Decision.** `config.json` may list several servers in `apis` instead of
 the one `apiBase`; a level names its server in `api`, and without it plays
@@ -226,6 +232,11 @@ the engine and its server.  With one server nothing looks different.
 
 **Consequences.**
 
+- `compose.yaml` pins the commit of gomoku-rs, so its engines change only with
+  a change here.  Following its `main` would change them unnoticed; a
+  published image needs a registry (#111).
+- The edge does not wait for the Rust server to be healthy: the site works
+  without it.
 - A duel of the same engine needs two levels, e.g. Medium on Rust and Hard
   on Python.
 - A server that is down only hides its own engines; a level on it keeps its
@@ -254,12 +265,21 @@ an image tag.  React was chosen over Svelte for the size of its ecosystem.
 
 ### ADR-3: Same origin through an edge proxy
 
-**Decision.** Caddy serves the site and proxies `/api/*` to the API on the
-same origin; uvicorn runs with `--root-path /api`.
+**Decision.** Caddy serves the site and proxies `/api/*` to the API and
+`/api-rust/*` to the Rust API on the same origin; uvicorn runs with
+`--root-path /api`.
 
 **Why.** No CORS configuration, one certificate, one place for security
 headers.  Caddy obtains and renews TLS certificates by itself, so moving
 from the laptop (`SITE_ADDRESS=:80`) to a domain is one variable.
+
+**Client addresses.** Both APIs count their rate limits per client, whom the
+edge names in `X-Forwarded-For`.  Caddy replaces that header when a client
+sends it.  The Rust server believes it only from private networks
+(`GOMOKU_API__TRUSTED_PROXIES` in `compose.yaml`): if Docker is set up to use
+other addresses, add them, or all players share one limit.  Another proxy in
+front of the edge needs `trusted_proxies` in the Caddyfile; keep it to that
+proxy's address.
 
 ### ADR-4: TypeScript types generated from OpenAPI
 
@@ -275,7 +295,7 @@ pull request, never the game in production.  The API's own contract test
 
 **Decision.** One Compose file for the laptop and for a single host.
 
-**Why.** Three services do not justify a cluster's operating cost.  The
+**Why.** A few services do not justify a cluster's operating cost.  The
 images are plain OCI images, so moving to Kubernetes, Fly.io or Cloud Run
 later changes deployment files, not the application.
 
@@ -319,6 +339,15 @@ building:
 GOMOKU_PLUGINS=/plugins/greedy-brain docker compose up --build
 ```
 
+The Rust server is built from GitHub.  To use a local checkout of gomoku-rs
+instead:
+
+```bash
+GOMOKU_RS_CONTEXT=../gomoku-rs docker compose up --build
+```
+
+To take a newer engine, change the commit in `compose.yaml`.
+
 For frontend development with hot reload, run the API (from source or in
 its container) and Vite separately:
 
@@ -337,8 +366,9 @@ cd web && pnpm install && pnpm dev
 ```
 
 Vite proxies `/api` to `127.0.0.1:8000` exactly as Caddy does in production,
-and `/api-rust` to `127.0.0.1:8001` for a second server
-([web/README.md](../web/README.md#two-api-servers)).
+and `/api-rust` to `127.0.0.1:8001`.  Add `api-rust` to the `docker compose`
+command above to run the Rust server there; without it the page only lacks
+its engines ([web/README.md](../web/README.md#two-api-servers)).
 
 ### Configuration
 
@@ -346,11 +376,12 @@ and `/api-rust` to `127.0.0.1:8001` for a second server
 |---|---|---|
 | `HTTP_PORT` | `8080` | Port published on the host |
 | `SITE_ADDRESS` | `:80` | Caddy site address; a domain name enables automatic HTTPS |
-| `GOMOKU_RATE_LIMIT_DEFAULT` | `240/minute` | Per-IP limit on every API endpoint, per replica |
-| `GOMOKU_RATE_LIMIT_COMPUTE` | `60/minute` | Per-IP limit on `/v1/move`, per replica |
-| `GOMOKU_MAX_TIME_LIMIT_S` | `10` | Upper bound on a brain's think time per request |
+| `GOMOKU_RATE_LIMIT_DEFAULT` | `240/minute` | Per-IP limit on every endpoint of both APIs, per server and replica |
+| `GOMOKU_RATE_LIMIT_COMPUTE` | `60/minute` | Per-IP limit on `/v1/move` of both APIs, per server and replica |
+| `GOMOKU_MAX_TIME_LIMIT_S` | `10` | Upper bound on a brain's think time per request, both APIs |
+| `GOMOKU_RS_CONTEXT` | the pinned commit on GitHub | Source of the Rust server: a directory or a git URL |
 | `LOGFIRE_TOKEN` | empty | Ship traces to Logfire when set |
-| `GOMOKU_VERSION`, `GOMOKU_WEB_VERSION` | `dev` | Image tags to run |
+| `GOMOKU_VERSION`, `GOMOKU_WEB_VERSION`, `GOMOKU_RS_VERSION` | `dev` | Image tags to run |
 
 The web UI's own settings (API address, difficulty levels, the idle
 defragmenter's delay, texts) are in
