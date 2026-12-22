@@ -64,7 +64,7 @@ services:
       # Compose fetches this commit from GitHub.  To take a newer engine,
       # change the commit; to build a local checkout, set the variable:
       #   GOMOKU_RS_CONTEXT=../gomoku-rs docker compose up --build
-      context: ${GOMOKU_RS_CONTEXT:-https://github.com/dominik-skorka/gomoku-rs.git#9864228fd500934a3a7d03ea010cbbbb01c89cf6}
+      context: ${GOMOKU_RS_CONTEXT:-https://github.com/dominik-skorka/gomoku-rs.git#6bfacc494e76cd76cf4cab94658c2fcf9e3be2c5}
       args:
         VERSION: ${GOMOKU_RS_VERSION:-dev}
     image: ${GOMOKU_REGISTRY:-ghcr.io/dominik-skorka}/gomoku-api-rust:${GOMOKU_RS_VERSION:-dev}
