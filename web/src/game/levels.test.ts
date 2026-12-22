@@ -60,6 +60,28 @@ describe("settings form", () => {
     expect(groups[0]?.fields[0]).toMatchObject({ type: "integer", min: 1, max: 10 });
   });
 
+  it("takes a reference to a string type for a field, not for a group", () => {
+    // What the server sends for a named type such as `type EvaluatorName = Annotated[str, ...]`.
+    const evaluator = { $ref: "#/$defs/EvaluatorName", default: "pattern", description: "Static evaluation." };
+    const named = {
+      properties: {
+        depth: { type: "integer", default: 4 },
+        evaluator,
+        fallback: { anyOf: [{ $ref: "#/$defs/AB" }, { type: "null" }], default: null },
+      },
+      $defs: {
+        EvaluatorName: { type: "string" },
+        AB: { properties: { evaluator } },
+      },
+    };
+    const field = { key: "evaluator", type: "string", description: "Static evaluation." };
+    expect(groupsOf(named)).toMatchObject([
+      { path: [], fields: [{ key: "depth" }, { ...field, path: ["evaluator"] }] },
+      { path: ["fallback"], fields: [{ ...field, path: ["fallback", "evaluator"] }] },
+    ]);
+    expect(defaultsOf(named)).toEqual({ depth: 4, evaluator: "pattern", fallback: { evaluator: "pattern" } });
+  });
+
   it("builds the schema defaults, nested ones included", () => {
     expect(defaultsOf(schema)).toEqual({
       depth: 4,
