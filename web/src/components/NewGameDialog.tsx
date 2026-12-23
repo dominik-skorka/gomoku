@@ -42,9 +42,9 @@ function SidePicker({
   const name = player === BLACK ? "black" : "white";
   const levels = useLevels();
   // The default level if the chosen one no longer exists.
-  const chosen = levelById(value.preset).id;
+  const chosen = levelById(value.preset);
   return (
-    <fieldset className="flex flex-col gap-2 rounded-2xl border border-line p-3">
+    <fieldset className="flex min-w-0 flex-col gap-2 rounded-2xl border border-line p-3">
       <legend className="flex items-center gap-2 px-1 text-sm font-semibold">
         <StoneIcon stone={player} />
         {player === BLACK ? t.black : t.white}
@@ -65,27 +65,25 @@ function SidePicker({
         ))}
       </div>
       {value.kind === "engine" && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label={t.difficulty}>
-          {levels.map((p) => {
-            const { label, description: desc } = levelText(p);
-            return (
-              <label
-                key={p.id}
-                className={clsx(option(chosen === p.id), "min-w-0 flex-col items-start gap-0 py-2")}
-                title={desc || label}
-              >
-                <input
-                  type="radio"
-                  name={`${name}-preset`}
-                  className="sr-only"
-                  checked={chosen === p.id}
-                  onChange={() => onChange({ ...value, preset: p.id })}
-                />
-                <span className="line-clamp-3 max-w-full text-sm font-semibold break-words">{label}</span>
-                <span className="max-w-full text-xs break-words tabular-nums text-muted">{levelHint(p)}</span>
-              </label>
-            );
-          })}
+        // A list stays one line high however many levels the player adds.
+        <div className="flex items-center gap-3 px-1">
+          <label htmlFor={`${name}-level`} className="text-sm font-semibold text-muted">
+            {t.difficulty}
+          </label>
+          <select
+            id={`${name}-level`}
+            // 16 px text: Safari on iPhone zooms the page into a smaller field.
+            className="h-11 min-w-0 flex-1 truncate rounded-xl border border-line bg-surface-strong px-3 text-base font-semibold"
+            value={chosen.id}
+            title={levelText(chosen).description}
+            onChange={(e) => onChange({ ...value, preset: e.target.value })}
+          >
+            {levels.map((l) => (
+              <option key={l.id} value={l.id}>
+                {`${levelText(l).label} · ${levelHint(l)}`}
+              </option>
+            ))}
+          </select>
         </div>
       )}
     </fieldset>

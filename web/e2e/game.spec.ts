@@ -26,6 +26,10 @@ async function startGame(page: Page, black: "Human" | "Computer", white: "Human"
   await expect(dialog).toBeHidden();
 }
 
+/** The list of levels of one colour in the New game dialog. */
+const levelList = (page: Page, colour: "Black" | "White") =>
+  page.getByRole("dialog").getByRole("group", { name: colour }).getByLabel("Difficulty");
+
 /** Start a game with the saved (default) settings: New game, then Start. */
 async function startDefault(page: Page) {
   await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
@@ -421,7 +425,7 @@ test("config.json decides the levels and what each sends to the engine", async (
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("group", { name: /Black/ }).getByText("Computer", { exact: true }).click();
   // A level without a translation shows its id.
-  await expect(dialog.getByText("blitz", { exact: true }).first()).toBeVisible();
+  await expect(levelList(page, "Black").locator("option")).toHaveText(["blitz · < 1 s"]);
   await dialog.getByRole("button", { name: "Start" }).click();
   await expect.poll(() => requests.length).toBe(1);
   expect(requests[0]).toMatchObject({ brain: "random", brain_overrides: { seed: 1 } });
@@ -500,7 +504,7 @@ test("level settings: show the server's values, mark and send changes, restore t
   await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
   const newGame = page.getByRole("dialog");
   await newGame.getByRole("group", { name: /Black/ }).getByText("Computer", { exact: true }).click();
-  await newGame.getByRole("group", { name: /Black/ }).getByText("Easy", { exact: true }).click();
+  await levelList(page, "Black").selectOption("easy");
   await newGame.getByRole("group", { name: /White/ }).getByText("Human", { exact: true }).click();
   await newGame.getByRole("button", { name: "Start" }).click();
   await expect.poll(() => requests.length).toBeGreaterThan(0);
@@ -531,7 +535,7 @@ test("level settings: a setting of a named string type is a text field", async (
   await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
   const newGame = page.getByRole("dialog");
   await newGame.getByRole("group", { name: /Black/ }).getByText("Computer", { exact: true }).click();
-  await newGame.getByRole("group", { name: /Black/ }).getByText("Hard", { exact: true }).click();
+  await levelList(page, "Black").selectOption("hard");
   await newGame.getByRole("group", { name: /White/ }).getByText("Human", { exact: true }).click();
   await newGame.getByRole("button", { name: "Start" }).click();
   await expect.poll(() => requests.length).toBeGreaterThan(0);
@@ -558,7 +562,7 @@ test("level settings: nested groups send the whole group with the change", async
   await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
   const newGame = page.getByRole("dialog");
   await newGame.getByRole("group", { name: /Black/ }).getByText("Computer", { exact: true }).click();
-  await newGame.getByRole("group", { name: /Black/ }).getByText("Master", { exact: true }).click();
+  await levelList(page, "Black").selectOption("master");
   await newGame.getByRole("group", { name: /White/ }).getByText("Human", { exact: true }).click();
   await newGame.getByRole("button", { name: "Start" }).click();
   await expect.poll(() => requests.length).toBeGreaterThan(0);
@@ -731,12 +735,12 @@ test("several servers: the same engine from each plays in one game", async ({ pa
   await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
   const newGame = page.getByRole("dialog");
   for (const [colour, level] of [
-    [/Black/, "Medium"],
-    [/White/, "Hard"],
+    ["Black", "medium"],
+    ["White", "hard"],
   ] as const) {
     const side = newGame.getByRole("group", { name: colour });
     await side.getByText("Computer", { exact: true }).click();
-    await side.getByText(level, { exact: true }).click();
+    await levelList(page, colour).selectOption(level);
   }
   await newGame.getByRole("button", { name: "Start" }).click();
   await expect(bar(page, "black")).toContainText("Computer · Medium · alphabeta (Python)");
@@ -1221,8 +1225,9 @@ test("own levels: add, name, play, delete during the game", async ({ page }) => 
   const black = newGame.getByRole("group", { name: /Black/ });
   await black.getByText("Computer", { exact: true }).click();
   // Its think time is unknown: the engine stands there.
-  await expect(black.getByRole("radio", { name: "Rust sprint alphabeta (Rust)" })).toHaveCount(1);
-  await black.getByText("Rust sprint", { exact: true }).click();
+  const list = levelList(page, "Black");
+  await expect(list.locator("option")).toHaveText(["Medium · < 1 s", "Hard · < 1 s", "Rust sprint · alphabeta (Rust)"]);
+  await list.selectOption("Rust sprint · alphabeta (Rust)");
   await newGame.getByRole("group", { name: /White/ }).getByText("Human", { exact: true }).click();
   await newGame.getByRole("button", { name: "Start" }).click();
   await expect(bar(page, "black")).toContainText("Computer · Rust sprint · alphabeta (Rust)");
@@ -1238,7 +1243,7 @@ test("own levels: add, name, play, delete during the game", async ({ page }) => 
   await dialog.getByRole("button", { name: "Close" }).click();
   await page.reload();
   await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
-  await expect(black.getByRole("radio", { name: /Marathon/ })).toBeChecked();
+  await expect(list.locator("option:checked")).toHaveText("Marathon · alphabeta (Rust)");
   await newGame.getByRole("button", { name: "Start" }).click();
   await expect.poll(() => rust.length).toBe(2);
   await expect(moveItems(page)).toHaveCount(1);
@@ -1262,7 +1267,7 @@ test("own levels: add, name, play, delete during the game", async ({ page }) => 
   expect(rust).toHaveLength(2);
   await page.reload();
   await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
-  await expect(black.getByRole("radio", { name: /Medium/ })).toBeChecked();
+  await expect(list).toHaveValue("medium");
 });
 
 test("own levels: a name that cannot be used is explained and not saved", async ({ page }) => {
@@ -1327,14 +1332,14 @@ test("own levels: one deleted in another tab leaves the default level chosen", a
   });
   await page.reload();
   await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
-  const white = page.getByRole("dialog").getByRole("group", { name: /White/ });
-  await white.getByText("Mine", { exact: true }).click();
-  await expect(white.getByRole("radio", { name: /Mine/ })).toBeChecked();
+  const list = levelList(page, "White");
+  await list.selectOption("own-1");
+  await expect(list).toHaveValue("own-1");
   const other = await context.newPage();
   await other.goto("/");
   await other.evaluate(() => localStorage.removeItem("gomoku.ownLevels"));
-  await expect(white.getByRole("radio", { name: /Mine/ })).toHaveCount(0);
-  await expect(white.getByRole("radio", { name: /Medium/ })).toBeChecked();
+  await expect(list.locator("option")).toHaveCount(2);
+  await expect(list).toHaveValue("medium");
 });
 
 test("own levels: many with long names fit in both windows", async ({ page }) => {
@@ -1367,8 +1372,11 @@ test("own levels: many with long names fit in both windows", async ({ page }) =>
   const newGame = page.getByRole("dialog");
   await newGame.getByRole("group", { name: /Black/ }).getByText("Computer", { exact: true }).click();
   expect(await overflow()).toEqual([]);
+  for (const colour of ["Black", "White"] as const) await levelList(page, colour).selectOption("own-0");
+  expect(await overflow()).toEqual([]);
+  // The number of levels does not make the window longer: Start needs no scrolling.
   const start = newGame.getByRole("button", { name: "Start" });
-  await start.scrollIntoViewIfNeeded();
+  await expect(start).toBeInViewport({ ratio: 1 });
   await start.click();
   await expect(newGame).toBeHidden();
 });

@@ -179,8 +179,9 @@ and parameters.  Only own levels can be renamed and deleted.
 - The `id` is generated and never shown: a rename keeps saved games' choices.
   The `label` is shown as typed in every language; it has 1-24 characters and
   differs from the other levels' names (hidden ones too), ignoring case.
-- Their think time is unknown, so the New game dialog names the engine (and
-  the server, if there are several) instead.
+- The New game dialog has a drop-down list of the levels for each colour, so
+  their number does not change its size.  An own level's think time is unknown:
+  the list names its engine (and its server, if there are several) instead.
 - A deleted level's place, in a running game or a saved choice, is taken by
   the default level.
 - An own level on a server that `config.json` no longer lists is hidden but
