@@ -45,4 +45,10 @@ def test_unfinished_game():
     black, white = record.players
     assert (black.provider, black.settings) == ("human", {})
     assert white.provider == "alphabeta"
-    assert white.settings == {"depth": 2, "vcf_depth": 0, "level": "Medium", "server": "Python"}
+    assert white.settings == {
+        "depth": 2,
+        "vcf_depth": 0,
+        "level": "Medium",
+        "level_id": "medium",
+        "server": "Python",
+    }

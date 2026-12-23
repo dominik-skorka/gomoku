@@ -140,11 +140,12 @@ work with `gomoku playback`. They differ from the CLI's in what they contain:
 
 - `players[].provider` is `human` (the CLI writes `keyboard`) or the engine's
   name. An engine's `settings` hold what its difficulty level sets, plus
-  `level` (the level's name) and `server` (the API server that played). They
+  `level` (the level's name), `level_id` and `server` (the API server that played). They
   are those in use when the file is saved; if a loaded game was played on, they
   name the players who went on with it.
 - The format has no field for a resignation: `result` names the winner and
-  `winning_moves` is `null`.
+  `winning_moves` is `null`. The time of the turn in which the player resigned
+  belongs to no move, so it is missing after loading.
 - A game saved while it is being played has `ended_at` and `result` `null`.
 - Times have milliseconds, and there is no `.md5sum` file.
 

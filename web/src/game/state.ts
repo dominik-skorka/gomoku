@@ -74,6 +74,7 @@ export interface RecordedPlayer {
   readonly provider: string;
   /** The difficulty level and the server, in files saved by this website. */
   readonly level?: string;
+  readonly levelId?: string;
   readonly server?: string;
 }
 

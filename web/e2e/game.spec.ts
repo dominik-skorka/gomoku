@@ -1427,11 +1427,24 @@ test("save and load: a finished game comes back step by step, without asking an 
 
   await page.reload();
   const asked = requests.length;
+  await expect(status(page)).toHaveText("Press New game to start.");
+  // Every status text on the way: the result must not flash past (or be read out).
+  await page.evaluate(() => {
+    const el = document.querySelector("[data-testid=game-status]") as Element;
+    const seen: (string | null)[] = [];
+    Object.assign(window, { seen });
+    new MutationObserver(() => seen.push(el.textContent)).observe(el, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
   await loadGame(page, text);
   await expect(moveItems(page)).toHaveCount(9);
   // It opens at the first move and keeps the result for the last one.
   await expect(page.getByTestId("stone")).toHaveCount(1);
   await expect(status(page)).toHaveText("Loaded game");
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(["Loaded game"]);
   await expect(bar(page, "black")).not.toContainText("Wins");
   await expect(bar(page, "black")).toContainText("Human");
   await expect(bar(page, "white")).toContainText("Computer · Hard · alphabeta (Python)");
@@ -1477,6 +1490,8 @@ test("save and load: an unfinished game is played on against an engine and saved
   expect(requests).toHaveLength(0);
   await dialog.getByRole("button", { name: "Start" }).click();
 
+  // The button that opened the dialog is gone: the focus goes to New game.
+  await expect(button(page, "New game")).toBeFocused();
   // White, now an engine, answers the last loaded move.
   await expect(moveItems(page)).toHaveCount(4);
   expect(requests).toHaveLength(1);

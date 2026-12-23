@@ -91,15 +91,22 @@ describe("loading what was saved", () => {
       kind: "engine",
       provider: levelById("medium").brain,
       level: "Medium",
+      levelId: "medium",
       server: "Python",
     });
     expect(g.settings.black.kind).toBe("human");
     expect(g.settings.white).toEqual(medium);
   });
 
+  it("finds the level by its id, whatever language named it", () => {
+    const g = load(toRecording(win).replace('"Medium"', '"Średni"'));
+    expect(g.players.white.level).toBe("Średni");
+    expect(g.settings.white).toEqual(medium);
+  });
+
   it("offers the default level for one that is gone", () => {
-    const g = load(toRecording(win).replace('"Medium"', '"Deleted"'));
-    expect(g.players.white.level).toBe("Deleted");
+    const g = load(toRecording(win).replace('"medium"', '"own-deleted"'));
+    expect(g.players.white.level).toBe("Medium");
     expect(g.settings.white).toEqual({ kind: "engine", preset: "hard" });
   });
 });

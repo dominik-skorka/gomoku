@@ -94,6 +94,13 @@ function GearIcon() {
   );
 }
 
+/** Focus the visible New game button (phone and desktop layouts each have one). */
+function focusNewGame() {
+  Array.from(document.querySelectorAll<HTMLElement>("[data-new-game]"))
+    .find((el) => el.offsetParent !== null)
+    ?.focus();
+}
+
 export function App() {
   const [initial] = useState(loadSettings);
   const {
@@ -139,14 +146,11 @@ export function App() {
     dispatchDefrag({ type: "start", size: state.settings.size }),
   );
   // Exit and OK remove the window with the focused button: hand focus to the
-  // visible New game button (phone and desktop layouts each have one).
+  // New game button.
   const defragAction = useCallback(
     (action: DefragAction) => {
       dispatchDefrag(action);
-      if (action.type === "exit" || action.type === "ok")
-        Array.from(document.querySelectorAll<HTMLElement>("[data-new-game]"))
-          .find((el) => el.offsetParent !== null)
-          ?.focus();
+      if (action.type === "exit" || action.type === "ok") focusNewGame();
     },
     [dispatchDefrag],
   );
@@ -172,9 +176,20 @@ export function App() {
   // A new game (or going on with a loaded one) returns to the live position;
   // a loaded game opens at its first move.
   const loaded = state.replay !== null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on a new game only
-  useEffect(() => {
+  // Set while rendering, not in an effect: that would first show (and read
+  // out) the end of a loaded game.
+  const [viewedGame, setViewedGame] = useState(state.gameId);
+  if (viewedGame !== state.gameId) {
+    setViewedGame(state.gameId);
     setViewPly(loaded ? FIRST : null);
+  }
+  // Playing on removes the button that opened its dialog, so the closed dialog
+  // cannot give the focus back.
+  const playedOn = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once the game goes on
+  useEffect(() => {
+    if (playedOn.current) focusNewGame();
+    playedOn.current = false;
   }, [state.gameId]);
   // What was said about loading holds until a game starts, ends or is loaded.
   const playing = inProgress(state);
@@ -382,6 +397,7 @@ export function App() {
         initial={dialog === "playOn" ? state.settings : chosen}
         onStart={(settings) => {
           if (dialog !== "playOn") return startGame(settings);
+          playedOn.current = true;
           playOn(settings.black, settings.white);
           setDialog(null);
         }}

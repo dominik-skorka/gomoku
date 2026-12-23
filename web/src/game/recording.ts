@@ -1,4 +1,4 @@
-import { levelById, levels, levelText, serverOf } from "./levels";
+import { levelById, levelText, serverOf } from "./levels";
 import {
   BLACK,
   type Cell,
@@ -50,7 +50,7 @@ function recordedPlayer(state: GameState, stone: Player) {
   return {
     stone,
     provider: level.brain,
-    settings: { ...level.overrides, level: levelText(level).label, ...(server && { server }) },
+    settings: { ...level.overrides, level: levelText(level).label, level_id: level.id, ...(server && { server }) },
   };
 }
 
@@ -116,19 +116,20 @@ function player(raw: readonly unknown[], stone: Player): RecordedPlayer {
   check(p !== undefined && more.length === 0 && typeof p.provider === "string" && p.provider !== "");
   const settings = p.settings ?? {};
   check(isObject(settings));
-  const { level, server } = settings;
+  const { level, level_id: levelId, server } = settings;
   return {
     kind: HUMANS.includes(p.provider) ? "human" : "engine",
     provider: p.provider,
     ...(typeof level === "string" && { level }),
+    ...(typeof levelId === "string" && { levelId }),
     ...(typeof server === "string" && { server }),
   };
 }
 
 /** Who plays this colour if the game is played on, as far as the file and the levels here tell. */
 function suggestedSide(p: RecordedPlayer): SideSettings {
-  const same = levels().find((l) => l.brain === p.provider && levelText(l).label === p.level);
-  return { kind: p.kind, preset: (same ?? levelById("")).id };
+  // `levelById` falls back to the default level.
+  return { kind: p.kind, preset: levelById(p.levelId ?? "").id };
 }
 
 function recordedOutcome(raw: unknown, line: Outcome | null, full: boolean): Outcome | null {

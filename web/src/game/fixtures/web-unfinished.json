@@ -19,6 +19,7 @@
         "depth": 2,
         "vcf_depth": 0,
         "level": "Medium",
+        "level_id": "medium",
         "server": "Python"
       }
     }
