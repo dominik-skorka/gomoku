@@ -127,6 +127,25 @@ spent in the game, chess-style: a human's from the start of each turn,
 an engine's only while its request is in flight, so pauses and errors do
 not count.  Undo takes the time of the undone moves back.
 
+**Saving and loading** (`web/src/game/recording.ts`) use the recording
+format of the CLIs
+([RECORDING.md](../packages/gomoku/docs/RECORDING.md)), so a file goes both
+ways: `gomoku playback` shows a game saved here, and the page shows one
+recorded by the Python or the Rust CLI.  Both happen in the browser; no
+file reaches a server.  A game can be saved at any moment, but loaded only
+while none is being played, so loading never costs a game in progress.
+The file is untrusted: its size, structure, every move and the result are
+checked against the rules before the game on screen is replaced.
+
+A loaded game lives in the same reducer, marked as a replay: nobody is to
+move, no engine is asked and no clock runs, while the board, the move list
+and the navigation work as in any game.  It opens at its first move and
+shows the result at the last one.  If it is not over, **Play on** asks who
+plays each colour and turns it into an ordinary game from its last move.
+The players are chosen again because a CLI recording names an engine and
+its settings, not a level of this page.  The API's move request has no win
+length, so only games of five in a row can be played on.
+
 ### ADR-7: The web UI owns its configuration; the API stays generic
 
 **Decision.** What a difficulty level is, which engine and parameters it

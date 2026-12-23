@@ -104,7 +104,9 @@ export function PlayerBar({
   onRetry: () => void;
 }) {
   const side = sideSettings(state.settings, player);
-  const isEngine = side.kind === "engine";
+  // A loaded game shows its players as the file names them.
+  const recorded = state.replay && (player === BLACK ? state.replay.black : state.replay.white);
+  const isEngine = (recorded ?? side).kind === "engine";
   const toMove = turnKind(state) !== null && sideToMove(state) === player;
   const engineSince = toMove && isEngine && engine.kind === "thinking" ? engine.since : null;
   const running = toMove && (!isEngine || engineSince !== null);
@@ -115,10 +117,12 @@ export function PlayerBar({
   // A level renamed or deleted during the game shows here at once.
   useLevels();
   const level = levelById(side.preset);
-  const name = isEngine ? `${t.engineKind} · ${levelText(level).label}` : you === player ? t.youName : t.human;
+  const levelName = recorded ? (recorded.level ?? recorded.provider) : levelText(level).label;
+  const name = isEngine ? `${t.engineKind} · ${levelName}` : you === player && !recorded ? t.youName : t.human;
 
   // The same engine can play on several servers: say which one this is.
-  const showServer = isEngine && apiServers().length > 1;
+  const brain = recorded ? recorded.provider : level.brain;
+  const server = recorded ? recorded.server : apiServers().length > 1 ? serverOf(level).label : undefined;
 
   const { outcome } = state;
   let badge: React.ReactNode = null;
@@ -158,10 +162,10 @@ export function PlayerBar({
         {/* On a narrow screen the name gives way first, then the engine, and the server last. */}
         <span className="flex text-sm font-semibold">
           <span className="min-w-0 shrink-30 truncate">{name}</span>
-          {showServer && (
+          {isEngine && server !== undefined && (
             <>
-              <span className="min-w-0 truncate whitespace-pre">{` · ${level.brain}`}</span>
-              <span className="max-w-full shrink-0 truncate whitespace-pre">{` (${serverOf(level).label})`}</span>
+              <span className="min-w-0 truncate whitespace-pre">{` · ${brain}`}</span>
+              <span className="max-w-full shrink-0 truncate whitespace-pre">{` (${server})`}</span>
             </>
           )}
         </span>

@@ -11,6 +11,8 @@ const SIZES = [13, 15, 19] as const;
 
 interface Props {
   open: boolean;
+  /** Choose who goes on with a loaded game: its board stays as it is. */
+  playOn?: boolean;
   initial: GameSettings;
   onStart: (settings: GameSettings) => void;
   onClose: () => void;
@@ -91,7 +93,7 @@ function SidePicker({
 }
 
 /** Native <dialog>: focus trap, Esc and backdrop for free, works on every mobile browser. */
-export function NewGameDialog({ open, initial, onStart, onClose }: Props) {
+export function NewGameDialog({ open, playOn = false, initial, onStart, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [settings, setSettings] = useState(initial);
 
@@ -120,7 +122,7 @@ export function NewGameDialog({ open, initial, onStart, onClose }: Props) {
           onStart(settings);
         }}
       >
-        <h2 className="text-xl font-bold tracking-tight">{t.newGame}</h2>
+        <h2 className="text-xl font-bold tracking-tight">{playOn ? t.playOn : t.newGame}</h2>
 
         <div className="flex flex-col gap-3">
           <span className="text-sm font-semibold text-muted">{t.players}</span>
@@ -136,25 +138,27 @@ export function NewGameDialog({ open, initial, onStart, onClose }: Props) {
           />
         </div>
 
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold text-muted">{t.boardSize}</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {SIZES.map((n) => (
-              <label key={n} className={clsx(option(settings.size === n), "justify-center")}>
-                <input
-                  type="radio"
-                  name="size"
-                  className="sr-only"
-                  checked={settings.size === n}
-                  onChange={() => setSettings((s) => ({ ...s, size: n }))}
-                />
-                <span className="font-semibold tabular-nums">
-                  {n}×{n}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {!playOn && (
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold text-muted">{t.boardSize}</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {SIZES.map((n) => (
+                <label key={n} className={clsx(option(settings.size === n), "justify-center")}>
+                  <input
+                    type="radio"
+                    name="size"
+                    className="sr-only"
+                    checked={settings.size === n}
+                    onChange={() => setSettings((s) => ({ ...s, size: n }))}
+                  />
+                  <span className="font-semibold tabular-nums">
+                    {n}×{n}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="ghost" onClick={onClose}>

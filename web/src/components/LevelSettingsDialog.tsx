@@ -21,6 +21,7 @@ import {
   useLevels,
 } from "../game/levels";
 import { type ApiConfig, apiServers, config } from "../lib/config";
+import { downloadJson } from "../lib/download";
 import { t } from "../lib/i18n";
 import { InfoTip } from "./InfoTip";
 import { Button } from "./ui";
@@ -609,14 +610,7 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
     scrollRef.current?.focus();
   };
 
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([exportConfig()], { type: "application/json" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "config.json";
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const download = () => downloadJson("config.json", exportConfig());
 
   return (
     <dialog

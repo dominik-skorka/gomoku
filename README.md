@@ -59,7 +59,9 @@ repository's and the Rust port,
 [gomoku-rs](https://github.com/dominik-skorka/gomoku-rs), which Docker builds
 from GitHub.  The button "Difficulty levels" chooses the engine of each level
 from either, so they can also play each other, and adds levels with names of
-your own.  See [docs/WEB_ARCHITECTURE.md](docs/WEB_ARCHITECTURE.md)
+your own.  A game can be saved to a file at any moment and loaded again, to go
+through it move by move or to play on if it is not over; the files are those
+of `gomoku play --record`, so `gomoku playback` reads them too.  See [docs/WEB_ARCHITECTURE.md](docs/WEB_ARCHITECTURE.md)
 for how the website is built and run.
 
 ![Gomoku in the browser — computer vs computer](assets/web_game.png)

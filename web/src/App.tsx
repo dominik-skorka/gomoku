@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { requestMove } from "./api/client";
 import { Board, type PaintedStone } from "./components/Board";
 import { Controls } from "./components/Controls";
@@ -14,12 +14,23 @@ import { Button, Card } from "./components/ui";
 import { COLORS, type DefragAction, kindAt } from "./defrag/defrag";
 import { useDefrag, useIdle } from "./defrag/useDefrag";
 import { levelById, serverOf } from "./game/levels";
+import { readRecording, recordingName, toRecording } from "./game/recording";
 import { BLACK, type Cell, WHITE } from "./game/rules";
-import { canResign, canUndo, type GameSettings, isHumanTurn, migrateSettings, replay, sideToMove } from "./game/state";
+import {
+  canResign,
+  canUndo,
+  type GameSettings,
+  inProgress,
+  isHumanTurn,
+  migrateSettings,
+  replay,
+  sideToMove,
+} from "./game/state";
 import { useGame } from "./game/useGame";
 import { config } from "./lib/config";
+import { downloadJson } from "./lib/download";
 import { t } from "./lib/i18n";
-import { statusText } from "./lib/status";
+import { loadProblemText, statusText } from "./lib/status";
 import { useTheme } from "./lib/theme";
 
 const SETTINGS_KEY = "gomoku.settings";
@@ -83,10 +94,31 @@ function GearIcon() {
   );
 }
 
+/** Focus the visible New game button (phone and desktop layouts each have one). */
+function focusNewGame() {
+  Array.from(document.querySelectorAll<HTMLElement>("[data-new-game]"))
+    .find((el) => el.offsetParent !== null)
+    ?.focus();
+}
+
 export function App() {
   const [initial] = useState(loadSettings);
-  const { state, engine, play, newGame, undo, resign, retry, paused, togglePause, step, speed, setSpeed } =
-    useGame(initial);
+  const {
+    state,
+    engine,
+    play,
+    newGame,
+    load,
+    playOn,
+    undo,
+    resign,
+    retry,
+    paused,
+    togglePause,
+    step,
+    speed,
+    setSpeed,
+  } = useGame(initial);
   const [resignOpen, setResignOpen] = useState(false);
   // Position on view: null follows the game; a number shows the board after
   // that many moves without changing the game (D6: view only).
@@ -96,7 +128,12 @@ export function App() {
   const viewing = shownPly < total;
   const goTo = useCallback((ply: number) => setViewPly(ply >= total ? null : Math.max(0, ply)), [total]);
   const { choice, cycle } = useTheme();
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialog, setDialog] = useState<"new" | "playOn" | null>(null);
+  const dialogOpen = dialog !== null;
+  // What New game offers: the last game started there, not one loaded since.
+  const [chosen, setChosen] = useState(initial);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [loadNote, setLoadNote] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [hint, setHint] = useState<Cell | null>(null);
   const [hintLoading, setHintLoading] = useState(false);
@@ -109,14 +146,11 @@ export function App() {
     dispatchDefrag({ type: "start", size: state.settings.size }),
   );
   // Exit and OK remove the window with the focused button: hand focus to the
-  // visible New game button (phone and desktop layouts each have one).
+  // New game button.
   const defragAction = useCallback(
     (action: DefragAction) => {
       dispatchDefrag(action);
-      if (action.type === "exit" || action.type === "ok")
-        Array.from(document.querySelectorAll<HTMLElement>("[data-new-game]"))
-          .find((el) => el.offsetParent !== null)
-          ?.focus();
+      if (action.type === "exit" || action.type === "ok") focusNewGame();
     },
     [dispatchDefrag],
   );
@@ -135,13 +169,34 @@ export function App() {
     [viewing, state.settings, state.moves, shownPly, state.grid],
   );
   const last = state.moves[shownPly - 1] ?? null;
+  // A loaded game keeps its result for the last move.
+  const barState = state.replay !== null && viewing ? { ...state, outcome: null } : state;
   const winLine = !viewing && state.outcome?.kind === "win" ? state.outcome.line : null;
 
-  // A new game returns to the live position.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on a new game only
+  // A new game (or going on with a loaded one) returns to the live position;
+  // a loaded game opens at its first move.
+  const loaded = state.replay !== null;
+  // Set while rendering, not in an effect: that would first show (and read
+  // out) the end of a loaded game.
+  const [viewedGame, setViewedGame] = useState(state.gameId);
+  if (viewedGame !== state.gameId) {
+    setViewedGame(state.gameId);
+    setViewPly(loaded ? FIRST : null);
+  }
+  // Playing on removes the button that opened its dialog, so the closed dialog
+  // cannot give the focus back.
+  const playedOn = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once the game goes on
   useEffect(() => {
-    setViewPly(null);
+    if (playedOn.current) focusNewGame();
+    playedOn.current = false;
   }, [state.gameId]);
+  // What was said about loading holds until a game starts, ends or is loaded.
+  const playing = inProgress(state);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on these changes only
+  useEffect(() => {
+    setLoadNote(null);
+  }, [state.gameId, playing]);
   // Undo is offered only on the live position (from several moves back it is
   // unclear where it leads), and it always returns there: a view position
   // left behind would come back as the game catches up with it (#130).
@@ -180,10 +235,25 @@ export function App() {
         // storage blocked: settings last for this page only
       }
       dispatchDefrag({ type: "exit" });
+      setChosen(settings);
       newGame(settings);
-      setDialogOpen(false);
+      setDialog(null);
     },
     [newGame, dispatchDefrag],
+  );
+
+  const loadFile = useCallback(
+    async (file: File) => {
+      const read = await readRecording(file);
+      if ("problem" in read) {
+        setLoadNote(loadProblemText(read.problem));
+        return;
+      }
+      setLoadNote(null);
+      dispatchDefrag({ type: "exit" });
+      load(read.game);
+    },
+    [load, dispatchDefrag],
   );
 
   const askHint = useCallback(async () => {
@@ -212,13 +282,17 @@ export function App() {
     canResign: canResign(state),
     paused,
     speed,
-    onNewGame: () => setDialogOpen(true),
+    onNewGame: () => setDialog("new"),
     onUndo: undoLive,
     onHint: askHint,
     onResign: () => setResignOpen(true),
     onTogglePause: togglePause,
     onStep: step,
     onSpeed: setSpeed,
+    onSave: () => downloadJson(recordingName(state.startedAt), toRecording(state)),
+    onLoad: () => (playing ? setLoadNote(t.loadBusy) : fileInput.current?.click()),
+    onPlayOn: () => setDialog("playOn"),
+    loadNote,
   };
   const themeLabel = { system: t.themeSystem, light: t.themeLight, dark: t.themeDark }[choice];
 
@@ -255,13 +329,15 @@ export function App() {
         <section className="flex min-w-0 flex-col items-center gap-3">
           {/* What happens next, for screen readers; the player bars show it visually. */}
           <p className="sr-only" aria-live="polite" data-testid="game-status">
-            {statusText(state, engine)}
+            {statusText(barState, engine)}
           </p>
           {/* Chess-style: White's bar above the board, Black's below, each with its clock. */}
           <div className="flex w-full max-w-[min(100%,calc(100dvh-17rem))] flex-col gap-2 lg:max-w-[min(100%,calc(100dvh-19rem))]">
-            <PlayerBar player={WHITE} state={state} engine={engine} onRetry={retry} />
+            <PlayerBar player={WHITE} state={barState} engine={engine} onRetry={retry} />
             <div className="relative aspect-square w-full rounded-[1.25rem] shadow-[var(--shadow)]">
               <Board
+                // A loaded board can be smaller than the last: do not keep a cursor outside it.
+                key={shownGrid.length}
                 grid={shownGrid}
                 turn={humanTurn && !viewing ? side : null}
                 last={last}
@@ -274,7 +350,7 @@ export function App() {
             {defrag ? (
               <DefragPanel defrag={defrag} dispatch={defragAction} />
             ) : (
-              <PlayerBar player={BLACK} state={state} engine={engine} onRetry={retry} />
+              <PlayerBar player={BLACK} state={barState} engine={engine} onRetry={retry} />
             )}
           </div>
           {/* Phone/tablet: navigation right under the board; desktop: above the move list. */}
@@ -317,9 +393,29 @@ export function App() {
 
       <NewGameDialog
         open={dialogOpen}
-        initial={state.settings}
-        onStart={startGame}
-        onClose={() => setDialogOpen(false)}
+        playOn={dialog === "playOn"}
+        initial={dialog === "playOn" ? state.settings : chosen}
+        onStart={(settings) => {
+          if (dialog !== "playOn") return startGame(settings);
+          playedOn.current = true;
+          playOn(settings.black, settings.white);
+          setDialog(null);
+        }}
+        onClose={() => setDialog(null)}
+      />
+
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        data-testid="game-file"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          // Cleared, so choosing the same file again counts as a change.
+          e.target.value = "";
+          if (file) void loadFile(file);
+        }}
       />
     </div>
   );
