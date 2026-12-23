@@ -19,6 +19,7 @@ describe("i18n", () => {
     expect(s.seconds(0.5)).toBe("< 1 s");
     expect(s.seconds(6)).toBe("~6 s");
     expect(s.defragProgress(42)).toBe("42% Complete");
+    expect(s.nameTooLong(24)).toBe("Use at most 24 characters.");
     expect(s.level("easy").label).toBe("Easy");
     // A level the locale does not know shows its id.
     expect(s.level("custom-7")).toEqual({ label: "custom-7", description: "" });

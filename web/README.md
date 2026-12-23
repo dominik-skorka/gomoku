@@ -27,8 +27,9 @@ pnpm build        # static files in dist/
 `public/config/config.json` and `public/locales/*.json` are served with the
 page and read when it starts, so a deployment can change them without a
 rebuild (Docker mounts them, see `compose.yaml`). The copies in the bundle
-are the fallback. Levels can also be tuned per browser from the gear icon;
-"Export" turns those changes into a `config.json`.
+are the fallback. Levels can also be tuned per browser from the gear icon, and
+"Add level" there makes a named copy of the level on view, to tune, rename or
+delete. "Export" turns the changes and the own levels into a `config.json`.
 
 ## Two API servers
 

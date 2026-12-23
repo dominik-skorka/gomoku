@@ -42,6 +42,17 @@ describe("parseConfig", () => {
     expect("errors" in parseConfig([])).toBe(true);
   });
 
+  it("takes a name instead of a translation, and no think time", () => {
+    const named = { id: "own-1", label: "Zażółć", brain: "threat", overrides: {} };
+    expect(parseConfig({ ...good, levels: [good.levels[0], named] })).toMatchObject({
+      config: { levels: [good.levels[0], named] },
+    });
+    for (const label of ["", "  ", 5])
+      expect(parseConfig({ ...good, levels: [{ ...good.levels[0], label }] })).toEqual({
+        errors: ["levels[0].label must be a non-empty string"],
+      });
+  });
+
   it("reads idleDefragSeconds: 0 turns the defragmenter off, a bad value is an error", () => {
     expect(parseConfig({ ...good, idleDefragSeconds: 0 })).toMatchObject({ config: { idleDefragSeconds: 0 } });
     expect(parseConfig({ ...good, idleDefragSeconds: 5 })).toMatchObject({ config: { idleDefragSeconds: 5 } });

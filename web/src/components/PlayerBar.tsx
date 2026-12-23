@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { useEffect, useState } from "react";
-import { levelById, serverOf } from "../game/levels";
+import { levelById, levelText, serverOf, useLevels } from "../game/levels";
 import { BLACK, type Player } from "../game/rules";
 import { clockMs, formatClock, type GameState, sideSettings, sideToMove, soleHuman, turnKind } from "../game/state";
 import type { EngineStatus } from "../game/useGame";
@@ -112,8 +112,10 @@ export function PlayerBar({
   const clock = clockMs(state, player, now, engineSince);
 
   const you = soleHuman(state.settings);
+  // A level renamed or deleted during the game shows here at once.
+  useLevels();
   const level = levelById(side.preset);
-  const name = isEngine ? `${t.engineKind} · ${t.level(level.id).label}` : you === player ? t.youName : t.human;
+  const name = isEngine ? `${t.engineKind} · ${levelText(level).label}` : you === player ? t.youName : t.human;
 
   // The same engine can play on several servers: say which one this is.
   const showServer = isEngine && apiServers().length > 1;
