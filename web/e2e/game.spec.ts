@@ -1298,6 +1298,26 @@ test("own levels: a name that cannot be used is explained and not saved", async 
   await expect(dialog.getByRole("tab")).toHaveText(["Medium", "Hard", "Ours"]);
 });
 
+test("own levels: a click right after typing a name is not lost", async ({ page }) => {
+  await stubTwoServers(page);
+  await page.goto("/");
+  const dialog = await openLevel(page, /Hard/);
+  const add = dialog.getByRole("button", { name: "Add level" });
+  await add.click();
+  for (const name of ["I", "Blitz", "Lunch break game", "A name as long as it gets"].map((n) => n.slice(0, 24))) {
+    await dialog.getByLabel("Name", { exact: true }).fill(name);
+    const box = await add.boundingBox();
+    if (!box) throw new Error("no Add level button");
+    // The press leaves the field and saves the name; nothing may move before the release.
+    await page.mouse.move(box.x + box.width - 3, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("gomoku.ownLevels"))).toContain(name);
+    expect(await add.boundingBox()).toEqual(box);
+    await page.mouse.up();
+    await expect(dialog.getByRole("tab", { selected: true })).toHaveText("New level");
+  }
+});
+
 test("own levels: one deleted in another tab leaves the default level chosen", async ({ page, context }) => {
   await stubTwoServers(page);
   await page.goto("/");

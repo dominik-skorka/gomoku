@@ -284,12 +284,26 @@ function ParamInput({
  * closing the window), not key by key: half a name is no name.  One that
  * cannot be used stays in the field with the reason, and is not saved.
  */
-function NameInput({ level, inputRef }: { level: Level; inputRef: React.Ref<HTMLInputElement> }) {
+function NameInput({
+  level,
+  inputRef,
+  onTyping,
+}: {
+  level: Level;
+  inputRef: React.Ref<HTMLInputElement>;
+  /** The name as it would be saved now; null when it cannot be, or the field is gone. */
+  onTyping: (typed: { id: string; name: string } | null) => void;
+}) {
   const name = levelText(level).label;
   const [draft, setDraft] = useState(name);
   // Renamed in another tab; what is being typed here is the saved name, spaces aside.
   useEffect(() => setDraft((d) => (d.trim() === name ? d : name)), [name]);
   const problem = nameProblem(level.id, draft);
+  const typed = problem === null ? draft.trim() : null;
+  useEffect(() => {
+    onTyping(typed === null ? null : { id: level.id, name: typed });
+    return () => onTyping(null);
+  }, [level.id, typed, onTyping]);
   const commit = () => {
     if (problem === null && draft.trim() !== name) renameOwnLevel(level.id, draft);
   };
@@ -573,6 +587,10 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
   // A level just added: its name is selected, ready to be typed over.
   const nameRef = useRef<HTMLInputElement>(null);
   const added = useRef<string | null>(null);
+  // The tab shows the name while it is typed.  Were it to change only when the
+  // name is saved, on leaving the field, the press that leaves the field would
+  // move the button under the pointer, and the click would be lost.
+  const [typed, setTyped] = useState<{ id: string; name: string } | null>(null);
   useEffect(() => {
     if (added.current === null || added.current !== level?.id) return;
     added.current = null;
@@ -647,7 +665,7 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
                   l.id === level?.id ? "border-accent bg-accent/10 ring-1 ring-accent" : "border-line hover:bg-surface",
                 )}
               >
-                {levelText(l).label}
+                {typed?.id === l.id ? typed.name : levelText(l).label}
                 {l.id in changes && (
                   // A dot marks a level edited in this browser; the word is for screen readers.
                   <span className="ml-1.5 text-accent" title={t.edited}>
@@ -674,7 +692,9 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
         </div>
 
         {/* Only while open: closing the window drops a name that cannot be used. */}
-        {open && level && isOwn && <NameInput key={`name-${level.id}`} level={level} inputRef={nameRef} />}
+        {open && level && isOwn && (
+          <NameInput key={`name-${level.id}`} level={level} inputRef={nameRef} onTyping={setTyped} />
+        )}
 
         {servers.map((server, i) => {
           const query = queries[i];
