@@ -36,7 +36,7 @@ Before changes, read `README.md`, `docs/ARCHITECTURE.md`, applicable package doc
 
 ## P3. Checks
 
-Run focused tests during implementation (e.g. `uv run pytest -q packages/gomoku-brain/tests/`), then the full CI-equivalent sequence for both interpreters, each in a fresh environment:
+Run focused tests (e.g. `uv run pytest -q packages/gomoku-brain/tests/`), Ruff and Pyright during implementation. The required CI checks on the PR head are the full run (section 5). Use the commands below, for both interpreters, when CI cannot run or to reproduce a CI failure:
 
 ```bash
 UV_PYTHON=3.14t uv sync --all-packages --frozen
