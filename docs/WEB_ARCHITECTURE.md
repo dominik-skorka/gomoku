@@ -136,8 +136,8 @@ reads at start-up:
 
 | File (repository) | Served at | Holds |
 |---|---|---|
-| `web/public/config/config.json` | `/config/config.json` | `apiBase` or `apis[]` (ADR-8), `defaultLevel`, `levels[]`: `id`, `api`, `brain`, `overrides`, `typicalSeconds` |
-| `web/public/locales/en.json`, `pl.json` | `/locales/<lang>.json` | All UI texts; level names under `levels.<id>` |
+| `web/public/config/config.json` | `/config/config.json` | `apiBase` or `apis[]` (ADR-8), `defaultLevel`, `levels[]`: `id`, `label`, `api`, `brain`, `overrides`, `typicalSeconds` (`label`, `api`, `overrides` and `typicalSeconds` are optional) |
+| `web/public/locales/en.json`, `pl.json` | `/locales/<lang>.json` | All UI texts; level names under `levels.<id>`, for levels without a `label` |
 
 The API only receives what it always accepted: a `brain` name and
 `brain_overrides`.  The level editor (gear icon) builds its form from the
@@ -165,19 +165,39 @@ Reading the files at run time means changing a level or a text needs an
 edit and a browser refresh, not a rebuild.
 
 **Layers.**  Levels in use = `config.json` levels, with this browser's
-changes from the level editor on top (localStorage).  "Restore" drops the
-changes; "Export" downloads the levels in use as a `config.json`, to make
-them everyone's default.  Settings shared across devices wait for user
-accounts.
+changes from the level editor on top, then the player's own levels (both in
+localStorage).  "Restore" drops the changes; "Export" downloads the levels in
+use as a `config.json`, to make them everyone's default.  Settings shared
+across devices wait for user accounts.
 
-**Safety nets.**  A missing or invalid `config.json` falls back to the copy
-built into the bundle (the console says what is wrong); a locale file with
-missing keys is filled from the bundled English; a level without a
-translation shows its id.  Parameters without an override are not sent,
-so the server's own settings apply (they may differ from the schema
-defaults, e.g. `vcf_depth` in `gomoku.toml`, which is why the editor asks
-the server rather than showing schema defaults).  Settings that name server
-files (`opening_book`) are never offered: the API leaves them out of the
+**Own levels (#251).**  "Add level" copies the level on view: server, engine
+and parameters.  Only own levels can be renamed and deleted.
+
+- They are stored apart from the changes, in `gomoku.ownLevels` (a list of
+  `id`, `label`, `api`, `brain`, `overrides`), so `config.json` stays the base
+  of the shipped levels, and "Restore all" never deletes an own level.
+- The `id` is generated and never shown: a rename keeps saved games' choices.
+  The `label` is shown as typed in every language; it has 1-24 characters and
+  differs from the other levels' names, ignoring case.
+- Their think time is unknown, so the New game dialog names the engine (and
+  the server, if there are several) instead.
+- A deleted level's place, in a running game or a saved choice, is taken by
+  the default level.
+- An own level on a server that `config.json` no longer lists is hidden but
+  kept.  One whose `id` is in `config.json`, because an exported file was
+  deployed, gives way to the level there.
+- Each save starts from the stored list, and other tabs follow it (`storage`
+  event), so two tabs do not overwrite each other's levels.
+
+**Safety nets.**  A missing or invalid `config.json` falls back to the
+copy built into the bundle (the console says what is wrong); a locale
+file with missing keys is filled from the bundled English; a level
+without a `label` and without a translation shows its id.  Parameters
+without an override are not sent, so the server's own settings apply
+(they may differ from the schema defaults, e.g. `vcf_depth` in
+`gomoku.toml`, which is why the editor asks the server rather than
+showing schema defaults).  Settings that name server files
+(`opening_book`) are never offered: the API leaves them out of the
 schemas and the effective settings (see below).
 
 **Server-only settings.**  `brain_overrides` are merged into the settings a

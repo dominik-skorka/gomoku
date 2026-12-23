@@ -4,9 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { apiClient } from "../api/client";
 import type { components } from "../api/schema";
 import {
+  addOwnLevel,
+  changeOwnLevel,
+  deleteOwnLevel,
   exportConfig,
   type Level,
   levelChanges,
+  levelText,
+  MAX_NAME_LENGTH,
+  nameProblem,
+  ownLevels,
+  renameOwnLevel,
   resetAllLevels,
   serverOf,
   setLevelChange,
@@ -271,7 +279,86 @@ function ParamInput({
   );
 }
 
-function LevelEditor({ level, engines }: { level: Level; engines: readonly ServerEngines[] }) {
+/**
+ * An own level's name.  A valid name is saved as it is typed; a name that
+ * cannot be used stays in the field with the reason, and is not saved.
+ */
+function NameInput({ level, inputRef }: { level: Level; inputRef: React.Ref<HTMLInputElement> }) {
+  const name = levelText(level).label;
+  const [draft, setDraft] = useState(name);
+  // Renamed in another tab; what is being typed here is the saved name, spaces aside.
+  useEffect(() => setDraft((d) => (d.trim() === name ? d : name)), [name]);
+  const problem = nameProblem(level.id, draft);
+  return (
+    <div className="flex flex-col gap-1 px-1.5">
+      <label htmlFor="level-name" className="text-sm font-semibold">
+        {t.levelName}
+      </label>
+      <input
+        ref={inputRef}
+        id="level-name"
+        type="text"
+        autoComplete="off"
+        className={clsx(
+          "h-9 w-full rounded-lg border bg-surface-strong px-2 text-sm",
+          problem ? "border-red-500 ring-1 ring-red-500" : "border-line",
+        )}
+        value={draft}
+        aria-invalid={problem !== null || undefined}
+        aria-describedby={problem ? "level-name-problem" : undefined}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          if (nameProblem(level.id, e.target.value) === null) renameOwnLevel(level.id, e.target.value);
+        }}
+      />
+      {problem && (
+        <p id="level-name-problem" role="alert" className="text-xs text-red-600 dark:text-red-400">
+          {{ empty: t.nameEmpty, long: t.nameTooLong(MAX_NAME_LENGTH), taken: t.nameTaken }[problem]}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** "Delete level", then "Delete" or "Cancel" in its place. */
+function DeleteLevel({ onDelete }: { onDelete: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  // The button that had the focus is gone: the safe answer takes it.
+  useEffect(() => {
+    if (asking) cancelRef.current?.focus();
+  }, [asking]);
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-1.5">
+      {asking ? (
+        <>
+          <span className="text-sm font-semibold">{t.deleteLevelQuestion}</span>
+          <Button variant="danger" className="h-8 px-3 text-xs" onClick={onDelete}>
+            {t.deleteConfirm}
+          </Button>
+          <Button ref={cancelRef} className="h-8 px-3 text-xs" onClick={() => setAsking(false)}>
+            {t.cancel}
+          </Button>
+        </>
+      ) : (
+        <Button className="h-8 px-3 text-xs" onClick={() => setAsking(true)}>
+          {t.deleteLevel}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function LevelEditor({
+  level,
+  isOwn,
+  engines,
+}: {
+  level: Level;
+  /** Added by the player: saved as a whole, with nothing to restore. */
+  isOwn: boolean;
+  engines: readonly ServerEngines[];
+}) {
   const own = serverOf(level);
   const ownBrains = engines.find((e) => e.server.id === own.id)?.brains;
   const brain = ownBrains?.find((b) => b.name === level.brain);
@@ -282,7 +369,7 @@ function LevelEditor({ level, engines }: { level: Level; engines: readonly Serve
   const optionValue = (server: ApiConfig, name: string) => (several ? `${server.id}/${name}` : name);
   // With named servers a change says which one it is for, even if it is the only one.
   const save = (api: string, brain: string, overrides: Record<string, unknown>) =>
-    setLevelChange(level.id, { ...(config.apis && { api }), brain, overrides });
+    (isOwn ? changeOwnLevel : setLevelChange)(level.id, { ...(config.apis && { api }), brain, overrides });
   const select = (value: string) => {
     const slash = several ? value.indexOf("/") : -1;
     save(several ? value.slice(0, slash) : own.id, value.slice(slash + 1), {});
@@ -417,19 +504,22 @@ function LevelEditor({ level, engines }: { level: Level; engines: readonly Serve
             </details>
           );
         })}
-      <div className="px-1.5">
-        <Button className="h-8 px-3 text-xs" disabled={!changed} onClick={() => setLevelChange(level.id, null)}>
-          {t.restoreLevel}
-        </Button>
-      </div>
+      {!isOwn && (
+        <div className="px-1.5">
+          <Button className="h-8 px-3 text-xs" disabled={!changed} onClick={() => setLevelChange(level.id, null)}>
+            {t.restoreLevel}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
 
 /**
  * Difficulty levels editor: server, engine and parameters per level, from the
- * engines' settings schemas (GET /v1/brains of every server).  Changes are this browser's
- * own (levels.ts); "Export" turns them into a config.json for everyone.
+ * engines' settings schemas (GET /v1/brains of every server), and the player's
+ * own levels: add, rename, delete.  Everything is saved in this browser
+ * (levels.ts); "Export" turns them into a config.json for everyone.
  */
 export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -467,6 +557,28 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
 
   const level = levels.find((l) => l.id === selected) ?? levels[0];
   const changes = levelChanges();
+  const isOwn = ownLevels().some((l) => l.id === level?.id);
+
+  // A level just added: its name is selected, ready to be typed over.
+  const nameRef = useRef<HTMLInputElement>(null);
+  const added = useRef<string | null>(null);
+  useEffect(() => {
+    if (added.current === null || added.current !== level?.id) return;
+    added.current = null;
+    nameRef.current?.focus();
+    nameRef.current?.select();
+  }, [level?.id]);
+  const add = (from: Level) => {
+    const { id } = addOwnLevel(from);
+    added.current = id;
+    setSelected(id);
+  };
+  const remove = (id: string) => {
+    deleteOwnLevel(id);
+    setSelected(config.defaultLevel);
+    // The button that had the focus is gone.
+    scrollRef.current?.focus();
+  };
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([exportConfig()], { type: "application/json" }));
@@ -508,31 +620,50 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
       >
         <p className="text-xs text-muted">{t.settingsNote}</p>
 
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t.levelSettings}>
-          {levels.map((l) => (
+        <div className="flex flex-wrap gap-1.5">
+          {/* No box of its own: "Add level" follows the last tab, but is not one. */}
+          <div className="contents" role="tablist" aria-label={t.levelSettings}>
+            {levels.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                role="tab"
+                aria-selected={l.id === level?.id}
+                onClick={() => setSelected(l.id)}
+                className={clsx(
+                  "max-w-full truncate rounded-lg border px-3 py-1.5 text-sm font-semibold transition",
+                  "outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-strong",
+                  l.id === level?.id ? "border-accent bg-accent/10 ring-1 ring-accent" : "border-line hover:bg-surface",
+                )}
+              >
+                {levelText(l).label}
+                {l.id in changes && (
+                  // A dot marks a level edited in this browser; the word is for screen readers.
+                  <span className="ml-1.5 text-accent" title={t.edited}>
+                    <span aria-hidden="true">•</span>
+                    <span className="sr-only"> ({t.edited})</span>
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          {level && (
             <button
-              key={l.id}
               type="button"
-              role="tab"
-              aria-selected={l.id === level?.id}
-              onClick={() => setSelected(l.id)}
+              onClick={() => add(level)}
               className={clsx(
-                "rounded-lg border px-3 py-1.5 text-sm font-semibold transition",
+                "rounded-lg border border-dashed border-line px-3 py-1.5 text-sm font-semibold text-muted transition hover:bg-surface hover:text-fg",
                 "outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-strong",
-                l.id === level?.id ? "border-accent bg-accent/10 ring-1 ring-accent" : "border-line hover:bg-surface",
               )}
             >
-              {t.level(l.id).label}
-              {l.id in changes && (
-                // A dot marks a level edited in this browser; the word is for screen readers.
-                <span className="ml-1.5 text-accent" title={t.edited}>
-                  <span aria-hidden="true">•</span>
-                  <span className="sr-only"> ({t.edited})</span>
-                </span>
-              )}
+              <span aria-hidden="true">+ </span>
+              {t.addLevel}
             </button>
-          ))}
+          )}
         </div>
+
+        {/* Only while open: closing the window drops a name that cannot be used. */}
+        {open && level && isOwn && <NameInput key={`name-${level.id}`} level={level} inputRef={nameRef} />}
 
         {servers.map((server, i) => {
           const query = queries[i];
@@ -558,7 +689,10 @@ export function LevelSettingsDialog({ open, onClose }: { open: boolean; onClose:
             );
           return null;
         })}
-        {level && engines.some((e) => e.brains) && <LevelEditor key={level.id} level={level} engines={engines} />}
+        {level && engines.some((e) => e.brains) && (
+          <LevelEditor key={level.id} level={level} isOwn={isOwn} engines={engines} />
+        )}
+        {open && level && isOwn && <DeleteLevel key={`delete-${level.id}`} onDelete={() => remove(level.id)} />}
       </div>
 
       {/* Footer outside the scrolling settings: it stays on screen and the scrollbar ends above it. */}

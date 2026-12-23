@@ -12,7 +12,7 @@ import en from "../../public/locales/en.json";
  */
 export type Messages = typeof en;
 
-interface LevelText {
+export interface LevelText {
   readonly label: string;
   readonly description: string;
 }
@@ -32,6 +32,7 @@ export interface Strings
     | "secondsUnder1"
     | "defragProgress"
     | "levels"
+    | "nameTooLong"
   > {
   toMove(side: string): string;
   isThinking(side: string): string;
@@ -44,6 +45,8 @@ export interface Strings
   seconds(s: number): string;
   /** Defragmenter progress line: "42% Complete". */
   defragProgress(p: number): string;
+  /** Why a level's name is rejected: more than `n` characters. */
+  nameTooLong(n: number): string;
   /** Label and description of a difficulty level; its id when the locale has none. */
   level(id: string): LevelText;
 }
@@ -93,6 +96,7 @@ export function compile(messages: Messages): Strings {
     retryingIn: (s) => fill(m.retryingIn, { s }),
     defragProgress: (p) => fill(m.defragProgress, { p }),
     seconds: (s) => (s < 1 ? m.secondsUnder1 : fill(m.seconds, { s })),
+    nameTooLong: (n) => fill(m.nameTooLong, { n }),
     level: (id) => ({ label: levels[id]?.label ?? id, description: levels[id]?.description ?? "" }),
   };
 }

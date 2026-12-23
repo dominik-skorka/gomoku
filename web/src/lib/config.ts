@@ -21,16 +21,18 @@ export interface ApiConfig {
 }
 
 export interface LevelConfig {
-  /** Stable key: saved settings, translations (`levels.<id>` in locales) and player bars use it. */
+  /** Stable key: saved settings and translations (`levels.<id>` in locales) use it. */
   readonly id: string;
+  /** Name shown in every language; without it the locale's text for the id. */
+  readonly label?: string;
   /** The server that plays, by `apis[].id`; without it the first one. */
   readonly api?: string;
   /** Engine name sent as `brain` (a registry name or a server alias). */
   readonly brain: string;
   /** Sent as `brain_overrides`, merged over the server's settings for that brain. */
   readonly overrides: Readonly<Record<string, unknown>>;
-  /** Typical think time shown in the New game dialog. */
-  readonly typicalSeconds: number;
+  /** Typical think time shown in the New game dialog; without it the dialog names the engine. */
+  readonly typicalSeconds?: number;
 }
 
 export interface AppConfig {
@@ -96,19 +98,22 @@ export function parseConfig(raw: unknown): { config: AppConfig } | { errors: str
       }
       if (typeof l.id !== "string" || !/^[\w-]+$/.test(l.id))
         errors.push(`${where}.id must be letters, digits, _ or -`);
+      if (l.label !== undefined && (typeof l.label !== "string" || l.label.trim() === ""))
+        errors.push(`${where}.label must be a non-empty string`);
       if (l.api !== undefined && !apis?.some((a) => a.id === l.api))
         errors.push(`${where}.api must be the id of one of the apis`);
       if (typeof l.brain !== "string" || l.brain === "") errors.push(`${where}.brain must be a non-empty string`);
       if (l.overrides !== undefined && !isRecord(l.overrides)) errors.push(`${where}.overrides must be an object`);
-      if (typeof l.typicalSeconds !== "number" || l.typicalSeconds < 0)
+      if (l.typicalSeconds !== undefined && (typeof l.typicalSeconds !== "number" || l.typicalSeconds < 0))
         errors.push(`${where}.typicalSeconds must be a number >= 0`);
       if (levels.some((o) => o.id === l.id)) errors.push(`${where}.id "${String(l.id)}" is used twice`);
       levels.push({
         id: String(l.id),
+        ...(l.label !== undefined && { label: String(l.label) }),
         ...(l.api !== undefined && { api: String(l.api) }),
         brain: String(l.brain),
         overrides: isRecord(l.overrides) ? l.overrides : {},
-        typicalSeconds: Number(l.typicalSeconds),
+        ...(l.typicalSeconds !== undefined && { typicalSeconds: Number(l.typicalSeconds) }),
       });
     });
   }

@@ -1,7 +1,22 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultsOf, getPath, groupsOf, setPath } from "../components/LevelSettingsDialog";
-import { config, loadConfig } from "../lib/config";
-import { exportConfig, levelById, levelChanges, levels, resetAllLevels, serverOf, setLevelChange } from "./levels";
+import { config, loadConfig, parseConfig } from "../lib/config";
+import {
+  addOwnLevel,
+  changeOwnLevel,
+  deleteOwnLevel,
+  exportConfig,
+  levelById,
+  levelChanges,
+  levels,
+  levelText,
+  nameProblem,
+  ownLevels,
+  renameOwnLevel,
+  resetAllLevels,
+  serverOf,
+  setLevelChange,
+} from "./levels";
 
 describe("levels", () => {
   beforeEach(() => resetAllLevels());
@@ -94,6 +109,148 @@ describe("levels on several servers", () => {
     const fresh = await import("./levels");
     fresh.setLevelChange("b", { brain: "threat", overrides: {} }); // saves what was read
     expect(JSON.parse(localStorage.getItem("gomoku.levels") ?? "{}")).toMatchObject({ a: { api: "rust" } });
+  });
+});
+
+describe("own levels", () => {
+  const OWN = "gomoku.ownLevels";
+  const stored = () => JSON.parse(localStorage.getItem(OWN) ?? "[]") as { id: string; label: string }[];
+  /** Another tab saved `value`. */
+  const otherTab = (value: unknown) => {
+    localStorage.setItem(OWN, JSON.stringify(value));
+    window.dispatchEvent(new StorageEvent("storage", { key: OWN }));
+  };
+  const servers = (...ids: string[]) =>
+    loadConfig(
+      async () =>
+        new Response(
+          JSON.stringify({
+            apis: ids.map((id) => ({ id, label: id, base: `/${id}` })),
+            defaultLevel: "a",
+            levels: [{ id: "a", brain: "alphabeta", overrides: { depth: 2 }, typicalSeconds: 1 }],
+          }),
+        ),
+    );
+
+  beforeEach(async () => {
+    await servers("python", "rust");
+    resetAllLevels();
+    otherTab([]);
+  });
+  afterAll(async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await loadConfig(async () => new Response("", { status: 404 })); // back to the bundled one
+    warn.mockRestore();
+  });
+
+  it("start as a copy, after the configuration's levels, each with a name of its own", () => {
+    setLevelChange("a", { api: "rust", brain: "threat", overrides: { pns: 1 } });
+    const first = addOwnLevel(levelById("a"));
+    const second = addOwnLevel(first);
+    expect(levels().map((l) => l.id)).toEqual(["a", first.id, second.id]);
+    expect(first).toMatchObject({ label: "New level", api: "rust", brain: "threat", overrides: { pns: 1 } });
+    expect(second).toMatchObject({ label: "New level 2", api: "rust" });
+    expect(levelText(first)).toEqual({ label: "New level", description: "" });
+    expect(stored()).toEqual([first, second]);
+  });
+
+  it("are changed, renamed and deleted by id, and never restored or reset", () => {
+    const { id } = addOwnLevel(levelById("a"));
+    renameOwnLevel(id, "  Blitz ");
+    changeOwnLevel(id, { api: "rust", brain: "threat", overrides: {} });
+    resetAllLevels();
+    expect(levelById(id)).toEqual({ id, label: "Blitz", api: "rust", brain: "threat", overrides: {} });
+    expect(levelChanges()).toEqual({});
+    deleteOwnLevel(id);
+    expect(levelById(id).id).toBe("a");
+    expect(localStorage.getItem(OWN)).toBeNull();
+  });
+
+  it("need a name that is not empty, too long or taken", () => {
+    const { id } = addOwnLevel(levelById("a"));
+    const other = addOwnLevel(levelById("a"));
+    renameOwnLevel(other.id, "Blitz");
+    expect(nameProblem(id, " ")).toBe("empty");
+    expect(nameProblem(id, "x".repeat(25))).toBe("long");
+    expect(nameProblem(id, ` ${"ż".repeat(24)} `)).toBeNull();
+    expect(nameProblem(id, "🙂".repeat(24))).toBeNull(); // characters, not UTF-16 units
+    expect(nameProblem(id, " bLITZ")).toBe("taken");
+    expect(nameProblem(other.id, "blitz")).toBeNull();
+    expect(nameProblem(id, "A")).toBe("taken"); // the configuration's level, shown by its id
+  });
+
+  it("are exported with their names, as a valid config.json", async () => {
+    const { id } = addOwnLevel(levelById("a"));
+    renameOwnLevel(id, "Blitz");
+    const exported = JSON.parse(exportConfig());
+    const parsed = parseConfig(exported);
+    expect(parsed).toMatchObject({
+      config: {
+        levels: [
+          { id: "a", typicalSeconds: 1 },
+          { id, label: "Blitz" },
+        ],
+      },
+    });
+
+    // Deployed for everyone, it is not listed twice here, and it can be edited as any other.
+    exported.levels[1].label = "Blitz for all";
+    await loadConfig(async () => new Response(JSON.stringify(exported)));
+    expect(levels().map((l) => levelText(l).label)).toEqual(["a", "Blitz for all"]);
+    expect(ownLevels()).toEqual([]);
+    setLevelChange(id, { api: "rust", brain: "threat", overrides: {} });
+    expect(levelById(id)).toMatchObject({ label: "Blitz for all", brain: "threat" });
+  });
+
+  it("are hidden while their server is not in the configuration", async () => {
+    const { id } = addOwnLevel(levelById("a"));
+    changeOwnLevel(id, { api: "rust", brain: "threat", overrides: {} });
+    await servers("python");
+    expect(levels().map((l) => l.id)).toEqual(["a"]);
+    const { id: added } = addOwnLevel(levelById("a")); // a save keeps the hidden one
+    await servers("python", "rust");
+    expect(levels().map((l) => l.id)).toEqual(["a", id, added]);
+    expect(serverOf(levelById(id)).id).toBe("rust");
+  });
+
+  it("keep what another tab saved", () => {
+    const mine = addOwnLevel(levelById("a"));
+    const theirs = { ...mine, id: "own-theirs", label: "Theirs" };
+    localStorage.setItem(OWN, JSON.stringify([mine, theirs])); // no event yet
+    renameOwnLevel(mine.id, "Mine");
+    expect(stored().map((l) => l.label)).toEqual(["Mine", "Theirs"]);
+    otherTab([theirs]);
+    expect(ownLevels()).toEqual([theirs]);
+  });
+
+  it("skip stored entries that cannot be read", () => {
+    const good = { id: "own-1", label: "Good", brain: "threat", overrides: {} };
+    otherTab([
+      null,
+      5,
+      { ...good, id: "a/b" },
+      { ...good, label: " " },
+      { ...good, brain: 1 },
+      { ...good, overrides: [] },
+      good,
+      good,
+    ]);
+    expect(ownLevels()).toEqual([good]);
+    localStorage.setItem(OWN, "{");
+    window.dispatchEvent(new StorageEvent("storage", { key: OWN }));
+    expect(ownLevels()).toEqual([]);
+  });
+
+  it("last for the page when storage is full", () => {
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    const first = addOwnLevel(levelById("a"));
+    addOwnLevel(levelById("a"));
+    set.mockRestore();
+    expect(ownLevels()).toHaveLength(2);
+    renameOwnLevel(first.id, "Saved"); // storage works again: everything is kept
+    expect(stored().map((l) => l.label)).toEqual(["Saved", "New level 2"]);
   });
 });
 

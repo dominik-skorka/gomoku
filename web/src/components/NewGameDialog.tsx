@@ -1,8 +1,9 @@
 import { clsx } from "clsx";
 import { useEffect, useRef, useState } from "react";
-import { useLevels } from "../game/levels";
+import { type Level, levelById, levelText, serverOf, useLevels } from "../game/levels";
 import { BLACK, type Player, WHITE } from "../game/rules";
 import type { GameSettings, PlayerKind, SideSettings } from "../game/state";
+import { apiServers } from "../lib/config";
 import { t } from "../lib/i18n";
 import { Button, StoneIcon } from "./ui";
 
@@ -21,6 +22,18 @@ const option = (active: boolean) =>
     "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent",
     active ? "border-accent bg-accent/10 ring-1 ring-accent" : "border-line hover:bg-surface",
   );
+
+/** What tells a level apart besides its name: its think time or, if unknown, its engine. */
+function levelHint(level: Level): string {
+  if (level.typicalSeconds !== undefined) return t.seconds(level.typicalSeconds);
+  return apiServers().length > 1 ? `${level.brain} (${serverOf(level).label})` : level.brain;
+}
+
+/** The settings with the default level for a colour whose level no longer exists. */
+function withKnownLevels(settings: GameSettings): GameSettings {
+  const known = (side: SideSettings) => ({ ...side, preset: levelById(side.preset).id });
+  return { ...settings, black: known(settings.black), white: known(settings.white) };
+}
 
 /** One colour: human or engine, and the engine's difficulty. */
 function SidePicker({
@@ -58,12 +71,12 @@ function SidePicker({
       {value.kind === "engine" && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label={t.difficulty}>
           {levels.map((p) => {
-            const { label, description: desc } = t.level(p.id);
+            const { label, description: desc } = levelText(p);
             return (
               <label
                 key={p.id}
-                className={clsx(option(value.preset === p.id), "flex-col items-start gap-0 py-2")}
-                title={desc}
+                className={clsx(option(value.preset === p.id), "min-w-0 flex-col items-start gap-0 py-2")}
+                title={desc || label}
               >
                 <input
                   type="radio"
@@ -72,8 +85,8 @@ function SidePicker({
                   checked={value.preset === p.id}
                   onChange={() => onChange({ ...value, preset: p.id })}
                 />
-                <span className="text-sm font-semibold">{label}</span>
-                <span className="text-xs tabular-nums text-muted">{t.seconds(p.typicalSeconds)}</span>
+                <span className="line-clamp-3 max-w-full text-sm font-semibold break-words">{label}</span>
+                <span className="max-w-full text-xs break-words tabular-nums text-muted">{levelHint(p)}</span>
               </label>
             );
           })}
@@ -92,7 +105,7 @@ export function NewGameDialog({ open, initial, onStart, onClose }: Props) {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
-      setSettings(initial);
+      setSettings(withKnownLevels(initial));
       d.showModal();
     } else if (!open && d.open) d.close();
   }, [open, initial]);

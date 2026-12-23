@@ -1182,3 +1182,142 @@ test.describe("the board does not move when the game ends (#128)", () => {
     expect(await layout(page)).toEqual(before);
   });
 });
+
+// --- Own levels (#251) ------------------------------------------------------
+
+test("own levels: add, name, play, delete during the game", async ({ page }) => {
+  const { python, rust } = await stubTwoServers(page);
+  await page.goto("/");
+  const dialog = await openLevel(page, /Hard/);
+  // The shipped levels cannot be renamed or deleted.
+  await expect(dialog.getByLabel("Name")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Delete level" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Restore this level" })).toBeVisible();
+
+  // A copy of the level on view, with its name ready to be typed over.
+  await dialog.getByLabel("Algorithm").selectOption("rust/alphabeta");
+  await expect(dialog.locator("#param-depth")).toHaveValue("6"); // the server's values are here
+  await dialog.locator("#param-depth").fill("5");
+  await dialog.getByRole("button", { name: "Add level" }).click();
+  const name = dialog.getByLabel("Name", { exact: true });
+  await expect(name).toBeFocused();
+  await page.keyboard.type("Rust sprint");
+  await expect(dialog.getByRole("tab", { name: "Rust sprint" })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByLabel("Algorithm")).toHaveValue("rust/alphabeta");
+  await expect(dialog.locator("#param-depth")).toHaveValue("5");
+  await expect(dialog.getByRole("button", { name: "Restore this level" })).toHaveCount(0);
+  await dialog.locator("#param-depth").fill("3");
+
+  // "Restore all" is about the shipped levels only.
+  await dialog.getByRole("button", { name: "Restore all" }).click();
+  await expect(dialog.getByRole("tab")).toHaveText(["Medium", "Hard", "Rust sprint"]);
+  await expect(dialog.locator("#param-depth")).toHaveValue("3");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.reload(); // saved in this browser
+
+  await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
+  const newGame = page.getByRole("dialog");
+  const black = newGame.getByRole("group", { name: /Black/ });
+  await black.getByText("Computer", { exact: true }).click();
+  // Its think time is unknown: the engine stands there.
+  await expect(black.getByRole("radio", { name: "Rust sprint alphabeta (Rust)" })).toHaveCount(1);
+  await black.getByText("Rust sprint", { exact: true }).click();
+  await newGame.getByRole("group", { name: /White/ }).getByText("Human", { exact: true }).click();
+  await newGame.getByRole("button", { name: "Start" }).click();
+  await expect(bar(page, "black")).toContainText("Computer · Rust sprint · alphabeta (Rust)");
+  await expect.poll(() => rust.length).toBe(1);
+  expect(rust[0]).toMatchObject({ brain: "alphabeta", brain_overrides: { depth: 3 } });
+  expect(python).toHaveLength(0);
+
+  // Renamed: the running game and the saved choice stay on it.
+  await openLevel(page, /Rust sprint/);
+  await name.fill("Marathon");
+  await expect(bar(page, "black")).toContainText("Computer · Marathon · alphabeta (Rust)");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
+  await expect(black.getByRole("radio", { name: /Marathon/ })).toBeChecked();
+  await newGame.getByRole("button", { name: "Start" }).click();
+  await expect.poll(() => rust.length).toBe(2);
+  await expect(moveItems(page)).toHaveCount(1);
+
+  // Deleted after a confirmation: the game goes on with the default level.
+  await openLevel(page, /Marathon/);
+  await dialog.getByRole("button", { name: "Delete level" }).click();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog.getByRole("tab", { name: "Marathon" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Delete level" }).click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dialog.getByRole("tab")).toHaveText(["Medium", "Hard"]);
+  await expect(dialog.getByRole("tab", { name: "Medium" })).toHaveAttribute("aria-selected", "true");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(bar(page, "black")).toContainText("Computer · Medium · alphabeta (Python)");
+  await tap(page, 7, 7);
+  await expect.poll(() => python.length).toBe(1);
+  expect(python[0]).toMatchObject({ brain_overrides: { depth: 2 } });
+  expect(rust).toHaveLength(2);
+  await page.reload();
+  await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
+  await expect(black.getByRole("radio", { name: /Medium/ })).toBeChecked();
+});
+
+test("own levels: a name that cannot be used is explained and not saved", async ({ page }) => {
+  await stubTwoServers(page);
+  await page.goto("/");
+  const dialog = await openLevel(page, /Hard/);
+  await dialog.getByRole("button", { name: "Add level" }).click();
+  const name = dialog.getByLabel("Name", { exact: true });
+  await name.fill("Mine");
+  for (const [text, reason] of [
+    ["  ", "Enter a name."],
+    ["x".repeat(25), "Use at most 24 characters."],
+    ["hard", "Another level has this name."],
+  ] as const) {
+    await name.fill(text);
+    await expect(dialog.getByRole("alert")).toHaveText(reason);
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.getByRole("tab", { name: "Mine" })).toBeVisible();
+  }
+  // Closing the window drops it.
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await openLevel(page, /Mine/);
+  await expect(name).toHaveValue("Mine");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+});
+
+test("own levels: many with long names fit in both windows", async ({ page }) => {
+  await stubTwoServers(page);
+  const own = Array.from({ length: 8 }, (_, i) => ({
+    id: `own-${i}`,
+    label: i % 2 ? `Level number ${i}` : `${i}${"W".repeat(23)}`,
+    api: "rust",
+    brain: "alphabeta",
+    overrides: {},
+  }));
+  await page.addInitScript((l) => localStorage.setItem("gomoku.ownLevels", l), JSON.stringify(own));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  const dialog = await openLevel(page, /0WWW/);
+  await expect(dialog.getByRole("tab")).toHaveCount(10);
+  await dialog.getByRole("button", { name: "Delete level" }).click();
+  const overflow = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("dialog[open], dialog[open] *")]
+        // Text for screen readers and cut (truncated) text are meant to be clipped; a text field scrolls.
+        .filter((e) => e.tagName !== "INPUT")
+        .filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "hidden")
+        .filter((e) => getComputedStyle(e).display !== "inline")
+        .map((e) => e.outerHTML.slice(0, 200)),
+    );
+  expect(await overflow()).toEqual([]);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
+  const newGame = page.getByRole("dialog");
+  await newGame.getByRole("group", { name: /Black/ }).getByText("Computer", { exact: true }).click();
+  expect(await overflow()).toEqual([]);
+  const start = newGame.getByRole("button", { name: "Start" });
+  await start.scrollIntoViewIfNeeded();
+  await start.click();
+  await expect(newGame).toBeHidden();
+});
