@@ -33,6 +33,7 @@ export interface Strings
     | "defragProgress"
     | "levels"
     | "nameTooLong"
+    | "loadBadMove"
   > {
   toMove(side: string): string;
   isThinking(side: string): string;
@@ -47,6 +48,8 @@ export interface Strings
   defragProgress(p: number): string;
   /** Why a level's name is rejected: more than `n` characters. */
   nameTooLong(n: number): string;
+  /** Why a file cannot be loaded: its move `n` breaks the rules. */
+  loadBadMove(n: number): string;
   /** Label and description of a difficulty level; its id when the locale has none. */
   level(id: string): LevelText;
 }
@@ -97,6 +100,7 @@ export function compile(messages: Messages): Strings {
     defragProgress: (p) => fill(m.defragProgress, { p }),
     seconds: (s) => (s < 1 ? m.secondsUnder1 : fill(m.seconds, { s })),
     nameTooLong: (n) => fill(m.nameTooLong, { n }),
+    loadBadMove: (n) => fill(m.loadBadMove, { n }),
     level: (id) => ({ label: levels[id]?.label ?? id, description: levels[id]?.description ?? "" }),
   };
 }

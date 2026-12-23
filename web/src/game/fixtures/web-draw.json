@@ -1,0 +1,302 @@
+{
+  "format_version": 1,
+  "started_at": "2026-12-23T20:05:09.120Z",
+  "ended_at": "2026-12-23T20:05:46.620Z",
+  "game_config": {
+    "board_size": 5,
+    "win_length": 5
+  },
+  "players": [
+    {
+      "stone": 1,
+      "provider": "human",
+      "settings": {}
+    },
+    {
+      "stone": 2,
+      "provider": "human",
+      "settings": {}
+    }
+  ],
+  "moves": [
+    {
+      "number": 1,
+      "stone": 1,
+      "move": {
+        "row": 0,
+        "col": 0,
+        "position": "A1"
+      },
+      "timestamp": "2026-12-23T20:05:10.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 2,
+      "stone": 2,
+      "move": {
+        "row": 0,
+        "col": 2,
+        "position": "C1"
+      },
+      "timestamp": "2026-12-23T20:05:12.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 3,
+      "stone": 1,
+      "move": {
+        "row": 0,
+        "col": 1,
+        "position": "B1"
+      },
+      "timestamp": "2026-12-23T20:05:13.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 4,
+      "stone": 2,
+      "move": {
+        "row": 0,
+        "col": 3,
+        "position": "D1"
+      },
+      "timestamp": "2026-12-23T20:05:15.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 5,
+      "stone": 1,
+      "move": {
+        "row": 0,
+        "col": 4,
+        "position": "E1"
+      },
+      "timestamp": "2026-12-23T20:05:16.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 6,
+      "stone": 2,
+      "move": {
+        "row": 1,
+        "col": 0,
+        "position": "A2"
+      },
+      "timestamp": "2026-12-23T20:05:18.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 7,
+      "stone": 1,
+      "move": {
+        "row": 1,
+        "col": 2,
+        "position": "C2"
+      },
+      "timestamp": "2026-12-23T20:05:19.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 8,
+      "stone": 2,
+      "move": {
+        "row": 1,
+        "col": 1,
+        "position": "B2"
+      },
+      "timestamp": "2026-12-23T20:05:21.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 9,
+      "stone": 1,
+      "move": {
+        "row": 1,
+        "col": 3,
+        "position": "D2"
+      },
+      "timestamp": "2026-12-23T20:05:22.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 10,
+      "stone": 2,
+      "move": {
+        "row": 1,
+        "col": 4,
+        "position": "E2"
+      },
+      "timestamp": "2026-12-23T20:05:24.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 11,
+      "stone": 1,
+      "move": {
+        "row": 2,
+        "col": 0,
+        "position": "A3"
+      },
+      "timestamp": "2026-12-23T20:05:25.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 12,
+      "stone": 2,
+      "move": {
+        "row": 2,
+        "col": 2,
+        "position": "C3"
+      },
+      "timestamp": "2026-12-23T20:05:27.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 13,
+      "stone": 1,
+      "move": {
+        "row": 2,
+        "col": 1,
+        "position": "B3"
+      },
+      "timestamp": "2026-12-23T20:05:28.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 14,
+      "stone": 2,
+      "move": {
+        "row": 2,
+        "col": 3,
+        "position": "D3"
+      },
+      "timestamp": "2026-12-23T20:05:30.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 15,
+      "stone": 1,
+      "move": {
+        "row": 2,
+        "col": 4,
+        "position": "E3"
+      },
+      "timestamp": "2026-12-23T20:05:31.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 16,
+      "stone": 2,
+      "move": {
+        "row": 3,
+        "col": 0,
+        "position": "A4"
+      },
+      "timestamp": "2026-12-23T20:05:33.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 17,
+      "stone": 1,
+      "move": {
+        "row": 3,
+        "col": 2,
+        "position": "C4"
+      },
+      "timestamp": "2026-12-23T20:05:34.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 18,
+      "stone": 2,
+      "move": {
+        "row": 3,
+        "col": 1,
+        "position": "B4"
+      },
+      "timestamp": "2026-12-23T20:05:36.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 19,
+      "stone": 1,
+      "move": {
+        "row": 3,
+        "col": 3,
+        "position": "D4"
+      },
+      "timestamp": "2026-12-23T20:05:37.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 20,
+      "stone": 2,
+      "move": {
+        "row": 3,
+        "col": 4,
+        "position": "E4"
+      },
+      "timestamp": "2026-12-23T20:05:39.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 21,
+      "stone": 1,
+      "move": {
+        "row": 4,
+        "col": 0,
+        "position": "A5"
+      },
+      "timestamp": "2026-12-23T20:05:40.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 22,
+      "stone": 2,
+      "move": {
+        "row": 4,
+        "col": 2,
+        "position": "C5"
+      },
+      "timestamp": "2026-12-23T20:05:42.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 23,
+      "stone": 1,
+      "move": {
+        "row": 4,
+        "col": 1,
+        "position": "B5"
+      },
+      "timestamp": "2026-12-23T20:05:43.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 24,
+      "stone": 2,
+      "move": {
+        "row": 4,
+        "col": 3,
+        "position": "D5"
+      },
+      "timestamp": "2026-12-23T20:05:45.120Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 25,
+      "stone": 1,
+      "move": {
+        "row": 4,
+        "col": 4,
+        "position": "E5"
+      },
+      "timestamp": "2026-12-23T20:05:46.620Z",
+      "think_time_ms": 1500
+    }
+  ],
+  "result": {
+    "winner": null,
+    "winning_moves": null
+  }
+}

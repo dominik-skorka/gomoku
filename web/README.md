@@ -15,7 +15,7 @@ pnpm build        # static files in dist/
 
 | Path                        | What                                                                                        |
 | --------------------------- | ------------------------------------------------------------------------------------------- |
-| `src/game/`                 | Rules, game state reducer, engine loop, difficulty levels (config + this browser's changes) |
+| `src/game/`                 | Rules, game state reducer, engine loop, difficulty levels, game files (`recording.ts`)      |
 | `src/lib/`                  | Runtime config (`config.ts`), texts (`i18n.ts`), status line, theme                         |
 | `public/config/config.json` | API server(s), difficulty levels, `idleDefragSeconds` (0 = off), read at start-up           |
 | `public/locales/*.json`     | UI texts per language, read at start-up                                                     |

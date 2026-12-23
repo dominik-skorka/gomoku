@@ -1,3 +1,4 @@
+import type { LoadProblem } from "../game/recording";
 import { BLACK, type Player } from "../game/rules";
 import { type GameState, sideToMove, soleHuman, turnKind } from "../game/state";
 import type { EngineStatus } from "../game/useGame";
@@ -16,6 +17,22 @@ export function errorText(engine: Extract<EngineStatus, { kind: "error" }>): str
   }
 }
 
+/** Why a file cannot be loaded. */
+export function loadProblemText(problem: LoadProblem): string {
+  switch (problem.kind) {
+    case "size":
+      return t.loadTooLarge;
+    case "format":
+      return t.loadNotGame;
+    case "version":
+      return t.loadVersion;
+    case "move":
+      return t.loadBadMove(problem.n);
+    case "result":
+      return t.loadBadResult;
+  }
+}
+
 /**
  * One sentence describing the game, for screen readers (the player bars
  * show the same visually).  Against one engine it speaks to "you".
@@ -23,17 +40,20 @@ export function errorText(engine: Extract<EngineStatus, { kind: "error" }>): str
 export function statusText(state: GameState, engine: EngineStatus): string {
   const { outcome, settings } = state;
   if (!state.started) return t.notStarted;
-  const you = soleHuman(settings);
+  // In a loaded game nobody is "you": the file does not say who that was.
+  const you = state.replay === null ? soleHuman(settings) : null;
   if (outcome?.kind === "win") {
     if (you === null) return t.wins(colourName(outcome.winner));
     return outcome.winner === you ? t.youWon : t.youLost;
   }
+  if (outcome?.kind === "decided") return t.wins(colourName(outcome.winner));
   if (outcome?.kind === "resign") {
     const loser: Player = outcome.winner === BLACK ? 2 : BLACK;
     if (you === null) return t.resigned(colourName(loser));
     return outcome.winner === you ? t.youWon : t.youResigned;
   }
   if (outcome?.kind === "draw") return t.draw;
+  if (state.replay !== null) return t.loadedGame;
   if (engine.kind === "error") return errorText(engine);
   const side = sideToMove(state);
   if (turnKind(state) === "human") return you !== null ? t.yourTurn : t.toMove(colourName(side));

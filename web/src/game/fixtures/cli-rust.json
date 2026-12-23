@@ -1,0 +1,211 @@
+{
+  "format_version": 1,
+  "started_at": "2026-12-23T22:52:14.807405Z",
+  "ended_at": "2026-12-23T22:52:15.264246Z",
+  "game_config": {
+    "board_size": 9,
+    "win_length": 5
+  },
+  "players": [
+    {
+      "stone": 1,
+      "provider": "random",
+      "settings": {}
+    },
+    {
+      "stone": 2,
+      "provider": "negamax,depth=2",
+      "settings": {
+        "depth": 2,
+        "evaluator": "pattern",
+        "move_generator": "radius"
+      }
+    }
+  ],
+  "moves": [
+    {
+      "number": 1,
+      "stone": 1,
+      "move": {
+        "row": 4,
+        "col": 4,
+        "position": "E5"
+      },
+      "timestamp": "2026-12-23T22:52:14.808350Z",
+      "think_time_ms": 0
+    },
+    {
+      "number": 2,
+      "stone": 2,
+      "move": {
+        "row": 2,
+        "col": 2,
+        "position": "C3"
+      },
+      "timestamp": "2026-12-23T22:52:14.827939Z",
+      "think_time_ms": 19
+    },
+    {
+      "number": 3,
+      "stone": 1,
+      "move": {
+        "row": 4,
+        "col": 5,
+        "position": "F5"
+      },
+      "timestamp": "2026-12-23T22:52:14.828319Z",
+      "think_time_ms": 0
+    },
+    {
+      "number": 4,
+      "stone": 2,
+      "move": {
+        "row": 4,
+        "col": 3,
+        "position": "D5"
+      },
+      "timestamp": "2026-12-23T22:52:14.888360Z",
+      "think_time_ms": 60
+    },
+    {
+      "number": 5,
+      "stone": 1,
+      "move": {
+        "row": 4,
+        "col": 1,
+        "position": "B5"
+      },
+      "timestamp": "2026-12-23T22:52:14.888740Z",
+      "think_time_ms": 0
+    },
+    {
+      "number": 6,
+      "stone": 2,
+      "move": {
+        "row": 3,
+        "col": 2,
+        "position": "C4"
+      },
+      "timestamp": "2026-12-23T22:52:14.958645Z",
+      "think_time_ms": 69
+    },
+    {
+      "number": 7,
+      "stone": 1,
+      "move": {
+        "row": 0,
+        "col": 3,
+        "position": "D1"
+      },
+      "timestamp": "2026-12-23T22:52:14.958951Z",
+      "think_time_ms": 0
+    },
+    {
+      "number": 8,
+      "stone": 2,
+      "move": {
+        "row": 5,
+        "col": 4,
+        "position": "E6"
+      },
+      "timestamp": "2026-12-23T22:52:15.031532Z",
+      "think_time_ms": 72
+    },
+    {
+      "number": 9,
+      "stone": 1,
+      "move": {
+        "row": 1,
+        "col": 5,
+        "position": "F2"
+      },
+      "timestamp": "2026-12-23T22:52:15.031901Z",
+      "think_time_ms": 0
+    },
+    {
+      "number": 10,
+      "stone": 2,
+      "move": {
+        "row": 1,
+        "col": 2,
+        "position": "C2"
+      },
+      "timestamp": "2026-12-23T22:52:15.138415Z",
+      "think_time_ms": 106
+    },
+    {
+      "number": 11,
+      "stone": 1,
+      "move": {
+        "row": 5,
+        "col": 1,
+        "position": "B6"
+      },
+      "timestamp": "2026-12-23T22:52:15.138911Z",
+      "think_time_ms": 0
+    },
+    {
+      "number": 12,
+      "stone": 2,
+      "move": {
+        "row": 2,
+        "col": 1,
+        "position": "B3"
+      },
+      "timestamp": "2026-12-23T22:52:15.248834Z",
+      "think_time_ms": 109
+    },
+    {
+      "number": 13,
+      "stone": 1,
+      "move": {
+        "row": 0,
+        "col": 7,
+        "position": "H1"
+      },
+      "timestamp": "2026-12-23T22:52:15.249229Z",
+      "think_time_ms": 0
+    },
+    {
+      "number": 14,
+      "stone": 2,
+      "move": {
+        "row": 1,
+        "col": 0,
+        "position": "A2"
+      },
+      "timestamp": "2026-12-23T22:52:15.263972Z",
+      "think_time_ms": 14
+    }
+  ],
+  "result": {
+    "winner": 2,
+    "winning_moves": [
+      {
+        "row": 1,
+        "col": 0,
+        "position": "A2"
+      },
+      {
+        "row": 2,
+        "col": 1,
+        "position": "B3"
+      },
+      {
+        "row": 3,
+        "col": 2,
+        "position": "C4"
+      },
+      {
+        "row": 4,
+        "col": 3,
+        "position": "D5"
+      },
+      {
+        "row": 5,
+        "col": 4,
+        "position": "E6"
+      }
+    ]
+  }
+}

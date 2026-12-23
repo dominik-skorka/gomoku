@@ -2,7 +2,17 @@ import { useCallback, useEffect, useReducer, useState } from "react";
 import { ApiError, requestMove } from "../api/client";
 import { levelById, serverOf } from "./levels";
 import type { Cell } from "./rules";
-import { type GameSettings, gameReducer, initialState, isEngineTurn, modeOf, sideSettings, sideToMove } from "./state";
+import {
+  type GameSettings,
+  gameReducer,
+  initialState,
+  isEngineTurn,
+  type LoadedGame,
+  modeOf,
+  type SideSettings,
+  sideSettings,
+  sideToMove,
+} from "./state";
 
 export type EngineStatus =
   | { kind: "idle" }
@@ -96,6 +106,14 @@ export function useGame(initial: GameSettings) {
     setSteps(0);
     dispatch({ type: "new", settings, at: Date.now() });
   }, []);
+  /** Show a game from a file; ignored while a game is being played. */
+  const load = useCallback((game: LoadedGame) => dispatch({ type: "load", game }), []);
+  /** Go on with the loaded game on view. */
+  const playOn = useCallback((black: SideSettings, white: SideSettings) => {
+    setPaused(false);
+    setSteps(0);
+    dispatch({ type: "playOn", black, white, at: Date.now() });
+  }, []);
   const undo = useCallback(() => dispatch({ type: "undo", at: Date.now() }), []);
   const resign = useCallback(() => dispatch({ type: "resign", at: Date.now() }), []);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
@@ -105,5 +123,20 @@ export function useGame(initial: GameSettings) {
   }, []);
   const step = useCallback(() => setSteps((n) => (n === 0 ? 1 : n)), []);
 
-  return { state, engine, play, newGame, undo, resign, retry, paused, togglePause, step, speed, setSpeed };
+  return {
+    state,
+    engine,
+    play,
+    newGame,
+    load,
+    playOn,
+    undo,
+    resign,
+    retry,
+    paused,
+    togglePause,
+    step,
+    speed,
+    setSpeed,
+  };
 }

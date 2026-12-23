@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { devices, expect, type Page, test } from "@playwright/test";
 
 // The shipped config.json also names a Rust server.  Unless a test answers for
@@ -1379,4 +1380,153 @@ test("own levels: many with long names fit in both windows", async ({ page }) =>
   await expect(start).toBeInViewport({ ratio: 1 });
   await start.click();
   await expect(newGame).toBeHidden();
+});
+
+// --- Saving and loading games (#253) ----------------------------------------
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true });
+/** What the page says about loading, under the visible buttons. */
+const loadNote = (page: Page, text: string | RegExp) =>
+  page.getByRole("status").filter({ visible: true }).filter({ hasText: text });
+
+/** Press Save game: the file's name and text. */
+async function saveGame(page: Page) {
+  const download = page.waitForEvent("download");
+  await button(page, "Save game").click();
+  const file = await download;
+  return { name: file.suggestedFilename(), text: await readFile(await file.path(), "utf8") };
+}
+
+/** Press Load game and choose a file with `text`. */
+async function loadGame(page: Page, text: string) {
+  const chooser = page.waitForEvent("filechooser");
+  await button(page, "Load game").click();
+  await (await chooser).setFiles({ name: "game.json", mimeType: "application/json", buffer: Buffer.from(text) });
+}
+
+const fixture = (name: string) => readFile(new URL(`../src/game/fixtures/${name}.json`, import.meta.url), "utf8");
+
+test("save and load: a finished game comes back step by step, without asking an engine", async ({ page }) => {
+  const requests = await stubEngine(page, [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [0, 3],
+  ]);
+  await page.goto("/");
+  await expect(button(page, "Save game")).toBeDisabled();
+  await startGame(page, "Human", "Computer");
+  for (let i = 0; i < 5; i++) {
+    await expect(moveItems(page)).toHaveCount(2 * i);
+    await tap(page, 7, 3 + i);
+  }
+  await expect(status(page)).toHaveText(/You won!/);
+  const { name, text } = await saveGame(page);
+  expect(name).toMatch(/^gomoku_\d{8}_\d{6}\.json$/);
+  expect(JSON.parse(text)).toMatchObject({ format_version: 1, result: { winner: 1 } });
+
+  await page.reload();
+  const asked = requests.length;
+  await loadGame(page, text);
+  await expect(moveItems(page)).toHaveCount(9);
+  // It opens at the first move and keeps the result for the last one.
+  await expect(page.getByTestId("stone")).toHaveCount(1);
+  await expect(status(page)).toHaveText("Loaded game");
+  await expect(bar(page, "black")).not.toContainText("Wins");
+  await expect(bar(page, "black")).toContainText("Human");
+  await expect(bar(page, "white")).toContainText("Computer · Hard · alphabeta (Python)");
+
+  await button(page, "Next move").click();
+  await expect(page.getByTestId("stone")).toHaveCount(2);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("stone")).toHaveCount(3);
+  await moveItems(page).nth(4).getByRole("button").click();
+  await expect(page.getByTestId("stone")).toHaveCount(5);
+  await button(page, "Latest move").click();
+  await expect(page.getByTestId("winning-stone")).toHaveCount(5);
+  await expect(status(page)).toHaveText("Black wins");
+  await expect(bar(page, "black")).toContainText("Wins");
+
+  // Only looked at: nothing to play on, take back or save again.
+  await expect(button(page, "Play on")).toHaveCount(0);
+  await expect(button(page, "Undo")).toHaveCount(0);
+  await expect(button(page, "Save game")).toBeDisabled();
+  await tap(page, 12, 12);
+  await expect(moveItems(page)).toHaveCount(9);
+  expect(requests).toHaveLength(asked);
+});
+
+test("save and load: an unfinished game is played on against an engine and saved again", async ({ page }) => {
+  const requests = await stubEngine(page, [[0, 0]]);
+  await startGame(page, "Human", "Human");
+  await tap(page, 7, 7);
+  await tap(page, 6, 6);
+  await tap(page, 8, 8);
+  await expect(moveItems(page)).toHaveCount(3);
+  const { text } = await saveGame(page);
+  expect(JSON.parse(text)).toMatchObject({ ended_at: null, result: null });
+
+  await page.reload();
+  await loadGame(page, text);
+  await expect(loadNote(page, "Press Play on")).toBeVisible();
+  await button(page, "Play on").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading")).toHaveText("Play on");
+  await expect(dialog.getByText("Board", { exact: true })).toHaveCount(0);
+  await dialog.getByRole("group", { name: /White/ }).getByText("Computer", { exact: true }).click();
+  expect(requests).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Start" }).click();
+
+  // White, now an engine, answers the last loaded move.
+  await expect(moveItems(page)).toHaveCount(4);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ side_to_move: 2 });
+  await expect(status(page)).toHaveText(/Your move/);
+  await tap(page, 9, 9);
+  await expect(moveItems(page).nth(4)).toContainText("J10");
+  const again = JSON.parse((await saveGame(page)).text);
+  expect(again.started_at).toBe(JSON.parse(text).started_at);
+  expect(again.moves.slice(0, 3)).toEqual(JSON.parse(text).moves);
+  expect(again.moves.length).toBeGreaterThanOrEqual(5);
+  expect(again.players.map((p: { provider: string }) => p.provider)).toEqual(["human", "alphabeta"]);
+});
+
+test("load: not during a game, and it says so", async ({ page }) => {
+  await startGame(page, "Human", "Human");
+  await tap(page, 7, 7);
+  const load = button(page, "Load game");
+  await expect(load).toHaveAttribute("aria-disabled", "true");
+  let choosers = 0;
+  page.on("filechooser", () => choosers++);
+  // aria-disabled, not disabled: a press must explain.
+  await load.click({ force: true });
+  await expect(loadNote(page, "once the current one is over")).toBeVisible();
+  await expect(moveItems(page)).toHaveCount(1);
+  expect(choosers).toBe(0);
+
+  await button(page, "Resign").click();
+  await page.getByRole("dialog", { name: "Resign the game?" }).getByRole("button", { name: "Resign" }).click();
+  await expect(loadNote(page, "once the current one is over")).toHaveCount(0);
+  await loadGame(page, await fixture("cli-python"));
+  await expect(bar(page, "black")).toContainText("Computer · negamax,depth=2");
+});
+
+test("load: a bad file is explained and the game on screen stays", async ({ page }) => {
+  await page.goto("/");
+  const win = await fixture("web-win");
+  await loadGame(page, win);
+  await expect(moveItems(page)).toHaveCount(9);
+  await loadGame(page, "not a game");
+  await expect(loadNote(page, "not a saved Gomoku game")).toBeVisible();
+  const record = JSON.parse(win);
+  record.moves[1].move = record.moves[0].move;
+  await loadGame(page, JSON.stringify(record));
+  await expect(loadNote(page, "move 2 breaks the rules")).toBeVisible();
+  await expect(moveItems(page)).toHaveCount(9);
+  // A good one takes the message away; its 9×9 board is not what New game offers next.
+  await loadGame(page, await fixture("cli-rust"));
+  await expect(page.getByRole("application", { name: /9×9/ })).toBeVisible();
+  await expect(loadNote(page, "breaks the rules")).toHaveCount(0);
+  await startDefault(page);
+  await expect(page.getByRole("application", { name: /15×15/ })).toBeVisible();
 });

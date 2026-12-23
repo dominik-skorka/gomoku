@@ -1,0 +1,98 @@
+{
+  "format_version": 1,
+  "started_at": "2026-12-23T20:05:09.120Z",
+  "ended_at": "2026-12-23T20:05:29.120Z",
+  "game_config": {
+    "board_size": 15,
+    "win_length": 5
+  },
+  "players": [
+    {
+      "stone": 1,
+      "provider": "human",
+      "settings": {}
+    },
+    {
+      "stone": 2,
+      "provider": "alphabeta",
+      "settings": {
+        "depth": 2,
+        "vcf_depth": 0,
+        "level": "Medium",
+        "server": "Python"
+      }
+    }
+  ],
+  "moves": [
+    {
+      "number": 1,
+      "stone": 1,
+      "move": {
+        "row": 7,
+        "col": 0,
+        "position": "A8"
+      },
+      "timestamp": "2026-12-23T20:05:10.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 2,
+      "stone": 2,
+      "move": {
+        "row": 8,
+        "col": 0,
+        "position": "A9"
+      },
+      "timestamp": "2026-12-23T20:05:12.120Z",
+      "think_time_ms": 812
+    },
+    {
+      "number": 3,
+      "stone": 1,
+      "move": {
+        "row": 7,
+        "col": 1,
+        "position": "B8"
+      },
+      "timestamp": "2026-12-23T20:05:13.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 4,
+      "stone": 2,
+      "move": {
+        "row": 8,
+        "col": 1,
+        "position": "B9"
+      },
+      "timestamp": "2026-12-23T20:05:15.120Z",
+      "think_time_ms": 812
+    },
+    {
+      "number": 5,
+      "stone": 1,
+      "move": {
+        "row": 7,
+        "col": 2,
+        "position": "C8"
+      },
+      "timestamp": "2026-12-23T20:05:16.620Z",
+      "think_time_ms": 1500
+    },
+    {
+      "number": 6,
+      "stone": 2,
+      "move": {
+        "row": 8,
+        "col": 2,
+        "position": "C9"
+      },
+      "timestamp": "2026-12-23T20:05:18.120Z",
+      "think_time_ms": 812
+    }
+  ],
+  "result": {
+    "winner": 2,
+    "winning_moves": null
+  }
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BLACK, WHITE } from "./rules";
 import {
+  canPlayOn,
   canResign,
   canUndo,
   clockMs,
@@ -9,8 +10,10 @@ import {
   type GameState,
   gameReducer,
   initialState,
+  inProgress,
   isEngineTurn,
   isHumanTurn,
+  type LoadedGame,
   migrateSettings,
   modeOf,
   type PlayerKind,
@@ -178,6 +181,87 @@ describe("clocks", () => {
     expect(formatClock(0)).toBe("0:00");
     expect(formatClock(65_900)).toBe("1:05");
     expect(formatClock(3_725_000)).toBe("1:02:05");
+  });
+});
+
+describe("loaded games", () => {
+  /** What a file with the moves of `s` holds. */
+  const saved = (s: GameState): LoadedGame => ({
+    settings: s.settings,
+    players: { black: { kind: "human", provider: "human" }, white: { kind: "engine", provider: "threat" } },
+    startedAt: s.startedAt,
+    endedAt: s.endedAt,
+    moves: s.moves,
+    outcome: s.outcome,
+  });
+  const three = () => {
+    let s = initialState(hve, 1, 0);
+    s = play(s, 4, 4, "human", 1_000);
+    s = play(s, 3, 3, "engine", 2_000, 500);
+    return play(s, 5, 5, "human", 3_000);
+  };
+  const idle = () => initialState(hvh, 7, 0, false);
+
+  it("are only looked at: nobody moves and no clock runs", () => {
+    const s = gameReducer(idle(), { type: "load", game: saved(three()) });
+    expect(s).toMatchObject({ gameId: 8, started: true, startedAt: 0 });
+    expect(s.grid[5]?.[5]).toBe(BLACK);
+    expect(inProgress(s)).toBe(false);
+    // White, an engine, would be to move.
+    expect(isEngineTurn(s)).toBe(false);
+    expect(play(s, 0, 0, "engine")).toBe(s);
+    expect(gameReducer(s, { type: "undo", at: 0 })).toBe(s);
+    expect(gameReducer(s, { type: "resign", at: 0 })).toBe(s);
+    expect(clockMs(s, BLACK, 99_000, null)).toEqual({ ms: 2_000, running: false });
+  });
+
+  it("load only when no game is being played", () => {
+    const load = { type: "load", game: saved(three()) } as const;
+    const playing = three();
+    expect(gameReducer(playing, load)).toBe(playing);
+    const over = gameReducer(play(playing, 0, 0, "engine"), { type: "resign", at: 0 });
+    const first = gameReducer(over, load);
+    expect(first.gameId).toBe(over.gameId + 1);
+    // From one loaded game to the next.
+    expect(gameReducer(first, load).gameId).toBe(first.gameId + 1);
+  });
+
+  it("drop an engine's reply to the game before", () => {
+    const before = initialState(eve, 1, 0, false);
+    const s = gameReducer(before, { type: "load", game: saved(three()) });
+    const on = gameReducer(s, { type: "playOn", black: engine, white: engine, at: 0 });
+    for (const gameId of [before.gameId, s.gameId])
+      expect(gameReducer(on, { type: "play", gameId, ply: 3, cell: { row: 0, col: 0 }, by: "engine", at: 0 })).toBe(on);
+  });
+
+  it("play on from the last move with the players chosen now, undo included", () => {
+    const loaded = gameReducer(idle(), { type: "load", game: saved(three()) });
+    expect(canPlayOn(loaded)).toBe(true);
+    // The colours change hands: a human now plays White.
+    let s = gameReducer(loaded, { type: "playOn", black: engine, white: human, at: 60_000 });
+    expect(inProgress(s)).toBe(true);
+    expect(isHumanTurn(s)).toBe(true);
+    expect(clockMs(s, WHITE, 61_000, null)).toEqual({ ms: 1_500, running: true });
+    s = play(s, 0, 0, "human", 62_000);
+    s = play(s, 0, 1, "engine", 63_000, 100);
+    s = gameReducer(s, { type: "undo", at: 64_000 });
+    expect(s.moves).toHaveLength(3);
+    // Again: back into the loaded moves, to White's own last one.
+    s = gameReducer(s, { type: "undo", at: 65_000 });
+    expect(s.moves).toHaveLength(1);
+    expect(isHumanTurn(s)).toBe(true);
+  });
+
+  it("do not play on when over, or with a win length the engines do not play", () => {
+    const refused = (game: LoadedGame) => {
+      const s = gameReducer(idle(), { type: "load", game });
+      expect(canPlayOn(s)).toBe(false);
+      expect(gameReducer(s, { type: "playOn", black: human, white: human, at: 0 })).toBe(s);
+    };
+    refused({ ...saved(three()), outcome: { kind: "decided", winner: WHITE } });
+    refused({ ...saved(three()), settings: { ...hve, winLength: 4 } });
+    const s = three();
+    expect(gameReducer(s, { type: "playOn", black: human, white: human, at: 0 })).toBe(s);
   });
 });
 

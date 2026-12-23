@@ -51,6 +51,8 @@ export interface MoveRecord extends Cell {
    * between engine moves do not count).
    */
   readonly spentMs: number;
+  /** When it was played (ms, `Date.now()` clock). */
+  readonly at: number;
 }
 
 export type Outcome =
@@ -61,7 +63,29 @@ export type Outcome =
       /** Time the resigning player spent on the turn they resigned in. */
       readonly spentMs: number;
     }
-  | { readonly kind: "draw" };
+  | { readonly kind: "draw" }
+  /** A loaded game that names a winner without a line, e.g. after a resignation: the file does not say why. */
+  | { readonly kind: "decided"; readonly winner: Player };
+
+/** A player of a loaded game, as its file names them. */
+export interface RecordedPlayer {
+  readonly kind: PlayerKind;
+  /** `human` or the engine's name. */
+  readonly provider: string;
+  /** The difficulty level and the server, in files saved by this website. */
+  readonly level?: string;
+  readonly server?: string;
+}
+
+/** A game read from a file (`recording.ts`), checked against the rules. */
+export interface LoadedGame {
+  readonly settings: GameSettings;
+  readonly players: { readonly black: RecordedPlayer; readonly white: RecordedPlayer };
+  readonly startedAt: number;
+  readonly endedAt: number | null;
+  readonly moves: readonly MoveRecord[];
+  readonly outcome: Outcome | null;
+}
 
 export interface GameState {
   /** Increments on every new game, so late engine replies to an old game are dropped. */
@@ -72,6 +96,9 @@ export interface GameState {
   readonly outcome: Outcome | null;
   /** When the side to move started its turn (ms, `Date.now()` clock). */
   readonly turnStartedAt: number;
+  /** When the game started, and when it ended (null before that). */
+  readonly startedAt: number;
+  readonly endedAt: number | null;
   /**
    * False until a game is started from the New game dialog: the page opens
    * on an empty board (no popup; the player presses New game) where nobody
@@ -79,13 +106,21 @@ export interface GameState {
    * defragmenter easter egg (src/defrag), which never changes this state.
    */
   readonly started: boolean;
+  /**
+   * The players of a loaded game while it is only looked at: nobody is to
+   * move, so no engine is asked and no clock runs.  Null in a game played
+   * here, also once a loaded game is played on.
+   */
+  readonly replay: LoadedGame["players"] | null;
 }
 
 export type GameAction =
   | { type: "new"; settings: GameSettings; at: number }
   | { type: "play"; gameId: number; ply: number; cell: Cell; by: PlayerKind; thinkMs?: number; at: number }
   | { type: "undo"; at: number }
-  | { type: "resign"; at: number };
+  | { type: "resign"; at: number }
+  | { type: "load"; game: LoadedGame }
+  | { type: "playOn"; black: SideSettings; white: SideSettings; at: number };
 
 export const DEFAULT_SETTINGS: GameSettings = {
   size: 15,
@@ -117,7 +152,18 @@ export function initialState(
   at = Date.now(),
   started = true,
 ): GameState {
-  return { gameId, settings, grid: emptyGrid(settings.size), moves: [], outcome: null, turnStartedAt: at, started };
+  return {
+    gameId,
+    settings,
+    grid: emptyGrid(settings.size),
+    moves: [],
+    outcome: null,
+    turnStartedAt: at,
+    startedAt: at,
+    endedAt: null,
+    started,
+    replay: null,
+  };
 }
 
 /** Black always moves first. */
@@ -125,9 +171,14 @@ export function sideToMove(state: GameState): Player {
   return state.moves.length % 2 === 0 ? BLACK : WHITE;
 }
 
-/** Who plays the side to move, or null once the game is over. */
+/** A game is being played: started, not over and not a loaded one on view. */
+export function inProgress(state: GameState): boolean {
+  return state.started && state.outcome === null && state.replay === null;
+}
+
+/** Who plays the side to move, or null when nobody does (`inProgress`). */
 export function turnKind(state: GameState): PlayerKind | null {
-  if (!state.started || state.outcome !== null) return null;
+  if (!inProgress(state)) return null;
   return sideSettings(state.settings, sideToMove(state)).kind;
 }
 
@@ -152,7 +203,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case "play": {
       // Stale reply (new game, undo) or illegal move: ignore.
       if (action.gameId !== state.gameId || action.ply !== state.moves.length) return state;
-      if (!state.started || state.outcome !== null || !isLegal(state.grid, action.cell)) return state;
+      if (!inProgress(state) || !isLegal(state.grid, action.cell)) return state;
       const stone = sideToMove(state);
       // A move must come from whoever plays this colour.
       if (sideSettings(state.settings, stone).kind !== action.by) return state;
@@ -161,20 +212,29 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         action.by === "engine" && action.thinkMs !== undefined
           ? action.thinkMs
           : Math.max(0, action.at - state.turnStartedAt);
-      const record: MoveRecord = { ...action.cell, stone, by: action.by, thinkMs: action.thinkMs, spentMs };
+      const record: MoveRecord = {
+        ...action.cell,
+        stone,
+        by: action.by,
+        thinkMs: action.thinkMs,
+        spentMs,
+        at: action.at,
+      };
       const line = winningLine(grid, action.cell, state.settings.winLength);
       const outcome: Outcome | null = line
         ? { kind: "win", winner: stone, line }
         : isFull(grid)
           ? { kind: "draw" }
           : null;
-      return { ...state, grid, moves: [...state.moves, record], outcome, turnStartedAt: action.at };
+      const endedAt = outcome === null ? null : action.at;
+      return { ...state, grid, moves: [...state.moves, record], outcome, turnStartedAt: action.at, endedAt };
     }
 
     case "resign": {
       if (!canResign(state)) return state;
       const spentMs = Math.max(0, action.at - state.turnStartedAt);
-      return { ...state, outcome: { kind: "resign", winner: opponent(sideToMove(state)), spentMs } };
+      const outcome: Outcome = { kind: "resign", winner: opponent(sideToMove(state)), spentMs };
+      return { ...state, outcome, endedAt: action.at };
     }
 
     case "undo": {
@@ -187,19 +247,63 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         const m = moves.pop();
         if (m?.by === "human") break;
       }
-      return { ...state, grid: replay(state.settings, moves), moves, outcome: null, turnStartedAt: action.at };
+      return {
+        ...state,
+        grid: replay(state.settings, moves),
+        moves,
+        outcome: null,
+        turnStartedAt: action.at,
+        endedAt: null,
+      };
+    }
+
+    case "load": {
+      // Never at the cost of a game being played.
+      if (inProgress(state)) return state;
+      const { settings, players, startedAt, endedAt, moves, outcome } = action.game;
+      return {
+        ...initialState(settings, state.gameId + 1, startedAt),
+        grid: replay(settings, moves),
+        moves,
+        outcome,
+        endedAt,
+        replay: players,
+      };
+    }
+
+    case "playOn": {
+      if (!canPlayOn(state)) return state;
+      const { black, white } = action;
+      return {
+        ...state,
+        gameId: state.gameId + 1,
+        settings: { ...state.settings, black, white },
+        // The moves so far now belong to whoever plays each colour, so Undo
+        // reaches back into them by the same rule as in any game.
+        moves: state.moves.map((m) => ({ ...m, by: (m.stone === BLACK ? black : white).kind })),
+        turnStartedAt: action.at,
+        replay: null,
+      };
     }
   }
 }
 
 export function canUndo(state: GameState): boolean {
   // A resignation is final; a finished five-in-a-row can still be taken back.
-  return state.outcome?.kind !== "resign" && state.moves.some((m) => m.by === "human");
+  return state.replay === null && state.outcome?.kind !== "resign" && state.moves.some((m) => m.by === "human");
 }
 
 /** Only a human, on their own turn, while the game is on. */
 export function canResign(state: GameState): boolean {
   return isHumanTurn(state);
+}
+
+/** The API's move request has no win length: its engines play five in a row. */
+export const ENGINE_WIN_LENGTH = 5;
+
+/** A loaded game that is not over, from its last move. */
+export function canPlayOn(state: GameState): boolean {
+  return state.replay !== null && state.outcome === null && state.settings.winLength === ENGINE_WIN_LENGTH;
 }
 
 /**
