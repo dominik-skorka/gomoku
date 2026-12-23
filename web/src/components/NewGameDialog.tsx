@@ -29,12 +29,6 @@ function levelHint(level: Level): string {
   return apiServers().length > 1 ? `${level.brain} (${serverOf(level).label})` : level.brain;
 }
 
-/** The settings with the default level for a colour whose level no longer exists. */
-function withKnownLevels(settings: GameSettings): GameSettings {
-  const known = (side: SideSettings) => ({ ...side, preset: levelById(side.preset).id });
-  return { ...settings, black: known(settings.black), white: known(settings.white) };
-}
-
 /** One colour: human or engine, and the engine's difficulty. */
 function SidePicker({
   player,
@@ -47,6 +41,8 @@ function SidePicker({
 }) {
   const name = player === BLACK ? "black" : "white";
   const levels = useLevels();
+  // The default level if the chosen one no longer exists.
+  const chosen = levelById(value.preset).id;
   return (
     <fieldset className="flex flex-col gap-2 rounded-2xl border border-line p-3">
       <legend className="flex items-center gap-2 px-1 text-sm font-semibold">
@@ -75,14 +71,14 @@ function SidePicker({
             return (
               <label
                 key={p.id}
-                className={clsx(option(value.preset === p.id), "min-w-0 flex-col items-start gap-0 py-2")}
+                className={clsx(option(chosen === p.id), "min-w-0 flex-col items-start gap-0 py-2")}
                 title={desc || label}
               >
                 <input
                   type="radio"
                   name={`${name}-preset`}
                   className="sr-only"
-                  checked={value.preset === p.id}
+                  checked={chosen === p.id}
                   onChange={() => onChange({ ...value, preset: p.id })}
                 />
                 <span className="line-clamp-3 max-w-full text-sm font-semibold break-words">{label}</span>
@@ -105,7 +101,7 @@ export function NewGameDialog({ open, initial, onStart, onClose }: Props) {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
-      setSettings(withKnownLevels(initial));
+      setSettings(initial);
       d.showModal();
     } else if (!open && d.open) d.close();
   }, [open, initial]);

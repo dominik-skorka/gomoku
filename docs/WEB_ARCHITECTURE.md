@@ -178,7 +178,7 @@ and parameters.  Only own levels can be renamed and deleted.
   of the shipped levels, and "Restore all" never deletes an own level.
 - The `id` is generated and never shown: a rename keeps saved games' choices.
   The `label` is shown as typed in every language; it has 1-24 characters and
-  differs from the other levels' names, ignoring case.
+  differs from the other levels' names (hidden ones too), ignoring case.
 - Their think time is unknown, so the New game dialog names the engine (and
   the server, if there are several) instead.
 - A deleted level's place, in a running game or a saved choice, is taken by
@@ -186,8 +186,10 @@ and parameters.  Only own levels can be renamed and deleted.
 - An own level on a server that `config.json` no longer lists is hidden but
   kept.  One whose `id` is in `config.json`, because an exported file was
   deployed, gives way to the level there.
-- Each save starts from the stored list, and other tabs follow it (`storage`
-  event), so two tabs do not overwrite each other's levels.
+- Each save starts from what is stored, and other tabs follow it (`storage`
+  event), so two tabs do not overwrite each other's levels.  A save that
+  fails (storage full) stays on its page and goes with the next one that
+  works.  The changes to the shipped levels are saved the same way.
 
 **Safety nets.**  A missing or invalid `config.json` falls back to the
 copy built into the bundle (the console says what is wrong); a locale

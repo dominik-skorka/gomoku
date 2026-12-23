@@ -1202,6 +1202,7 @@ test("own levels: add, name, play, delete during the game", async ({ page }) => 
   const name = dialog.getByLabel("Name", { exact: true });
   await expect(name).toBeFocused();
   await page.keyboard.type("Rust sprint");
+  await page.keyboard.press("Enter");
   await expect(dialog.getByRole("tab", { name: "Rust sprint" })).toHaveAttribute("aria-selected", "true");
   await expect(dialog.getByLabel("Algorithm")).toHaveValue("rust/alphabeta");
   await expect(dialog.locator("#param-depth")).toHaveValue("5");
@@ -1232,6 +1233,7 @@ test("own levels: add, name, play, delete during the game", async ({ page }) => 
   // Renamed: the running game and the saved choice stay on it.
   await openLevel(page, /Rust sprint/);
   await name.fill("Marathon");
+  await name.press("Enter");
   await expect(bar(page, "black")).toContainText("Computer · Marathon · alphabeta (Rust)");
   await dialog.getByRole("button", { name: "Close" }).click();
   await page.reload();
@@ -1246,6 +1248,7 @@ test("own levels: add, name, play, delete during the game", async ({ page }) => 
   await dialog.getByRole("button", { name: "Delete level" }).click();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog.getByRole("button", { name: "Delete level" })).toBeFocused();
   await expect(dialog.getByRole("tab", { name: "Marathon" })).toBeVisible();
   await dialog.getByRole("button", { name: "Delete level" }).click();
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
@@ -1269,21 +1272,49 @@ test("own levels: a name that cannot be used is explained and not saved", async 
   await dialog.getByRole("button", { name: "Add level" }).click();
   const name = dialog.getByLabel("Name", { exact: true });
   await name.fill("Mine");
+  await name.press("Enter");
   for (const [text, reason] of [
     ["  ", "Enter a name."],
     ["x".repeat(25), "Use at most 24 characters."],
     ["hard", "Another level has this name."],
   ] as const) {
-    await name.fill(text);
+    // Key by key: the valid names on the way ("har") are not saved either.
+    await name.press("ControlOrMeta+a");
+    await name.press("Backspace");
+    await name.pressSequentially(text);
     await expect(dialog.getByRole("alert")).toHaveText(reason);
     await expect(name).toHaveAttribute("aria-invalid", "true");
-    await expect(dialog.getByRole("tab", { name: "Mine" })).toBeVisible();
+    // Closing the window drops it.
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Difficulty levels" }).click();
+    await expect(dialog.getByRole("tab")).toHaveText(["Medium", "Hard", "Mine"]);
+    await expect(name).toHaveValue("Mine");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
   }
-  // Closing the window drops it.
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await openLevel(page, /Mine/);
-  await expect(name).toHaveValue("Mine");
-  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  // Escape closes the window too, and keeps a good name.
+  await name.fill("Ours");
+  await name.press("Escape");
+  await page.getByRole("button", { name: "Difficulty levels" }).click();
+  await expect(dialog.getByRole("tab")).toHaveText(["Medium", "Hard", "Ours"]);
+});
+
+test("own levels: one deleted in another tab leaves the default level chosen", async ({ page, context }) => {
+  await stubTwoServers(page);
+  await page.goto("/");
+  await page.evaluate(() => {
+    const own = [{ id: "own-1", label: "Mine", brain: "alphabeta", overrides: {} }];
+    localStorage.setItem("gomoku.ownLevels", JSON.stringify(own));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "New game" }).filter({ visible: true }).first().click();
+  const white = page.getByRole("dialog").getByRole("group", { name: /White/ });
+  await white.getByText("Mine", { exact: true }).click();
+  await expect(white.getByRole("radio", { name: /Mine/ })).toBeChecked();
+  const other = await context.newPage();
+  await other.goto("/");
+  await other.evaluate(() => localStorage.removeItem("gomoku.ownLevels"));
+  await expect(white.getByRole("radio", { name: /Mine/ })).toHaveCount(0);
+  await expect(white.getByRole("radio", { name: /Medium/ })).toBeChecked();
 });
 
 test("own levels: many with long names fit in both windows", async ({ page }) => {

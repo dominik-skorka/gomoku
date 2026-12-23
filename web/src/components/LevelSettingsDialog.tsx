@@ -280,7 +280,8 @@ function ParamInput({
 }
 
 /**
- * An own level's name.  A valid name is saved as it is typed; a name that
+ * An own level's name, saved once it is typed (Enter, leaving the field,
+ * closing the window), not key by key: half a name is no name.  One that
  * cannot be used stays in the field with the reason, and is not saved.
  */
 function NameInput({ level, inputRef }: { level: Level; inputRef: React.Ref<HTMLInputElement> }) {
@@ -289,6 +290,15 @@ function NameInput({ level, inputRef }: { level: Level; inputRef: React.Ref<HTML
   // Renamed in another tab; what is being typed here is the saved name, spaces aside.
   useEffect(() => setDraft((d) => (d.trim() === name ? d : name)), [name]);
   const problem = nameProblem(level.id, draft);
+  const commit = () => {
+    if (problem === null && draft.trim() !== name) renameOwnLevel(level.id, draft);
+  };
+  // Escape closes the window without leaving the field first.
+  const latest = useRef(commit);
+  useEffect(() => {
+    latest.current = commit;
+  });
+  useEffect(() => () => latest.current(), []);
   return (
     <div className="flex flex-col gap-1 px-1.5">
       <label htmlFor="level-name" className="text-sm font-semibold">
@@ -306,10 +316,9 @@ function NameInput({ level, inputRef }: { level: Level; inputRef: React.Ref<HTML
         value={draft}
         aria-invalid={problem !== null || undefined}
         aria-describedby={problem ? "level-name-problem" : undefined}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          if (nameProblem(level.id, e.target.value) === null) renameOwnLevel(level.id, e.target.value);
-        }}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && commit()}
       />
       {problem && (
         <p id="level-name-problem" role="alert" className="text-xs text-red-600 dark:text-red-400">
@@ -323,10 +332,12 @@ function NameInput({ level, inputRef }: { level: Level; inputRef: React.Ref<HTML
 /** "Delete level", then "Delete" or "Cancel" in its place. */
 function DeleteLevel({ onDelete }: { onDelete: () => void }) {
   const [asking, setAsking] = useState(false);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  // The button that had the focus is gone: the safe answer takes it.
+  const safeRef = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  // The button that had the focus is gone: the one that deletes nothing takes it.
   useEffect(() => {
-    if (asking) cancelRef.current?.focus();
+    if (asking || asked.current) safeRef.current?.focus();
+    asked.current = asking;
   }, [asking]);
   return (
     <div className="flex flex-wrap items-center gap-2 px-1.5">
@@ -336,12 +347,12 @@ function DeleteLevel({ onDelete }: { onDelete: () => void }) {
           <Button variant="danger" className="h-8 px-3 text-xs" onClick={onDelete}>
             {t.deleteConfirm}
           </Button>
-          <Button ref={cancelRef} className="h-8 px-3 text-xs" onClick={() => setAsking(false)}>
+          <Button ref={safeRef} className="h-8 px-3 text-xs" onClick={() => setAsking(false)}>
             {t.cancel}
           </Button>
         </>
       ) : (
-        <Button className="h-8 px-3 text-xs" onClick={() => setAsking(true)}>
+        <Button ref={safeRef} className="h-8 px-3 text-xs" onClick={() => setAsking(true)}>
           {t.deleteLevel}
         </Button>
       )}

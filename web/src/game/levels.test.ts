@@ -249,8 +249,31 @@ describe("own levels", () => {
     addOwnLevel(levelById("a"));
     set.mockRestore();
     expect(ownLevels()).toHaveLength(2);
+    const theirs = { ...first, id: "own-theirs", label: "Theirs" };
+    otherTab([theirs]);
+    expect(ownLevels().map((l) => l.label)).toEqual(["Theirs", "New level", "New level 2"]);
     renameOwnLevel(first.id, "Saved"); // storage works again: everything is kept
-    expect(stored().map((l) => l.label)).toEqual(["Saved", "New level 2"]);
+    expect(stored().map((l) => l.label)).toEqual(["Theirs", "Saved", "New level 2"]);
+  });
+
+  it("do not take a name from a level hidden with its server", async () => {
+    const { id } = addOwnLevel(levelById("a"));
+    changeOwnLevel(id, { api: "rust", brain: "threat", overrides: {} });
+    await servers("python");
+    const added = addOwnLevel(levelById("a"));
+    expect(added.label).toBe("New level 2");
+    expect(nameProblem(added.id, "new level")).toBe("taken");
+  });
+
+  it("leave a change to a shipped level that could not be saved in place", () => {
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    setLevelChange("a", { api: "rust", brain: "threat", overrides: {} });
+    set.mockRestore();
+    otherTab([]);
+    window.dispatchEvent(new StorageEvent("storage", { key: "gomoku.levels" }));
+    expect(levelById("a")).toMatchObject({ api: "rust", brain: "threat" });
   });
 });
 

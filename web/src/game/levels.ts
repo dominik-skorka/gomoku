@@ -30,55 +30,39 @@ const OWN_KEY = "gomoku.ownLevels";
 export const MAX_NAME_LENGTH = 24;
 type Changes = Readonly<Record<string, LevelChange>>;
 
-function readChanges(): Changes {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
-    if (typeof raw !== "object" || raw === null) return {};
-    const out: Record<string, LevelChange> = {};
-    for (const [id, c] of Object.entries(raw as Record<string, unknown>)) {
-      const change = c as Partial<LevelChange> | null;
-      if (change && typeof change.brain === "string" && typeof change.overrides === "object" && change.overrides) {
-        out[id] = {
-          ...(typeof change.api === "string" && { api: change.api }),
-          brain: change.brain,
-          overrides: change.overrides,
-        };
-      }
+function parseChanges(raw: unknown): Changes {
+  if (typeof raw !== "object" || raw === null) return {};
+  const out: Record<string, LevelChange> = {};
+  for (const [id, c] of Object.entries(raw as Record<string, unknown>)) {
+    const change = c as Partial<LevelChange> | null;
+    if (change && typeof change.brain === "string" && typeof change.overrides === "object" && change.overrides) {
+      out[id] = {
+        ...(typeof change.api === "string" && { api: change.api }),
+        brain: change.brain,
+        overrides: change.overrides,
+      };
     }
-    return out;
-  } catch {
-    return {};
   }
+  return out;
 }
 
-/** The stored own levels, without unreadable entries; null when storage is blocked. */
-function readOwn(): readonly OwnLevel[] | null {
-  let text: string | null;
-  try {
-    text = localStorage.getItem(OWN_KEY);
-  } catch {
-    return null;
+/** The own levels in `raw`, without unreadable entries. */
+function parseOwn(raw: unknown): readonly OwnLevel[] {
+  const out: OwnLevel[] = [];
+  for (const l of (Array.isArray(raw) ? raw : []) as (Partial<OwnLevel> | null)[]) {
+    if (typeof l?.id !== "string" || !/^[\w-]+$/.test(l.id) || out.some((o) => o.id === l.id)) continue;
+    if (typeof l.label !== "string" || l.label.trim() === "") continue;
+    if (typeof l.brain !== "string" || l.brain === "") continue;
+    if (typeof l.overrides !== "object" || l.overrides === null || Array.isArray(l.overrides)) continue;
+    out.push({
+      id: l.id,
+      label: l.label,
+      ...(typeof l.api === "string" && { api: l.api }),
+      brain: l.brain,
+      overrides: l.overrides,
+    });
   }
-  try {
-    const raw = JSON.parse(text ?? "[]") as unknown;
-    const out: OwnLevel[] = [];
-    for (const l of (Array.isArray(raw) ? raw : []) as (Partial<OwnLevel> | null)[]) {
-      if (typeof l?.id !== "string" || !/^[\w-]+$/.test(l.id) || out.some((o) => o.id === l.id)) continue;
-      if (typeof l.label !== "string" || l.label.trim() === "") continue;
-      if (typeof l.brain !== "string" || l.brain === "") continue;
-      if (typeof l.overrides !== "object" || l.overrides === null || Array.isArray(l.overrides)) continue;
-      out.push({
-        id: l.id,
-        label: l.label,
-        ...(typeof l.api === "string" && { api: l.api }),
-        brain: l.brain,
-        overrides: l.overrides,
-      });
-    }
-    return out;
-  } catch {
-    return [];
-  }
+  return out;
 }
 
 /** `value` with object keys in order, so equal objects serialise equally. */
@@ -92,11 +76,7 @@ function sorted(value: unknown): unknown {
   );
 }
 
-let changes: Changes = readChanges();
-let own: readonly OwnLevel[] = readOwn() ?? [];
-/** False once a save of the own levels failed: this page's list is then ahead of the stored one. */
-let ownStored = true;
-/** Counts the updates of `changes` and `own`, for `useLevels`. */
+/** Counts the updates of the stored values, for `useLevels`. */
 let version = 0;
 const listeners = new Set<() => void>();
 
@@ -105,39 +85,60 @@ function notify() {
   for (const l of listeners) l();
 }
 
-// Another tab saved (a null key: it cleared the storage).
-if (typeof window !== "undefined")
-  window.addEventListener("storage", (e) => {
-    if (e.key !== null && e.key !== KEY && e.key !== OWN_KEY) return;
-    changes = readChanges();
-    if (ownStored) own = readOwn() ?? own;
+/**
+ * A value in localStorage that several tabs may change.  An update is
+ * applied to what is stored now, not to what this page read earlier.  One
+ * that cannot be saved (storage full) stays on top of the stored value on
+ * this page, and is saved with the next one that can.
+ */
+class Stored<T extends object> {
+  value: T;
+  private unsaved: ((value: T) => T)[] = [];
+
+  constructor(
+    private readonly key: string,
+    /** The value in some parsed JSON; an empty one for null. */
+    private readonly parse: (raw: unknown) => T,
+  ) {
+    this.value = this.read() ?? parse(null);
+    // Another tab saved (a null key: it cleared the storage).
+    if (typeof window !== "undefined")
+      window.addEventListener("storage", (e) => {
+        if (e.key !== null && e.key !== key) return;
+        this.value = this.current();
+        notify();
+      });
+  }
+
+  update(change: (value: T) => T): void {
+    this.unsaved.push(change);
+    this.value = this.current();
+    try {
+      if (Object.keys(this.value).length === 0) localStorage.removeItem(this.key);
+      else localStorage.setItem(this.key, JSON.stringify(this.value));
+      this.unsaved = [];
+    } catch {
+      // Storage blocked or full: the change lasts for this page only.
+    }
     notify();
-  });
-
-function save(next: Changes) {
-  changes = next;
-  try {
-    if (Object.keys(next).length === 0) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    // Storage blocked: the change lasts for this page only.
   }
-  notify();
+
+  private current(): T {
+    return this.unsaved.reduce((value, change) => change(value), this.read() ?? this.parse(null));
+  }
+
+  /** The stored value; null when storage is blocked or what it holds is not JSON. */
+  private read(): T | null {
+    try {
+      return this.parse(JSON.parse(localStorage.getItem(this.key) ?? "null"));
+    } catch {
+      return null;
+    }
+  }
 }
 
-/** Update the own levels, starting from the stored list: another tab may have saved since. */
-function updateOwn(update: (levels: readonly OwnLevel[]) => readonly OwnLevel[]) {
-  own = update((ownStored ? readOwn() : null) ?? own);
-  try {
-    if (own.length === 0) localStorage.removeItem(OWN_KEY);
-    else localStorage.setItem(OWN_KEY, JSON.stringify(own));
-    ownStored = true;
-  } catch {
-    // Storage blocked or full: the own levels last for this page only.
-    ownStored = false;
-  }
-  notify();
-}
+const changes = new Stored<Changes>(KEY, parseChanges);
+const own = new Stored<readonly OwnLevel[]>(OWN_KEY, parseOwn);
 
 /** The server a level plays on. */
 export function serverOf(level: { readonly api?: string }): ApiConfig {
@@ -153,11 +154,10 @@ const onKnownServer = (l: LevelChange) => l.api === undefined || apiServers().so
  * another server unnoticed.
  */
 export function levelChanges(): Changes {
-  return Object.fromEntries(Object.entries(changes).filter(([, c]) => onKnownServer(c)));
+  return Object.fromEntries(Object.entries(changes.value).filter(([, c]) => onKnownServer(c)));
 }
 
 export function setLevelChange(id: string, change: LevelChange | null): void {
-  const next = { ...changes };
   const base = config.levels.find((l) => l.id === id);
   // A change that ends where config.json is is no change: nothing to keep.
   const same =
@@ -166,14 +166,17 @@ export function setLevelChange(id: string, change: LevelChange | null): void {
     serverOf(change).id === serverOf(base).id &&
     change.brain === base.brain &&
     JSON.stringify(sorted(change.overrides)) === JSON.stringify(sorted(base.overrides));
-  if (change === null || same) delete next[id];
-  else next[id] = change;
-  save(next);
+  changes.update((all) => {
+    const { [id]: _, ...rest } = all;
+    return change === null || same ? rest : { ...rest, [id]: change };
+  });
 }
 
 export function resetAllLevels(): void {
-  save({});
+  changes.update(() => ({}));
 }
+
+const inConfig = (l: OwnLevel) => config.levels.some((c) => c.id === l.id);
 
 /**
  * The own levels in use.  One on a server the configuration no longer has is
@@ -181,14 +184,19 @@ export function resetAllLevels(): void {
  * (an exported file was deployed): the configuration's level stands for it.
  */
 export function ownLevels(): readonly OwnLevel[] {
-  return own.filter((l) => onKnownServer(l) && !config.levels.some((c) => c.id === l.id));
+  return own.value.filter((l) => onKnownServer(l) && !inConfig(l));
+}
+
+/** Is `name` another level's?  Own levels hidden for now count too: they come back with their server. */
+function isTaken(name: string, id?: string): boolean {
+  const all: readonly Level[] = [...levels(), ...own.value.filter((l) => !inConfig(l))];
+  return all.some((l) => l.id !== id && levelText(l).label.toLowerCase() === name.toLowerCase());
 }
 
 /** Add an own level that plays like `from`, and return it. */
 export function addOwnLevel(from: Level): OwnLevel {
-  const names = levels().map((l) => levelText(l).label.toLowerCase());
   let label = t.newLevelName;
-  for (let n = 2; names.includes(label.toLowerCase()); n++) label = `${t.newLevelName} ${n}`;
+  for (let n = 2; isTaken(label); n++) label = `${t.newLevelName} ${n}`;
   const level: OwnLevel = {
     // Not crypto.randomUUID: it is missing on a page served without HTTPS.
     id: `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
@@ -197,21 +205,21 @@ export function addOwnLevel(from: Level): OwnLevel {
     brain: from.brain,
     overrides: from.overrides,
   };
-  updateOwn((all) => [...all, level]);
+  own.update((all) => [...all, level]);
   return level;
 }
 
 export function changeOwnLevel(id: string, change: LevelChange): void {
-  updateOwn((all) => all.map((l) => (l.id === id ? { id, label: l.label, ...change } : l)));
+  own.update((all) => all.map((l) => (l.id === id ? { id, label: l.label, ...change } : l)));
 }
 
 /** Rename an own level.  The caller has checked the name (`nameProblem`). */
 export function renameOwnLevel(id: string, name: string): void {
-  updateOwn((all) => all.map((l) => (l.id === id ? { ...l, label: name.trim() } : l)));
+  own.update((all) => all.map((l) => (l.id === id ? { ...l, label: name.trim() } : l)));
 }
 
 export function deleteOwnLevel(id: string): void {
-  updateOwn((all) => all.filter((l) => l.id !== id));
+  own.update((all) => all.filter((l) => l.id !== id));
 }
 
 /** Why `name` cannot be the name of level `id`; null if it can. */
@@ -219,8 +227,7 @@ export function nameProblem(id: string, name: string): "empty" | "long" | "taken
   const trimmed = name.trim();
   if (trimmed === "") return "empty";
   if ([...trimmed].length > MAX_NAME_LENGTH) return "long";
-  const same = (l: Level) => l.id !== id && levelText(l).label.toLowerCase() === trimmed.toLowerCase();
-  return levels().some(same) ? "taken" : null;
+  return isTaken(trimmed, id) ? "taken" : null;
 }
 
 /** A level's name and description: its own name, or the locale's text for its id. */
