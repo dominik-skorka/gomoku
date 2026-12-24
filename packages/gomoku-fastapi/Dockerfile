@@ -14,7 +14,7 @@
 #
 # Build:   docker build -t gomoku-api -f packages/gomoku-fastapi/Dockerfile .
 # Run:     docker run --rm -p 8000:8000 gomoku-api
-# Website: gomoku-deploy builds and runs it with the page and the Rust server.
+# Website: gomoku-deploy runs the published image with the page and the Rust server.
 #
 # Behind a TLS-intercepting proxy, pass its CA to every download step:
 #   docker build --secret id=extra_ca,src=/path/to/ca.pem ...

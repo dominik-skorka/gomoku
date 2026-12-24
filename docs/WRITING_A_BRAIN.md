@@ -300,8 +300,15 @@ the plug-in must be installed in the image.  The build arg
 spaces.  Local packages come from the `plugins` build context, mounted at
 `/plugins` during the build.
 
-[gomoku-deploy](https://github.com/dominik-skorka/gomoku-deploy) builds the image and runs the
-website.  In a checkout of it, two variables name the plug-ins:
+[gomoku-deploy](https://github.com/dominik-skorka/gomoku-deploy) runs the
+website from published images without plug-ins.  In a checkout of it, build the
+image from source instead:
+
+```bash
+export COMPOSE_FILE=compose.yaml:compose.build.yaml
+```
+
+Two variables then name the plug-ins:
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
@@ -313,7 +320,7 @@ The example plug-in, with a checkout of this repository beside it:
 ```bash
 GOMOKU_PLUGINS_DIR=../gomoku/examples \
 GOMOKU_PLUGINS=/plugins/greedy-brain \
-docker compose up --build
+docker compose up -d --build
 ```
 
 Your own packages, kept in another directory:
@@ -321,7 +328,7 @@ Your own packages, kept in another directory:
 ```bash
 GOMOKU_PLUGINS_DIR=../my-brains \
 GOMOKU_PLUGINS="/plugins/brain-one /plugins/brain-two" \
-docker compose up --build
+docker compose up -d --build
 ```
 
 A plug-in in a git repository, or published as an archive, needs no
@@ -329,9 +336,9 @@ directory (`#subdirectory=` points into a repository with more than the
 plug-in, `@` picks a branch, tag or commit):
 
 ```bash
-GOMOKU_PLUGINS="git+https://github.com/you/my-brain.git" docker compose up --build
-GOMOKU_PLUGINS="git+https://github.com/you/repo.git@v1.0#subdirectory=brains/mine" docker compose up --build
-GOMOKU_PLUGINS="https://example.com/my-brain-1.0.tar.gz" docker compose up --build
+GOMOKU_PLUGINS="git+https://github.com/you/my-brain.git" docker compose up -d --build
+GOMOKU_PLUGINS="git+https://github.com/you/repo.git@v1.0#subdirectory=brains/mine" docker compose up -d --build
+GOMOKU_PLUGINS="https://example.com/my-brain-1.0.tar.gz" docker compose up -d --build
 ```
 
 The image without the website, from this repository:
