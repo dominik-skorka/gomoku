@@ -34,7 +34,7 @@ jobs:
           fetch-depth: 2 # the version is compared with the one before
       - name: Only a release changes the version
         if: github.event_name == 'pull_request'
-        uses: dominik-skorka/gomoku-deploy/actions/component-release@ecc0b8efa7a37522853b65e764d28929131a3c9c # main
+        uses: dominik-skorka/gomoku-deploy/actions/component-release@01bb15d3536f407324b4ea1fae4f712f570e869a # main
         with:
           mode: check
       - uses: astral-sh/setup-uv@v5
@@ -66,6 +66,8 @@ jobs:
           push: false
           load: true
           tags: gomoku-api
+          # Only the label; the server reads its commit from the checkout.
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
       # The same image with the example plug-in
@@ -84,6 +86,14 @@ jobs:
       # Read from the checkout, without the build argument.
       - name: The server names its commit
         run: scripts/check_image_revision.sh gomoku-api "$GITHUB_SHA"
+      # For `publish-image`: exactly the image that was checked.
+      - name: Save the checked image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: dominik-skorka/gomoku-deploy/actions/component-image@01bb15d3536f407324b4ea1fae4f712f570e869a # main
+        with:
+          mode: save
+          image: ghcr.io/dominik-skorka/gomoku-api
+          local: gomoku-api
 
   bench:
     # Opt-in: only on manual dispatch (benchmarks are slow and noisy on shared runners).
@@ -96,21 +106,38 @@ jobs:
       - run: uv sync --all-packages --frozen
       - run: uv run pytest -q -m bench
 
-  # Publishes the version of a merged `chore(release): vX.Y.Z`; does nothing
-  # for any other commit.  `bench` never runs on a push, so it is not awaited.
-  release:
-    name: release
+  # Publishes the image of the commit as sha-<commit>, after all other checks.
+  publish-image:
+    name: publish-image
     needs: [test, images]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      packages: write
+    steps:
+      - uses: dominik-skorka/gomoku-deploy/actions/component-image@01bb15d3536f407324b4ea1fae4f712f570e869a # main
+        with:
+          mode: publish
+          image: ghcr.io/dominik-skorka/gomoku-api
+
+  # Publishes the version of a merged `chore(release): vX.Y.Z`; does nothing
+  # for any other commit.  `bench` never runs on a push, so it is not awaited.
+  release:
+    name: release
+    needs: [test, images, publish-image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
       contents: write
+      packages: write # the version as a name of the image
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2 # the version is compared with the one before
           persist-credentials: false
-      - uses: dominik-skorka/gomoku-deploy/actions/component-release@ecc0b8efa7a37522853b65e764d28929131a3c9c # main
+      - uses: dominik-skorka/gomoku-deploy/actions/component-release@01bb15d3536f407324b4ea1fae4f712f570e869a # main
         with:
           mode: publish
+          image: ghcr.io/dominik-skorka/gomoku-api
