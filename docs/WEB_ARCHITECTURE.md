@@ -390,8 +390,12 @@ instead:
 GOMOKU_RS_CONTEXT=../gomoku-rs docker compose up --build
 ```
 
-Its `engine.revision` is then that path; add
-`GOMOKU_RS_REVISION=$(git -C ../gomoku-rs rev-parse HEAD)` for the commit.
+Its `engine.revision` is then that path.  For the commit, with `-dirty` after
+local changes, set `GOMOKU_RS_REVISION` to the output of
+
+```bash
+git -C ../gomoku-rs describe --always --abbrev=40 --dirty --exclude '*'
+```
 
 The API image reads its own commit from the checkout while it is built.  The
 revision ends in `-dirty` if a file of the server was changed after the
@@ -434,7 +438,7 @@ its engines ([web/README.md](../web/README.md#two-api-servers)).
 | `GOMOKU_MAX_TIME_LIMIT_S` | `10` | Upper bound on a brain's think time per request, both APIs |
 | `GOMOKU_RS_CONTEXT` | the pinned commit on GitHub | Source of the Rust server: a directory or a git URL |
 | `GOMOKU_REVISION` | the commit of the checkout; `unknown` for the web image | Revision of the API and web images |
-| `GOMOKU_RS_REVISION` | the pinned commit, or `GOMOKU_RS_CONTEXT` | Revision of the Rust server |
+| `GOMOKU_RS_REVISION` | the pinned commit, or `GOMOKU_RS_CONTEXT` | Revision of the Rust server.  Every visitor can read it: set it when `GOMOKU_RS_CONTEXT` is a URL with a password or token |
 | `LOGFIRE_TOKEN` | empty | Ship traces to Logfire when set |
 | `GOMOKU_VERSION`, `GOMOKU_WEB_VERSION`, `GOMOKU_RS_VERSION` | `dev` | Image tags to run |
 
@@ -457,7 +461,7 @@ shared limit would need Redis.
 | Logs of one component | `docker compose logs -f api` |
 | Restart one component | `docker compose restart api` |
 | Upgrade only the web UI | `docker compose up -d --build web` |
-| Update the Rust engine, after changing its commit in `compose.yaml` or `GOMOKU_RS_CONTEXT` | `docker compose up -d --build api-rust` |
+| Update the Rust engine, after changing its commit in `compose.yaml` (both places) or `GOMOKU_RS_CONTEXT` | `docker compose up -d --build api-rust` |
 | Run without the Rust engine | `docker compose stop api-rust` |
 | Run three engine replicas | `docker compose up -d --scale api=3` |
 

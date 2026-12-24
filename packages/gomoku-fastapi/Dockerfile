@@ -70,7 +70,8 @@ RUN --mount=type=bind,target=/src <<'SH'
 set -eu
 cd /src
 from_checkout() {
-    git() { command git -c safe.directory=/src --no-optional-locks "$@"; }
+    # autocrlf: line ends converted by Git for Windows are no change.
+    git() { command git -c safe.directory=/src -c core.autocrlf=input --no-optional-locks "$@"; }
     commit=$(git rev-parse --verify --quiet HEAD 2>/dev/null) || { echo unknown; return; }
     changes=$(git status --porcelain -- pyproject.toml uv.lock gomoku.toml \
         'packages/*/pyproject.toml' packages/gomoku-fastapi/Dockerfile \
