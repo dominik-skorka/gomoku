@@ -182,6 +182,27 @@ describe("an engine of a file", () => {
     expect(await fit).toMatchObject({ kind: "fits", changed: true });
   });
 
+  it("sends nothing more after it was cancelled", async () => {
+    const other = has(build("gomoku", "f".repeat(40)));
+    serve({ has: other, check: other });
+    const answer = globalThis.fetch;
+    const methods: string[] = [];
+    vi.stubGlobal("fetch", (request: Request) => {
+      methods.push(request.method);
+      return request.url.includes("/api-rust/")
+        ? new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason)))
+        : answer(request);
+    });
+    const dialog = new AbortController();
+    const fit = checkEngine(player, dialog.signal);
+    await vi.waitFor(() => expect(methods).toEqual(["GET", "GET"]));
+    // The first server has answered by then, the other one hangs.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    dialog.abort();
+    expect(await fit).toEqual({ kind: "unchecked" });
+    expect(methods).toEqual(["GET", "GET"]);
+  });
+
   it("plays on the server with its commit, else the one of the file, else the first of its program", async () => {
     const other = "f".repeat(40);
     const on = async (python: string, rust: string, server: string) => {

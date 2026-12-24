@@ -53,6 +53,7 @@ const TIMEOUT_MS = 5_000;
 
 /** `request` with a signal that ends it after `TIMEOUT_MS`, or when `outer` does. */
 async function limited<T>(outer: AbortSignal | undefined, request: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  outer?.throwIfAborted();
   const controller = new AbortController();
   const stop = () => controller.abort();
   const timer = setTimeout(stop, TIMEOUT_MS);
