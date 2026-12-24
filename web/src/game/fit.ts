@@ -49,7 +49,21 @@ export type Fit =
   | { readonly kind: "unchecked" };
 
 /** A server that does not answer must not keep the player waiting. */
-const TIMEOUT_MS = 10_000;
+const TIMEOUT_MS = 5_000;
+
+/** `request` with a signal that ends it after `TIMEOUT_MS`, or when `outer` does. */
+async function limited<T>(outer: AbortSignal | undefined, request: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const timer = setTimeout(stop, TIMEOUT_MS);
+  outer?.addEventListener("abort", stop);
+  try {
+    return await request(controller.signal);
+  } finally {
+    clearTimeout(timer);
+    outer?.removeEventListener("abort", stop);
+  }
+}
 
 const isGroup = (v: unknown): v is Settings => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -95,20 +109,23 @@ function valueAt(settings: Settings, path: string): unknown {
     .reduce<unknown>((v, key) => (isGroup(v) && Object.hasOwn(v, key) ? v[key] : undefined), settings);
 }
 
-const isExact = ({ revision }: EngineBuild) => revision !== "unknown" && !revision.endsWith("-dirty");
+/** The same commit.  Anything else a server may say (`unknown`, `<commit>-dirty`, a path) can name different builds. */
+const isSame = (a: EngineBuild, b: EngineBuild) => a.revision === b.revision && /^[0-9a-f]{40}$/.test(a.revision);
 
 /** What one server says about an engine's name. */
-type Answer = { readonly server: ApiConfig } & (
-  | { readonly kind: "has"; readonly settings: Settings; readonly engine: EngineBuild }
-  | { readonly kind: "lacks" | "silent" }
-);
+type Found = {
+  readonly server: ApiConfig;
+  readonly kind: "has";
+  readonly settings: Settings;
+  readonly engine: EngineBuild;
+};
+type Answer = Found | { readonly server: ApiConfig; readonly kind: "lacks" | "silent" };
 
-async function ask(server: ApiConfig, name: string, signal: AbortSignal): Promise<Answer> {
+async function ask(server: ApiConfig, name: string, outer: AbortSignal | undefined): Promise<Answer> {
   try {
-    const { data, response } = await apiClient(server.base).GET("/v1/brains/{name}/settings", {
-      params: { path: { name } },
-      signal,
-    });
+    const { data, response } = await limited(outer, (signal) =>
+      apiClient(server.base).GET("/v1/brains/{name}/settings", { params: { path: { name } }, signal }),
+    );
     if (response.status === 404) return { server, kind: "lacks" };
     // A server from before #256 names no engine.
     if (!isGroup(data?.settings) || !isGroup(data.engine)) return { server, kind: "silent" };
@@ -122,29 +139,30 @@ async function ask(server: ApiConfig, name: string, signal: AbortSignal): Promis
 export async function checkEngine(player: RecordedPlayer, signal?: AbortSignal): Promise<Fit> {
   const { engine: build, settings, provider } = player;
   if (build === null) return { kind: "incomplete" };
-  const controller = new AbortController();
-  const stop = () => controller.abort();
-  const timer = setTimeout(stop, TIMEOUT_MS);
-  signal?.addEventListener("abort", stop);
-  try {
-    const answers = await Promise.all(apiServers().map((s) => ask(s, provider, controller.signal)));
-    // The same name can be another program's engine, with other settings.
-    const same = answers.filter((a) => a.kind === "has" && a.engine.name === build.name) as Extract<
-      Answer,
-      { kind: "has" }
-    >[];
-    const found =
-      same.find((a) => a.engine.revision === build.revision) ??
-      same.find((a) => a.server.label === player.server) ??
-      same[0];
-    if (!found) return { kind: answers.some((a) => a.kind === "silent") ? "unchecked" : "gone" };
+  // The same name can be another program's engine, with other settings.
+  const has = (a: Answer): a is Found => a.kind === "has" && a.engine.name === build.name;
+  const named = (a: Answer) => a.server.label === player.server;
+  const best = (a: Answer): a is Found => has(a) && isSame(a.engine, build) && named(a);
 
-    const { server } = found;
-    const { data, error, response } = await apiClient(server.base).POST("/v1/brains/{name}/settings", {
-      params: { path: { name: provider } },
-      body: { brain_overrides: filled(settings, found.settings) },
-      signal: controller.signal,
-    });
+  const asked = apiServers().map((s) => ask(s, provider, signal));
+  // No answer can be better than the best one: do not wait for a slow server then.
+  const early = new Promise<Answer[]>((resolve) => {
+    for (const answer of asked) void answer.then((a) => best(a) && resolve([a]));
+  });
+  const answers = await Promise.race([early, Promise.all(asked)]);
+  const same = answers.filter(has);
+  const found = same.find(best) ?? same.find((a) => isSame(a.engine, build)) ?? same.find(named) ?? same[0];
+  if (!found) return { kind: answers.some((a) => a.kind === "silent") ? "unchecked" : "gone" };
+
+  const { server } = found;
+  try {
+    const { data, error, response } = await limited(signal, (s) =>
+      apiClient(server.base).POST("/v1/brains/{name}/settings", {
+        params: { path: { name: provider } },
+        body: { brain_overrides: filled(settings, found.settings) },
+        signal: s,
+      }),
+    );
     if (response.status === 422) {
       const fields = (error as { detail?: { fields?: unknown } } | undefined)?.detail?.fields;
       const paths = Array.isArray(fields) ? fields.filter((f) => typeof f === "string") : [];
@@ -161,13 +179,10 @@ export async function checkEngine(player: RecordedPlayer, signal?: AbortSignal):
         overrides: data.settings,
         source: player,
       },
-      changed: data.engine.revision !== build.revision || !isExact(build),
+      changed: !isSame(data.engine, build),
       ...differences(settings, data.settings),
     };
   } catch {
     return { kind: "unchecked" };
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", stop);
   }
 }

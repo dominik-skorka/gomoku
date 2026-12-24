@@ -69,6 +69,7 @@ describe("an engine of a file", () => {
     ["another commit", COMMIT, "f".repeat(40)],
     ["a commit that is not known", "unknown", "unknown"],
     ["changed files", `${COMMIT}-dirty`, `${COMMIT}-dirty`],
+    ["a local checkout", "../gomoku-rs", "../gomoku-rs"],
   ])("may have changed: %s", async (_, then, now) => {
     serve({ has: has(build("gomoku", now)), check: has(build("gomoku", now)) });
     expect(await checkEngine({ ...player, engine: build("gomoku", then) })).toMatchObject({
@@ -157,8 +158,28 @@ describe("an engine of a file", () => {
         new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason))),
     );
     const fit = checkEngine(player);
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(await fit).toEqual({ kind: "unchecked" });
+  });
+
+  it("does not wait for another server that hangs, or only for a while", async () => {
+    vi.useFakeTimers();
+    const serveWithHanging = (python: Reply) => {
+      serve({ has: python, check: python });
+      const answer = globalThis.fetch;
+      vi.stubGlobal("fetch", (request: Request) =>
+        request.url.includes("/api-rust/")
+          ? new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason)))
+          : answer(request),
+      );
+    };
+    serveWithHanging(has(build()));
+    expect(await checkEngine(player)).toMatchObject({ kind: "fits", changed: false });
+    // The hanging server may have the file's commit: ask it, then take what there is.
+    serveWithHanging(has(build("gomoku", "f".repeat(40))));
+    const fit = checkEngine(player);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await fit).toMatchObject({ kind: "fits", changed: true });
   });
 
   it("plays on the server with its commit, else the one of the file, else the first of its program", async () => {
@@ -174,5 +195,7 @@ describe("an engine of a file", () => {
     expect(await on(other, COMMIT, "Python")).toBe("rust");
     expect(await on(other, other, "Rust")).toBe("rust");
     expect(await on(other, other, "Renamed")).toBe("python");
+    expect(await on(COMMIT, COMMIT, "Rust")).toBe("rust");
+    expect(await on("unknown", other, "Rust")).toBe("rust");
   });
 });

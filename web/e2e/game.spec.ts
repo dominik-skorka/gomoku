@@ -1642,14 +1642,15 @@ test("play on: the engine of the file goes on with its settings, those added sin
     [0, 0],
     [0, 1],
   ]);
-  const settings = { ...FILE_SETTINGS, lmr: true };
+  const settings = { ...FILE_SETTINGS, time_limit_s: 2, lmr: true };
   const engine = { ...FILE_ENGINE, revision: "f".repeat(40) };
   const asked = await stubThreat(page, { json: { settings, engine } });
   const { white, note, start } = await openPlayOn(page, savedGame());
   await expect(levelList(page, "White")).toHaveValue("");
   await expect(levelList(page, "White").locator("option:checked")).toHaveText("As in the file · My Master");
   await expect(note).toContainText("may have changed since this game");
-  await expect(note).toContainText("lmr: true");
+  await expect(note).toContainText("New settings, with the server's values: lmr: true.");
+  await expect(note).toContainText("On this server: time_limit_s: 2 instead of 3.");
   expect(asked).toEqual([{ brain_overrides: FILE_SETTINGS }]);
   // The levels are still there, and a way back.
   await levelList(page, "White").selectOption("easy");
@@ -1694,6 +1695,13 @@ test("play on: a setting that is gone is named and Start waits for a choice", as
   expect(requests).toMatchObject([{ brain: "negamax" }]);
 });
 
+test("play on: an engine that no server has any more is named", async ({ page }) => {
+  await page.route(/\/api(-rust)?\/v1\/brains\//, (route) => route.fulfill({ status: 404, json: { detail: {} } }));
+  const { note, start } = await openPlayOn(page, savedGame());
+  await expect(note).toContainText("No server has the engine threat (gomoku) any more");
+  await expect(start).toBeDisabled();
+});
+
 test("play on: a file without full settings leaves the choice to the user", async ({ page }) => {
   const { note, start } = await openPlayOn(page, savedGame({ engine: null }));
   await expect(note).toContainText("does not hold all settings");
@@ -1705,6 +1713,10 @@ test("play on: with the server down it says so, and Retry asks again", async ({ 
   const { white, note, start } = await openPlayOn(page, savedGame());
   await expect(note).toContainText("could not be checked");
   await expect(start).toBeDisabled();
+  // By keyboard: the button goes while the server is asked, the focus stays in the dialog.
+  await white.getByRole("button", { name: "Retry" }).press("Enter");
+  await expect(levelList(page, "White")).toBeFocused();
+  await expect(note).toContainText("could not be checked");
   await stubThreat(page, { json: {} });
   await white.getByRole("button", { name: "Retry" }).click();
   await expect(start).toBeEnabled();

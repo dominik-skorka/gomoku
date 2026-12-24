@@ -157,8 +157,9 @@ can be played on.
 **Playing on with an engine of the file** (`web/src/game/fit.ts`).  The
 dialog offers "As in the file", and asks the servers about it when it opens.
 The engine is the same if its program (`engine.name`) and its name are.  Of
-several servers of that program the one with the file's commit is taken, else
-the one the file names, else the first.  It is asked with
+several servers of that program one with the file's commit is taken, else the
+one the file names, else the first; of several with that commit, the one the
+file names.  A server that hangs is waited for 5 s at most.  The one taken is asked with
 `POST /v1/brains/{name}/settings` whether it can play with the file's
 settings, so the page repeats no rule of any engine:
 

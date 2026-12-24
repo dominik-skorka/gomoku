@@ -88,7 +88,7 @@ function fitNotes({ player, fit }: FileCheck): string[] {
     case undefined:
       return [t.fileChecking];
     case "gone":
-      return [t.fileGone(`${player.provider} (${player.engine?.name})`)];
+      return [t.fileGone(`${shown(player.provider)} (${shown(player.engine?.name)})`)];
     case "incomplete":
       return [t.fileIncomplete];
     case "unchecked":
@@ -121,6 +121,7 @@ function SidePicker({
 }) {
   const name = player === BLACK ? "black" : "white";
   const levels = useLevels();
+  const list = useRef<HTMLSelectElement>(null);
   // The default level if the chosen one no longer exists.
   const chosen = levelById(value.preset);
   const asInFile = file !== null && value.preset === "";
@@ -154,6 +155,7 @@ function SidePicker({
             {t.difficulty}
           </label>
           <select
+            ref={list}
             id={`${name}-level`}
             // 16 px text: Safari on iPhone zooms the page into a smaller field.
             className="h-11 min-w-0 flex-1 truncate rounded-xl border border-line bg-surface-strong px-3 text-base font-semibold"
@@ -184,7 +186,14 @@ function SidePicker({
             </p>
           ))}
           {asInFile && file.fit?.kind === "unchecked" && (
-            <Button className="h-9 self-start" onClick={file.retry}>
+            <Button
+              className="h-9 self-start"
+              onClick={() => {
+                // This button goes while the servers are asked.
+                list.current?.focus();
+                file.retry();
+              }}
+            >
               {t.retry}
             </Button>
           )}
