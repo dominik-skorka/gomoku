@@ -65,7 +65,7 @@ Repeat with `UV_PYTHON=3.14`. Results on another Python version are not equivale
 
 Container builds use the existing Dockerfile and workflow build contexts, including the example plug-in build. If Docker, system packages or network are unavailable, report `NOT RUN` and rely on the GitHub Actions checks; do not attempt unapproved privileged installation.
 
-After a change of the API contract, also export it to `gomoku-web` (`scripts/export_openapi.py`) and open a PR there: the page is built from its copy. Check a change that matters to the website with `GOMOKU_CONTEXT` in `gomoku-deploy`.
+After a change of the API contract, also export it to `gomoku-web` (`scripts/export_openapi.py`) and open a PR there: the page is built from its copy. Check a change that matters to the website in `gomoku-deploy` with `COMPOSE_FILE=compose.yaml:compose.build.yaml` and `GOMOKU_CONTEXT`, after `docker compose build`.
 
 ### CI map
 
