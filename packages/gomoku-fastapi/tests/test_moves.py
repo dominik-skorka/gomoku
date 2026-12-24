@@ -10,8 +10,10 @@ the thread-pool path with a brain that actually evaluates positions.
 import pytest
 from gomoku.board import Board
 from gomoku.models import Move, Stone
-from gomoku_brain import BRAINS
+from gomoku_brain import register_brain, unregister_brain
+from gomoku_brain.random import RandomBrain
 from gomoku_fastapi.deps import build_brain_with_settings, get_settings, reset_settings_cache
+from pydantic import BaseModel, ConfigDict, Field
 
 
 def _empty_board_payload(size: int = 9) -> dict:
@@ -171,7 +173,7 @@ defence_policy = "constrained"
         assert response.status_code == 200, response.text
         return response.json()
 
-    @pytest.mark.parametrize("name", [*sorted(BRAINS), "quick"])
+    @pytest.mark.parametrize("name", ["alphabeta", "mcts", "minimax", "negamax", "random", "threat", "quick"])
     @pytest.mark.parametrize("cap", [0, 2])
     def test_without_overrides_it_is_what_the_settings_endpoint_says(self, client, tmp_path, name, cap):
         self._configure(tmp_path, self.TOML.format(cap=cap))
@@ -185,6 +187,25 @@ defence_policy = "constrained"
             del reply["settings"]["fallback"]
         assert reply["settings"] == expected
         assert reply["engine"] == configured["engine"]
+
+    def test_a_setting_of_a_plug_in_without_a_json_form_does_not_fail_the_move(self, client):
+        class Table:
+            def __str__(self) -> str:
+                return "a table"
+
+        class Settings(BaseModel):
+            model_config = ConfigDict(arbitrary_types_allowed=True)
+            table: Table = Field(default_factory=Table)
+
+        class Plugin(RandomBrain):
+            def __init__(self, **_settings: object) -> None:
+                super().__init__()
+
+        register_brain("plugin", Plugin, Settings)
+        try:
+            assert self._played(client, "plugin")["settings"] == {"table": "a table"}
+        finally:
+            unregister_brain("plugin")
 
     def test_overrides_as_the_search_used_them(self, client, tmp_path):
         self._configure(tmp_path, self.TOML.format(cap=2))

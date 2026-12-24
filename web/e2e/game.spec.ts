@@ -1544,6 +1544,35 @@ test("save: each engine's settings and build, as its server says them with a mov
   });
 });
 
+test("save: a level edited while the engine thinks does not change who played that move", async ({ page }) => {
+  await stubTwoServers(page);
+  let answer = () => {};
+  const edited = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/api/v1/move", async (route) => {
+    await edited;
+    await route.fulfill({ json: { move: { row: 0, col: 0, position: "" }, brain: "alphabeta", diagnostics: null } });
+  });
+  await startGame(page, "Human", "Computer");
+  const asked = page.waitForRequest("**/api/v1/move");
+  await tap(page, 7, 7);
+  await asked;
+  const levels = await openLevel(page, /Hard/);
+  await levels.getByLabel("Algorithm").selectOption("rust/alphabeta");
+  await levels.getByRole("button", { name: "Close" }).click();
+  answer();
+  await expect(moveItems(page)).toHaveCount(2);
+  const server = async () => JSON.parse((await saveGame(page)).text).players[1];
+  expect(await server()).toMatchObject({ settings: { server: "Python" } });
+  await tap(page, 8, 8);
+  await expect(moveItems(page)).toHaveCount(4);
+  expect(await server()).toMatchObject({
+    settings: { server: "Rust" },
+    earlier: [{ until_move: 2, settings: { server: "Python" } }],
+  });
+});
+
 test("save: also while the engine's server is down", async ({ page }) => {
   await page.route("**/api/v1/move", (route) => route.fulfill({ status: 502, body: "{}" }));
   await startGame(page, "Human", "Computer");

@@ -172,8 +172,10 @@ Stepping through a game needs only `game_config`, `moves` and `result`; the
 
 - `engine` is `null` if the build is not known: the engine has not moved yet,
   or its server does not report it. `settings` then hold only what the
-  difficulty level changes. Files saved before these keys existed have no
-  `engine`; their `settings` are to be read the same way.
+  difficulty level changes. Files the website saved before these keys existed
+  have no `engine`; their `settings` are to be read the same way. For the
+  moves of a CLI recording that was loaded and played on, `engine` is `null`
+  too, but `settings` are those the CLI wrote.
 - Settings that only the server's `gomoku.toml` may choose (`defence_policy`,
   `top_candidates`, `opening_book`, ...) are not in the file. They are in the
   `gomoku.toml` of the commit, unless the server ran with another one.

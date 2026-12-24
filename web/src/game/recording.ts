@@ -59,7 +59,7 @@ export function enginePlayer(level: Level, played: EngineMove["played"]): Record
 
 /** The same player to a reader: renaming a level does not make another one. */
 const samePlayer = (a: RecordedPlayer, b: RecordedPlayer) =>
-  JSON.stringify(recorded({ ...a, level: "" })) === JSON.stringify(recorded({ ...b, level: "" }));
+  a === b || JSON.stringify(recorded({ ...a, level: "" })) === JSON.stringify(recorded({ ...b, level: "" }));
 
 function recorded({ kind, provider, level, levelId, server, settings, engine }: RecordedPlayer) {
   if (kind === "human") return { provider, settings };
@@ -170,10 +170,21 @@ function build(raw: unknown): EngineBuild | null {
   return { name, version, revision };
 }
 
+/** Far above any engine's; a file with more would block the page when it is saved again. */
+const MAX_SETTINGS = 1000;
+const MAX_DEPTH = 10;
+
+/** The number of values in `v`, itself included; infinite when nested too deep. */
+function count(v: unknown, depth = 0): number {
+  if (typeof v !== "object" || v === null) return 1;
+  if (depth === MAX_DEPTH) return Number.POSITIVE_INFINITY;
+  return Object.values(v).reduce((n: number, x) => n + count(x, depth + 1), 1);
+}
+
 function player(p: Json): RecordedPlayer {
   check(typeof p.provider === "string" && p.provider !== "");
   const all = p.settings ?? {};
-  check(isObject(all));
+  check(isObject(all) && count(all) <= MAX_SETTINGS);
   const { level, level_id: levelId, server, ...settings } = all;
   return {
     kind: HUMANS.includes(p.provider) ? "human" : "engine",

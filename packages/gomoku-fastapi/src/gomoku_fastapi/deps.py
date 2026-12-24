@@ -202,7 +202,8 @@ def build_brain_with_settings(
     # have the validated kwargs, so instantiate the class directly.
     spec = BRAINS[brain_type]
     played = spec.settings_cls(**kwargs)
-    values = played.model_dump(mode="json")
+    # A plug-in's setting may have no JSON form; the move must not fail for it.
+    values = played.model_dump(mode="json", fallback=str)
     if isinstance(played, ThreatBrainSettings):
         values["fallback"] = played.fallback_settings().model_dump(mode="json")
     return spec.brain_cls(**kwargs), strip_server_only(spec.settings_cls, values)
