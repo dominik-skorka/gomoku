@@ -1,19 +1,20 @@
 import type { LoadProblem } from "../game/recording";
 import { BLACK, type Player } from "../game/rules";
-import { type GameState, sideToMove, soleHuman, turnKind } from "../game/state";
+import { type GameState, type SideSettings, sideSettings, sideToMove, soleHuman, turnKind } from "../game/state";
 import type { EngineStatus } from "../game/useGame";
 import { t } from "./i18n";
 
 export const colourName = (p: Player) => (p === BLACK ? t.black : t.white);
 
-export function errorText(engine: Extract<EngineStatus, { kind: "error" }>): string {
+/** Why the engine that plays `side` gave no move. */
+export function errorText(engine: Extract<EngineStatus, { kind: "error" }>, side: SideSettings): string {
   switch (engine.error.kind) {
     case "rate_limited":
       return t.errorRateLimited;
     case "unavailable":
       return t.errorUnavailable;
     case "rejected":
-      return t.errorRejected;
+      return side.file ? t.errorFileRejected : t.errorRejected;
   }
 }
 
@@ -54,8 +55,8 @@ export function statusText(state: GameState, engine: EngineStatus): string {
   }
   if (outcome?.kind === "draw") return t.draw;
   if (state.replay !== null) return t.loadedGame;
-  if (engine.kind === "error") return errorText(engine);
   const side = sideToMove(state);
+  if (engine.kind === "error") return errorText(engine, sideSettings(settings, side));
   if (turnKind(state) === "human") return you !== null ? t.yourTurn : t.toMove(colourName(side));
   if (engine.kind === "paused") return t.paused;
   return you !== null ? t.engineThinking : t.isThinking(colourName(side));

@@ -92,6 +92,41 @@
      "404": {},
      "422": {}
     }
+   },
+   "post": {
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BrainSettingsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BrainSettingsResponse"
+        }
+       }
+      }
+     },
+     "404": {},
+     "422": {}
+    }
    }
   },
   "/v1/evaluate": {
@@ -374,6 +409,23 @@
     "name",
     "settings_schema"
    ],
+   "type": "object"
+  },
+  "BrainSettingsRequest": {
+   "additionalProperties": false,
+   "properties": {
+    "brain_overrides": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
    "type": "object"
   },
   "BrainSettingsResponse": {

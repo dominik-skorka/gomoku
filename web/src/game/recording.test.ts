@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EngineMove } from "../api/client";
 import cliPython from "./fixtures/cli-python.json?raw";
 import cliRust from "./fixtures/cli-rust.json?raw";
-import { levelById, setLevelChange } from "./levels";
+import { engineOf, levelById, setLevelChange } from "./levels";
 import { enginePlayer, MAX_FILE_BYTES, parseRecording, readRecording, recordingName, toRecording } from "./recording";
 import { BLACK, WHITE } from "./rules";
 import {
@@ -35,7 +35,7 @@ const rust: Played = {
 function move(s: GameState, [row, col]: readonly [number, number], played: Played | null = python): GameState {
   const ply = s.moves.length;
   const side = sideSettings(s.settings, ply % 2 === 0 ? BLACK : WHITE);
-  const player = side.kind === "human" ? HUMAN_PLAYER : enginePlayer(levelById(side.preset), played);
+  const player = side.kind === "human" ? HUMAN_PLAYER : enginePlayer(engineOf(side), played);
   const thinkMs = side.kind === "engine" ? 812.4 : undefined;
   const at = START + (ply + 1) * 1500;
   return gameReducer(s, { type: "play", gameId: s.gameId, ply, cell: { row, col }, player, thinkMs, at });
@@ -106,7 +106,7 @@ describe("loading what was saved", () => {
     expect(g.outcome).toEqual(state.outcome?.kind === "resign" ? { kind: "decided", winner: WHITE } : state.outcome);
   });
 
-  it("keeps the players and finds their level again", () => {
+  it("keeps the players and takes no level here for an engine", () => {
     const g = load(toRecording(win));
     expect(g.players.black).toEqual(HUMAN_PLAYER);
     expect(g.players.white).toEqual({
@@ -117,20 +117,10 @@ describe("loading what was saved", () => {
       server: "Python",
       ...python,
     });
-    expect(g.settings.black.kind).toBe("human");
-    expect(g.settings.white).toEqual(medium);
-  });
-
-  it("finds the level by its id, whatever language named it", () => {
-    const g = load(toRecording(win).replace('"Medium"', '"Średni"'));
-    expect(g.players.white.level).toBe("Średni");
-    expect(g.settings.white).toEqual(medium);
-  });
-
-  it("offers the default level for one that is gone", () => {
-    const g = load(toRecording(win).replace('"medium"', '"own-deleted"'));
-    expect(g.players.white.level).toBe("Medium");
-    expect(g.settings.white).toEqual({ kind: "engine", preset: "hard" });
+    expect(g.settings.black).toEqual(human);
+    // Nor for one that is gone: it is the file's engine, or the user chooses.
+    for (const text of [toRecording(win), toRecording(win).replace('"medium"', '"own-deleted"')])
+      expect(load(text).settings.white).toEqual({ kind: "engine", preset: "" });
   });
 });
 
@@ -218,6 +208,38 @@ describe("who played", () => {
     s = gameReducer(gameReducer(s, { type: "undo", at: START }), { type: "undo", at: START });
     expect(s.moves).toHaveLength(5);
     expect(playersIn(s)).toEqual(playersIn(unfinished));
+  });
+
+  it("names an engine of the file that plays on as before", () => {
+    const source = load(toRecording(unfinished)).players.white;
+    const file = { ...levelById("medium"), label: "Medium", overrides: source.settings, source };
+    const s = playOn(unfinished, human, { kind: "engine", preset: "", file });
+    // Not moved yet: still the file's description.
+    expect(playersIn(s)).toEqual(playersIn(unfinished));
+    const later = load(toRecording(move(move(s, [7, 3]), [8, 3])));
+    expect(later.players.white).toEqual(load(toRecording(unfinished)).players.white);
+    // Another build since: both are in the file.
+    const updated = { ...python, engine: { ...python.engine, revision: "f".repeat(40) } };
+    expect(playersIn(move(move(s, [7, 3]), [8, 3], updated))[1]).toMatchObject({
+      ...updated,
+      settings: { ...python.settings, level: "Medium", level_id: "medium", server: "Python" },
+      earlier: [{ until_move: 6, ...python }],
+    });
+  });
+
+  it("keeps two humans apart whom the file describes differently", () => {
+    const record = JSON.parse(toRecording(win));
+    record.players[0] = {
+      stone: 1,
+      provider: "human",
+      settings: { name: "Bob" },
+      earlier: [{ until_move: 3, provider: "keyboard", settings: { name: "Ann" } }],
+    };
+    const loaded = gameReducer(initialState(hve, 1, START, false), {
+      type: "load",
+      game: load(JSON.stringify(record)),
+    });
+    expect(playersIn(loaded)[0]).toEqual(record.players[0]);
   });
 
   it("writes web-played-on.json", async () => {

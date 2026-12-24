@@ -1312,6 +1312,8 @@ test("own levels: a click right after typing a name is not lost", async ({ page 
   await add.click();
   for (const name of ["I", "Blitz", "Lunch break game", "A name as long as it gets"].map((n) => n.slice(0, 24))) {
     await dialog.getByLabel("Name", { exact: true }).fill(name);
+    // The tab takes the typed name, and its width, one render after the field.
+    await expect(dialog.getByRole("tab", { selected: true })).toHaveText(name);
     const box = await add.boundingBox();
     if (!box) throw new Error("no Add level button");
     // The press leaves the field and saves the name; nothing may move before the release.
@@ -1581,6 +1583,167 @@ test("save: also while the engine's server is down", async ({ page }) => {
   const { players, moves } = JSON.parse((await saveGame(page)).text);
   expect(moves).toHaveLength(1);
   expect(players[1]).toMatchObject({ provider: "alphabeta", engine: null });
+});
+
+/** A game against an engine as the website saves it, one move each; the engine is White. */
+function savedGame(change: { settings?: object; engine?: object | null } = {}) {
+  const move = (number: number, stone: number, row: number, col: number) => ({
+    number,
+    stone,
+    move: { row, col, position: "" },
+    timestamp: "2026-12-24T08:31:40.000Z",
+    think_time_ms: 1000,
+  });
+  return JSON.stringify({
+    format_version: 1,
+    started_at: "2026-12-24T08:31:33.000Z",
+    ended_at: null,
+    game_config: { board_size: 15, win_length: 5 },
+    players: [
+      { stone: 1, provider: "human", settings: {} },
+      {
+        stone: 2,
+        provider: "threat",
+        settings: { ...FILE_SETTINGS, ...change.settings, level: "My Master", level_id: "own-gone", server: "Python" },
+        engine: change.engine === undefined ? FILE_ENGINE : change.engine,
+      },
+    ],
+    moves: [move(1, 1, 7, 7), move(2, 2, 6, 6), move(3, 1, 8, 8)],
+    result: null,
+  });
+}
+const FILE_SETTINGS = { depth: 4, time_limit_s: 3 };
+const FILE_ENGINE = { name: "gomoku", version: "0.9.0", revision: "4438862c0a9f6b7e5d3c2b1a0f9e8d7c6b5a4938" };
+
+/** The Python server's answers about `threat`: `check` is the reply to the question about a file's settings. */
+async function stubThreat(page: Page, check: { status?: number; json: object }) {
+  const asked: unknown[] = [];
+  await page.route("**/api/v1/brains/threat/settings", async (route) => {
+    const known = { name: "threat", type: "threat", settings: FILE_SETTINGS, engine: FILE_ENGINE };
+    if (route.request().method() === "GET") return route.fulfill({ json: known });
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({ ...check, json: { ...known, ...check.json } });
+  });
+  return asked;
+}
+
+/** Load `text` and press Play on. */
+async function openPlayOn(page: Page, text: string) {
+  await page.goto("/");
+  await loadGame(page, text);
+  await button(page, "Play on").click();
+  const dialog = page.getByRole("dialog");
+  const white = dialog.getByRole("group", { name: "White" });
+  return { dialog, white, note: white.getByRole("status"), start: dialog.getByRole("button", { name: "Start" }) };
+}
+
+test("play on: the engine of the file goes on with its settings, those added since from the server", async ({
+  page,
+}) => {
+  const requests = await stubEngine(page, [
+    [0, 0],
+    [0, 1],
+  ]);
+  const settings = { ...FILE_SETTINGS, time_limit_s: 2, lmr: true };
+  const engine = { ...FILE_ENGINE, revision: "f".repeat(40) };
+  const asked = await stubThreat(page, { json: { settings, engine } });
+  const { white, note, start } = await openPlayOn(page, savedGame());
+  await expect(levelList(page, "White")).toHaveValue("");
+  await expect(levelList(page, "White").locator("option:checked")).toHaveText("As in the file · My Master");
+  await expect(note).toContainText("may have changed since this game");
+  await expect(note).toContainText("New settings, with the server's values: lmr: true.");
+  await expect(note).toContainText("On this server: time_limit_s: 2 instead of 3.");
+  expect(asked).toEqual([{ brain_overrides: FILE_SETTINGS }]);
+  // The levels are still there, and a way back.
+  await levelList(page, "White").selectOption("easy");
+  await expect(note).toBeEmpty();
+  await levelList(page, "White").selectOption("");
+  await expect(white.getByText("lmr: true")).toBeVisible();
+  await start.press("Enter");
+
+  await expect(moveItems(page)).toHaveCount(4);
+  expect(requests).toMatchObject([{ side_to_move: 2, brain: "threat", brain_overrides: settings }]);
+  await expect(bar(page, "white")).toContainText("Computer · My Master · threat (Python)");
+  const { players } = JSON.parse((await saveGame(page)).text);
+  // This stub's moves do not name the build: the settings asked for.
+  expect(players[1].settings).toEqual({ ...settings, level: "My Master", level_id: "own-gone", server: "Python" });
+});
+
+test("play on: the same engine as in the file needs no note", async ({ page }) => {
+  await stubThreat(page, { json: {} });
+  const { note, start } = await openPlayOn(page, savedGame());
+  await expect(start).toBeEnabled();
+  await expect(note).toBeEmpty();
+});
+
+test("play on: a setting that is gone is named and Start waits for a choice", async ({ page }) => {
+  const requests = await stubEngine(page, [[0, 0]]);
+  const detail = { error: "invalid_brain_overrides", message: "", fields: ["depth", "old_knob"] };
+  await stubThreat(page, { status: 422, json: { detail } });
+  const text = savedGame({ settings: { depth: 99, old_knob: "x".repeat(300) } });
+  const { dialog, white, note, start } = await openPlayOn(page, text);
+  await expect(note).toContainText("No longer fits: depth: 99, old_knob: xxx");
+  await expect(start).toBeDisabled();
+  await expect(levelList(page, "White").locator("option:checked")).toHaveText("Choose a level");
+  // Nothing is wider than the dialog, whatever the file holds.
+  expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  await white.getByText("Human", { exact: true }).click();
+  await expect(start).toBeEnabled();
+  await white.getByText("Computer", { exact: true }).click();
+  await expect(start).toBeDisabled();
+  await levelList(page, "White").selectOption("easy");
+  await start.click();
+  await expect(moveItems(page)).toHaveCount(4);
+  expect(requests).toMatchObject([{ brain: "negamax" }]);
+});
+
+test("play on: an engine that no server has any more is named", async ({ page }) => {
+  await page.route(/\/api(-rust)?\/v1\/brains\//, (route) => route.fulfill({ status: 404, json: { detail: {} } }));
+  const { note, start } = await openPlayOn(page, savedGame());
+  await expect(note).toContainText("No server has the engine threat (gomoku) any more");
+  await expect(start).toBeDisabled();
+});
+
+test("play on: a file without full settings leaves the choice to the user", async ({ page }) => {
+  const { note, start } = await openPlayOn(page, savedGame({ engine: null }));
+  await expect(note).toContainText("does not hold all settings");
+  await expect(start).toBeDisabled();
+});
+
+test("play on: with the server down it says so, and Retry asks again", async ({ page }) => {
+  await page.route("**/api/v1/brains/**", (route) => route.fulfill({ status: 502, body: "{}" }));
+  const { white, note, start } = await openPlayOn(page, savedGame());
+  await expect(note).toContainText("could not be checked");
+  await expect(start).toBeDisabled();
+  // By keyboard: the button goes while the server is asked, the focus stays in the dialog.
+  await white.getByRole("button", { name: "Retry" }).press("Enter");
+  await expect(levelList(page, "White")).toBeFocused();
+  await expect(note).toContainText("could not be checked");
+  await stubThreat(page, { json: {} });
+  await white.getByRole("button", { name: "Retry" }).click();
+  await expect(start).toBeEnabled();
+  await expect(note).toBeEmpty();
+});
+
+test("play on: a server that refuses the settings during the game: another player can go on", async ({ page }) => {
+  await stubThreat(page, { json: {} });
+  const refused = { error: "invalid_brain_overrides", message: "" };
+  await page.route("**/api/v1/move", (route) => route.fulfill({ status: 422, json: { detail: refused } }));
+  const { start } = await openPlayOn(page, savedGame());
+  await start.click();
+  await expect(bar(page, "white")).toContainText("no longer accepts this engine's settings");
+
+  // The server was updated: now the check says what is wrong.
+  await stubThreat(page, { status: 422, json: { detail: { ...refused, fields: ["depth"] } } });
+  await stubEngine(page, [[0, 0]]);
+  await bar(page, "white").getByRole("button", { name: "Choose another player" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("group", { name: "White" }).getByRole("status")).toContainText("depth: 4");
+  await expect(dialog.getByRole("button", { name: "Start" })).toBeDisabled();
+  await levelList(page, "White").selectOption("easy");
+  await dialog.getByRole("button", { name: "Start" }).click();
+  await expect(moveItems(page)).toHaveCount(4);
+  await expect(bar(page, "white")).toContainText("Easy");
 });
 
 test("load: not during a game, and it says so", async ({ page }) => {

@@ -54,7 +54,7 @@ class EngineInfo(BaseModel):
 
 
 class BrainSettingsResponse(BaseModel):
-    """Response payload for ``GET /v1/brains/{name}/settings``."""
+    """Response payload for ``GET`` and ``POST /v1/brains/{name}/settings``."""
 
     name: str = Field(description="The brain name or alias that was asked for.")
     type: str = Field(description="The registry brain it resolves to (``alphabeta``, ``threat``, …).")
@@ -68,6 +68,17 @@ class BrainSettingsResponse(BaseModel):
         ),
     )
     engine: EngineInfo = Field(description="The program that plays; the same for every brain of the server.")
+
+
+class BrainSettingsRequest(BaseModel):
+    """Request payload for ``POST /v1/brains/{name}/settings``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    brain_overrides: dict[str, Any] | None = Field(
+        default=None,
+        description=("The settings to check; the others keep the server's values.  A nested group is replaced whole."),
+    )
 
 
 class MoveRequest(BaseModel):

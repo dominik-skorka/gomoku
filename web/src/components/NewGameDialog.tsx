@@ -1,8 +1,9 @@
 import { clsx } from "clsx";
 import { useEffect, useRef, useState } from "react";
+import { checkEngine, type Fit, type SettingValue } from "../game/fit";
 import { type Level, levelById, levelText, serverOf, useLevels } from "../game/levels";
 import { BLACK, type Player, WHITE } from "../game/rules";
-import type { GameSettings, PlayerKind, SideSettings } from "../game/state";
+import type { GameSettings, PlayerKind, RecordedPlayer, SideSettings } from "../game/state";
 import { apiServers } from "../lib/config";
 import { t } from "../lib/i18n";
 import { Button, StoneIcon } from "./ui";
@@ -13,6 +14,8 @@ interface Props {
   open: boolean;
   /** Choose who goes on with a loaded game: its board stays as it is. */
   playOn?: boolean;
+  /** The players of the loaded game: with `playOn`, its engines are offered as the file has them. */
+  filePlayers?: { readonly black?: RecordedPlayer; readonly white?: RecordedPlayer };
   initial: GameSettings;
   onStart: (settings: GameSettings) => void;
   onClose: () => void;
@@ -31,20 +34,99 @@ function levelHint(level: Level): string {
   return apiServers().length > 1 ? `${level.brain} (${serverOf(level).label})` : level.brain;
 }
 
+interface FileCheck {
+  readonly player: RecordedPlayer;
+  /** Null while the servers are asked. */
+  readonly fit: Fit | null;
+  readonly retry: () => void;
+}
+
+/** Asks the servers, while the dialog is open, whether an engine of the file can play on. */
+function useFileCheck(open: boolean, player: RecordedPlayer | undefined): FileCheck | null {
+  const engine = open && player?.kind === "engine" ? player : null;
+  const [fit, setFit] = useState<Fit | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` asks again
+  useEffect(() => {
+    setFit(null);
+    if (!engine) return;
+    const controller = new AbortController();
+    void checkEngine(engine, controller.signal).then((f) => {
+      if (!controller.signal.aborted) setFit(f);
+    });
+    return () => controller.abort();
+  }, [engine, attempt]);
+  return engine && { player: engine, fit, retry: () => setAttempt((n) => n + 1) };
+}
+
+/** The player to start with, or null while there is none: nothing is chosen for the user silently. */
+function resolved(value: SideSettings, file: FileCheck | null): SideSettings | null {
+  const { kind, preset } = value;
+  if (kind === "human" || preset !== "" || !file) return { kind, preset };
+  return file.fit?.kind === "fits" ? { kind, preset, file: file.fit.engine } : null;
+}
+
+/** How many settings a note lists: a file can hold any number. */
+const MAX_LISTED = 6;
+const shown = (value: unknown) => {
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+};
+
+function listed<T extends SettingValue>(
+  settings: readonly T[],
+  text = ({ path, value }: T) => `${path}: ${shown(value)}`,
+) {
+  const items = settings.slice(0, MAX_LISTED).map((s) => (s.value === undefined ? s.path : text(s)));
+  const more = settings.length - items.length;
+  return items.join(", ") + (more > 0 ? ` ${t.andMore(more)}` : "");
+}
+
+/** What the player should know about the engine of the file; empty if it plays just as it did. */
+function fitNotes({ player, fit }: FileCheck): string[] {
+  switch (fit?.kind) {
+    case undefined:
+      return [t.fileChecking];
+    case "gone":
+      return [t.fileGone(`${shown(player.provider)} (${shown(player.engine?.name)})`)];
+    case "incomplete":
+      return [t.fileIncomplete];
+    case "unchecked":
+      return [t.fileUnchecked];
+    case "refused":
+      return [fit.settings.length > 0 ? t.fileRefused(listed(fit.settings)) : t.fileRefusedAll];
+    case "fits":
+      return [
+        ...(fit.changed ? [t.fileChanged] : []),
+        ...(fit.added.length > 0 ? [t.fileAdded(listed(fit.added))] : []),
+        ...(fit.limited.length > 0
+          ? [t.fileLimited(listed(fit.limited, (s) => `${s.path}: ${t.insteadOf(shown(s.value), shown(s.instead))}`))]
+          : []),
+      ];
+  }
+}
+
 /** One colour: human or engine, and the engine's difficulty. */
 function SidePicker({
   player,
   value,
+  file,
   onChange,
 }: {
   player: Player;
   value: SideSettings;
+  /** The engine that played this colour in the loaded game. */
+  file: FileCheck | null;
   onChange: (v: SideSettings) => void;
 }) {
   const name = player === BLACK ? "black" : "white";
   const levels = useLevels();
+  const list = useRef<HTMLSelectElement>(null);
   // The default level if the chosen one no longer exists.
   const chosen = levelById(value.preset);
+  const asInFile = file !== null && value.preset === "";
+  const usable = file?.fit === null || file?.fit?.kind === "fits";
+  const notes = asInFile ? fitNotes(file) : [];
   return (
     <fieldset className="flex min-w-0 flex-col gap-2 rounded-2xl border border-line p-3">
       <legend className="flex items-center gap-2 px-1 text-sm font-semibold">
@@ -73,13 +155,20 @@ function SidePicker({
             {t.difficulty}
           </label>
           <select
+            ref={list}
             id={`${name}-level`}
             // 16 px text: Safari on iPhone zooms the page into a smaller field.
             className="h-11 min-w-0 flex-1 truncate rounded-xl border border-line bg-surface-strong px-3 text-base font-semibold"
-            value={chosen.id}
-            title={levelText(chosen).description}
+            aria-describedby={notes.length > 0 ? `${name}-file` : undefined}
+            value={asInFile ? "" : chosen.id}
+            title={asInFile ? undefined : levelText(chosen).description}
             onChange={(e) => onChange({ ...value, preset: e.target.value })}
           >
+            {file && (
+              <option value="" disabled={!usable && file.fit?.kind !== "unchecked"}>
+                {usable ? `${t.asInFile} · ${file.player.level ?? file.player.provider}` : t.chooseLevel}
+              </option>
+            )}
             {levels.map((l) => (
               <option key={l.id} value={l.id}>
                 {`${levelText(l).label} · ${levelHint(l)}`}
@@ -88,14 +177,40 @@ function SidePicker({
           </select>
         </div>
       )}
+      {value.kind === "engine" && file && (
+        // Always there, so that a screen reader reads what appears in it; empty, it takes no room.
+        <div id={`${name}-file`} role="status" className="flex flex-col gap-1 px-1 text-sm text-muted empty:-mt-2">
+          {notes.map((note) => (
+            <p key={note} className="break-words">
+              {note}
+            </p>
+          ))}
+          {asInFile && file.fit?.kind === "unchecked" && (
+            <Button
+              className="h-9 self-start"
+              onClick={() => {
+                // This button goes while the servers are asked.
+                list.current?.focus();
+                file.retry();
+              }}
+            >
+              {t.retry}
+            </Button>
+          )}
+        </div>
+      )}
     </fieldset>
   );
 }
 
 /** Native <dialog>: focus trap, Esc and backdrop for free, works on every mobile browser. */
-export function NewGameDialog({ open, playOn = false, initial, onStart, onClose }: Props) {
+export function NewGameDialog({ open, playOn = false, filePlayers, initial, onStart, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [settings, setSettings] = useState(initial);
+  const blackFile = useFileCheck(open && playOn, filePlayers?.black);
+  const whiteFile = useFileCheck(open && playOn, filePlayers?.white);
+  const black = resolved(settings.black, blackFile);
+  const white = resolved(settings.white, whiteFile);
 
   useEffect(() => {
     const d = ref.current;
@@ -119,7 +234,7 @@ export function NewGameDialog({ open, playOn = false, initial, onStart, onClose 
         className="flex flex-col gap-4 p-5 sm:p-6"
         onSubmit={(e) => {
           e.preventDefault();
-          onStart(settings);
+          if (black && white) onStart({ ...settings, black, white });
         }}
       >
         <h2 className="text-xl font-bold tracking-tight">{playOn ? t.playOn : t.newGame}</h2>
@@ -129,11 +244,13 @@ export function NewGameDialog({ open, playOn = false, initial, onStart, onClose 
           <SidePicker
             player={BLACK}
             value={settings.black}
+            file={blackFile}
             onChange={(black) => setSettings((s) => ({ ...s, black }))}
           />
           <SidePicker
             player={WHITE}
             value={settings.white}
+            file={whiteFile}
             onChange={(white) => setSettings((s) => ({ ...s, white }))}
           />
         </div>
@@ -164,7 +281,7 @@ export function NewGameDialog({ open, playOn = false, initial, onStart, onClose 
           <Button variant="ghost" onClick={onClose}>
             {t.cancel}
           </Button>
-          <Button variant="primary" type="submit" autoFocus>
+          <Button variant="primary" type="submit" autoFocus disabled={!black || !white}>
             {t.start}
           </Button>
         </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { ApiError, requestMove } from "../api/client";
-import { levelById, serverOf } from "./levels";
+import { engineOf, serverOf } from "./levels";
 import { enginePlayer } from "./recording";
 import type { Cell } from "./rules";
 import {
@@ -46,7 +46,7 @@ export function useGame(initial: GameSettings) {
   const { gameId, grid } = state;
   const ply = state.moves.length;
   const side = sideToMove(state);
-  const presetId = sideSettings(state.settings, side).preset;
+  const { preset: presetId, file } = sideSettings(state.settings, side);
   const selfPlay = modeOf(state.settings) === "engine-engine";
   const held = selfPlay && paused && steps === 0;
   // Delay only between engine moves of a self-play game, never before the first.
@@ -63,7 +63,7 @@ export function useGame(initial: GameSettings) {
       return;
     }
     const controller = new AbortController();
-    const preset = levelById(presetId);
+    const preset = engineOf({ preset: presetId, file });
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
       setEngine({ kind: "thinking", since: Date.now() });
@@ -97,7 +97,7 @@ export function useGame(initial: GameSettings) {
       clearTimeout(retryTimer);
       controller.abort();
     };
-  }, [engineTurn, gameId, ply, presetId, attempt, held, delay]);
+  }, [engineTurn, gameId, ply, presetId, file, attempt, held, delay]);
 
   const play = useCallback(
     (cell: Cell) => dispatch({ type: "play", gameId, ply, cell, player: HUMAN_PLAYER, at: Date.now() }),
@@ -116,6 +116,11 @@ export function useGame(initial: GameSettings) {
     setSteps(0);
     dispatch({ type: "playOn", black, white, at: Date.now() });
   }, []);
+  /** Go on with the game being played, with other players. */
+  const changePlayers = useCallback((black: SideSettings, white: SideSettings) => {
+    setSteps(0);
+    dispatch({ type: "changePlayers", black, white, at: Date.now() });
+  }, []);
   const undo = useCallback(() => dispatch({ type: "undo", at: Date.now() }), []);
   const resign = useCallback(() => dispatch({ type: "resign", at: Date.now() }), []);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
@@ -132,6 +137,7 @@ export function useGame(initial: GameSettings) {
     newGame,
     load,
     playOn,
+    changePlayers,
     undo,
     resign,
     retry,

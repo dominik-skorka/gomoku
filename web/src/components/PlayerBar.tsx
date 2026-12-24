@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { useEffect, useState } from "react";
-import { levelById, levelText, serverOf, useLevels } from "../game/levels";
+import { engineOf, levelText, serverOf, useLevels } from "../game/levels";
 import { BLACK, type Player } from "../game/rules";
 import { clockMs, formatClock, type GameState, sideSettings, sideToMove, soleHuman, turnKind } from "../game/state";
 import type { EngineStatus } from "../game/useGame";
@@ -97,11 +97,14 @@ export function PlayerBar({
   state,
   engine,
   onRetry,
+  onChangePlayers,
 }: {
   player: Player;
   state: GameState;
   engine: EngineStatus;
   onRetry: () => void;
+  /** Offered when a server refuses to play as asked: Retry alone could not help. */
+  onChangePlayers: () => void;
 }) {
   const side = sideSettings(state.settings, player);
   // A loaded game shows its players as the file names them.
@@ -116,7 +119,7 @@ export function PlayerBar({
   const you = soleHuman(state.settings);
   // A level renamed or deleted during the game shows here at once.
   useLevels();
-  const level = levelById(side.preset);
+  const level = engineOf(side);
   const levelName = recorded ? (recorded.level ?? recorded.provider) : levelText(level).label;
   const name = isEngine ? `${t.engineKind} · ${levelName}` : you === player && !recorded ? t.youName : t.human;
 
@@ -135,11 +138,16 @@ export function PlayerBar({
   } else if (toMove && engine.kind === "error") {
     badge = (
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-xs font-semibold text-red-600 dark:text-red-400">{errorText(engine)}</span>
+        <span className="text-xs font-semibold text-red-600 dark:text-red-400">{errorText(engine, side)}</span>
         {engine.retryAt !== undefined && <Countdown at={engine.retryAt} />}
         <Button className="h-7 px-2.5 text-xs" onClick={onRetry}>
           {t.retry}
         </Button>
+        {engine.error.kind === "rejected" && (
+          <Button className="h-7 px-2.5 text-xs" onClick={onChangePlayers}>
+            {t.changePlayers}
+          </Button>
+        )}
       </span>
     );
   } else if (toMove && isEngine && engine.kind === "paused") {

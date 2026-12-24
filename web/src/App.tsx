@@ -110,6 +110,7 @@ export function App() {
     newGame,
     load,
     playOn,
+    changePlayers,
     undo,
     resign,
     retry,
@@ -171,6 +172,7 @@ export function App() {
   const last = state.moves[shownPly - 1] ?? null;
   // A loaded game keeps its result for the last move.
   const barState = state.replay !== null && viewing ? { ...state, outcome: null } : state;
+  const bar = { state: barState, engine, onRetry: retry, onChangePlayers: () => setDialog("playOn") };
   const winLine = !viewing && state.outcome?.kind === "win" ? state.outcome.line : null;
 
   // A new game (or going on with a loaded one) returns to the live position;
@@ -333,7 +335,7 @@ export function App() {
           </p>
           {/* Chess-style: White's bar above the board, Black's below, each with its clock. */}
           <div className="flex w-full max-w-[min(100%,calc(100dvh-17rem))] flex-col gap-2 lg:max-w-[min(100%,calc(100dvh-19rem))]">
-            <PlayerBar player={WHITE} state={barState} engine={engine} onRetry={retry} />
+            <PlayerBar {...bar} player={WHITE} />
             <div className="relative aspect-square w-full rounded-[1.25rem] shadow-[var(--shadow)]">
               <Board
                 // A loaded board can be smaller than the last: do not keep a cursor outside it.
@@ -347,11 +349,7 @@ export function App() {
                 paint={paint}
               />
             </div>
-            {defrag ? (
-              <DefragPanel defrag={defrag} dispatch={defragAction} />
-            ) : (
-              <PlayerBar player={BLACK} state={barState} engine={engine} onRetry={retry} />
-            )}
+            {defrag ? <DefragPanel defrag={defrag} dispatch={defragAction} /> : <PlayerBar {...bar} player={BLACK} />}
           </div>
           {/* Phone/tablet: navigation right under the board; desktop: above the move list. */}
           <div className="w-full lg:hidden">
@@ -394,11 +392,15 @@ export function App() {
       <NewGameDialog
         open={dialogOpen}
         playOn={dialog === "playOn"}
+        filePlayers={{
+          black: state.replay?.black ?? state.settings.black.file?.source,
+          white: state.replay?.white ?? state.settings.white.file?.source,
+        }}
         initial={dialog === "playOn" ? state.settings : chosen}
         onStart={(settings) => {
           if (dialog !== "playOn") return startGame(settings);
           playedOn.current = true;
-          playOn(settings.black, settings.white);
+          (loaded ? playOn : changePlayers)(settings.black, settings.white);
           setDialog(null);
         }}
         onClose={() => setDialog(null)}

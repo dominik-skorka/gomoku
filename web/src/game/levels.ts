@@ -253,6 +253,11 @@ export function levelById(id: string): Level {
   return all.find((l) => l.id === id) ?? all.find((l) => l.id === config.defaultLevel) ?? (all[0] as Level);
 }
 
+/** What an engine plays with: as the file of a loaded game says, or its level as it is now. */
+export function engineOf(side: { readonly preset: string; readonly file?: Level }): Level {
+  return side.file ?? levelById(side.preset);
+}
+
 /** Re-renders when this browser's level changes do. */
 export function useLevels(): readonly Level[] {
   useSyncExternalStore(

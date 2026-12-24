@@ -151,9 +151,32 @@ move, no engine is asked and no clock runs, while the board, the move list
 and the navigation work as in any game.  It opens at its first move and
 shows the result at the last one.  If it is not over, **Play on** asks who
 plays each colour and turns it into an ordinary game from its last move.
-The players are chosen again because a CLI recording names an engine and
-its settings, not a level of this page.  The API's move request has no win
-length, so only games of five in a row can be played on.
+The API's move request has no win length, so only games of five in a row
+can be played on.
+
+**Playing on with an engine of the file** (`web/src/game/fit.ts`).  The
+dialog offers "As in the file", and asks the servers about it when it opens.
+The engine is the same if its program (`engine.name`) and its name are.  Of
+several servers of that program one with the file's commit is taken, else the
+one the file names, else the first; of several with that commit, the one the
+file names.  A server that hangs is waited for 5 s at most.  The one taken is asked with
+`POST /v1/brains/{name}/settings` whether it can play with the file's
+settings, so the page repeats no rule of any engine:
+
+| Answer | What the dialog does |
+|---|---|
+| All settings accepted, same commit | "As in the file" is chosen |
+| All accepted, another commit or one not known exactly | The same, with a note that the engine may have changed.  The commit changes with every merge, so requiring the same would leave no old file to play on |
+| Settings the file lacks, or values the server limits (its time cap) | The same, and the note lists them with the server's values |
+| A setting is unknown or its value not allowed; no server has the engine | The note says which; the user chooses a level |
+| The file does not hold all settings (`engine` is `null`) | The same |
+| A server does not answer, or is too old to be asked | Retry, or a level |
+
+Settings are taken whole or not at all, and no level stands in for the
+engine silently: Start waits for a choice.  From then on the engine plays
+like a level that is in no list (`SideSettings.file`), with the settings the
+server answered.  If the server refuses a move all the same, because it was
+updated since, the player's bar offers to choose another player.
 
 ### ADR-7: The web UI owns its configuration; the API stays generic
 

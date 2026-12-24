@@ -80,8 +80,29 @@
         "title": "BrainInfo",
         "type": "object"
       },
+      "BrainSettingsRequest": {
+        "additionalProperties": false,
+        "description": "Request payload for ``POST /v1/brains/{name}/settings``.",
+        "properties": {
+          "brain_overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The settings to check; the others keep the server's values.  A nested group is replaced whole.",
+            "title": "Brain Overrides"
+          }
+        },
+        "title": "BrainSettingsRequest",
+        "type": "object"
+      },
       "BrainSettingsResponse": {
-        "description": "Response payload for ``GET /v1/brains/{name}/settings``.",
+        "description": "Response payload for ``GET`` and ``POST /v1/brains/{name}/settings``.",
         "properties": {
           "engine": {
             "$ref": "#/components/schemas/EngineInfo",
@@ -1195,6 +1216,55 @@
           }
         },
         "summary": "The settings a brain plays with on this server",
+        "tags": [
+          "brains"
+        ]
+      },
+      "post": {
+        "description": "Say what a move with these ``brain_overrides`` would be played with,\nfor example with the settings of a saved game.\n\nNo move is searched, and nothing is changed or stored on the server.\n``settings`` are those ``POST /v1/move`` would report: unlike ``GET``,\nwith the ``fallback`` of a ``threat`` brain always written out.",
+        "operationId": "post_brain_settings_v1_brains__name__settings_post",
+        "parameters": [
+          {
+            "description": "Registry name or ``[brains.<name>]`` alias.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Registry name or ``[brains.<name>]`` alias.",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrainSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrainSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown brain name or alias."
+          },
+          "422": {
+            "description": "The settings are not valid here: ``detail.fields`` names them, with dots for nested ones.  Also for an invalid body or alias, without ``fields``."
+          }
+        },
+        "summary": "Whether a brain can play with given settings",
         "tags": [
           "brains"
         ]

@@ -99,7 +99,16 @@ export interface paths {
          */
         get: operations["get_brain_settings_v1_brains__name__settings_get"];
         put?: never;
-        post?: never;
+        /**
+         * Whether a brain can play with given settings
+         * @description Say what a move with these ``brain_overrides`` would be played with,
+         *     for example with the settings of a saved game.
+         *
+         *     No move is searched, and nothing is changed or stored on the server.
+         *     ``settings`` are those ``POST /v1/move`` would report: unlike ``GET``,
+         *     with the ``fallback`` of a ``threat`` brain always written out.
+         */
+        post: operations["post_brain_settings_v1_brains__name__settings_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -302,8 +311,21 @@ export interface components {
             };
         };
         /**
+         * BrainSettingsRequest
+         * @description Request payload for ``POST /v1/brains/{name}/settings``.
+         */
+        BrainSettingsRequest: {
+            /**
+             * Brain Overrides
+             * @description The settings to check; the others keep the server's values.  A nested group is replaced whole.
+             */
+            brain_overrides?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
          * BrainSettingsResponse
-         * @description Response payload for ``GET /v1/brains/{name}/settings``.
+         * @description Response payload for ``GET`` and ``POST /v1/brains/{name}/settings``.
          */
         BrainSettingsResponse: {
             /** @description The program that plays; the same for every brain of the server. */
@@ -943,6 +965,47 @@ export interface operations {
                 content?: never;
             };
             /** @description The server's configuration for this alias is invalid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    post_brain_settings_v1_brains__name__settings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Registry name or ``[brains.<name>]`` alias. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrainSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainSettingsResponse"];
+                };
+            };
+            /** @description Unknown brain name or alias. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The settings are not valid here: ``detail.fields`` names them, with dots for nested ones.  Also for an invalid body or alias, without ``fields``. */
             422: {
                 headers: {
                     [name: string]: unknown;
