@@ -66,22 +66,24 @@ RUN --mount=type=secret,id=extra_ca,required=false,mode=0444 \
 # ---------------------------------------------------------------------------
 FROM tools AS revision
 ARG REVISION=""
-RUN --mount=type=bind,target=/src <<'SH'
-set -eu
-cd /src
-from_checkout() {
-    # autocrlf: line ends converted by Git for Windows are no change.
-    git() { command git -c safe.directory=/src -c core.autocrlf=input --no-optional-locks "$@"; }
-    commit=$(git rev-parse --verify --quiet HEAD 2>/dev/null) || { echo unknown; return; }
-    changes=$(git status --porcelain -- pyproject.toml uv.lock gomoku.toml \
-        'packages/*/pyproject.toml' packages/gomoku-fastapi/Dockerfile \
-        packages/gomoku/src packages/gomoku-brain/src packages/gomoku-fastapi/src)
-    echo "$commit${changes:+-dirty}"
-}
-revision=${REVISION:-$(from_checkout)}
-echo "revision: $revision"
-echo "$revision" > /REVISION
-SH
+# Not a heredoc: its lines would keep the \r of a checkout with CRLF, which
+# sh does not accept.  autocrlf: such line ends are no change either.
+RUN --mount=type=bind,target=/src \
+    set -eu; cd /src; \
+    git="git -c safe.directory=/src -c core.autocrlf=input --no-optional-locks"; \
+    revision="${REVISION}"; \
+    if [ -z "$revision" ]; then \
+        if revision=$($git rev-parse --verify --quiet HEAD 2>/dev/null); then \
+            changes=$($git status --porcelain -- pyproject.toml uv.lock gomoku.toml \
+                'packages/*/pyproject.toml' packages/gomoku-fastapi/Dockerfile \
+                packages/gomoku/src packages/gomoku-brain/src packages/gomoku-fastapi/src); \
+            revision="$revision${changes:+-dirty}"; \
+        else \
+            revision=unknown; \
+        fi; \
+    fi; \
+    echo "revision: $revision"; \
+    echo "$revision" > /REVISION
 
 
 FROM tools AS builder
