@@ -1,5 +1,9 @@
 # Gomoku: the whole site on one machine.
 #
+# MOVED to https://github.com/dominik-skorka/gomoku-deploy, with deploy/, the
+# levels (config.json) and the documentation.  Change them only there.  This
+# copy stays until it is removed with web/ (sub-issue 4 of #265).
+#
 #   docker compose up --build          # http://localhost:8080
 #   docker compose up -d --scale api=3 # three engine replicas behind the edge
 #   docker compose logs -f api         # tail one component's logs

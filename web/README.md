@@ -2,9 +2,11 @@
 
 > **Moved.** The page is now developed in
 > [gomoku-web](https://github.com/dominik-skorka/gomoku-web). Change it only
-> there. This copy stays until Compose has moved to its own repository, because
-> `compose.yaml` still builds the page from it
-> ([#265](https://github.com/dominik-skorka/gomoku/issues/265)).
+> there. Compose has moved to
+> [gomoku-deploy](https://github.com/dominik-skorka/gomoku-deploy). This copy
+> and the old `compose.yaml`, which builds the page from it, are removed
+> together (sub-issue 4 of
+> [#265](https://github.com/dominik-skorka/gomoku/issues/265)).
 >
 > One exception: after a change of the API, regenerate `openapi/v1.json` and
 > `src/api/schema.d.ts` here, as described below, and copy both to `gomoku-web`.
