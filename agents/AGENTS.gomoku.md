@@ -17,6 +17,19 @@
 
 Before changes, read `README.md`, `docs/ARCHITECTURE.md`, applicable package docs, root `pyproject.toml`, `.python-version`, lockfiles and the relevant `.github/workflows/`.
 
+### Releases
+
+Skills: `prepare-release`, `publish-release`. The parent issue is dominik-skorka/gomoku-deploy#3; nothing can be published until `ci.yml` has a job `release`.
+
+- Version: one for the whole workspace: `version` in the root `pyproject.toml` and in the four `packages/*/pyproject.toml`, and these packages in `uv.lock` (`uv lock`).
+- First release: 0.6.0, because `gomoku-fastapi` already told 0.5.0 in saved games.
+- The highest matching row decides. Before 1.0.0 an incompatible change raises MINOR; Dominik decides on 1.0.0.
+
+| Raises | Changes |
+|---|---|
+| MINOR | New feature or setting; a brain plays differently with the same settings (its own kind in the changelog, "Engines play differently"); incompatible change of the API, the CLI, `gomoku.toml` or the recording format |
+| PATCH | Fix, speed without a change of play, documentation that users read |
+
 ## P2. Engineering conventions
 
 - Python baseline: 3.14t (free-threaded), compatible with plain 3.14. Use `uv`, the workspace lockfile, Ruff and Pyright with the existing settings.
