@@ -287,10 +287,7 @@ describe("files that cannot be loaded", () => {
     ["a colour twice", (r: any) => (r.players[1].stone = 1)],
     ["player without a name", (r: any) => (r.players[0].provider = 7)],
     ["settings not an object", (r: any) => (r.players[0].settings = "x")],
-    [
-      "settings nested too deep",
-      (r: any) => (r.players[1].settings.x = JSON.parse("[".repeat(20) + "]".repeat(20))),
-    ],
+    ["settings nested too deep", (r: any) => (r.players[1].settings.x = JSON.parse("[".repeat(20) + "]".repeat(20)))],
     ["too many settings", (r: any) => (r.players[1].settings.x = Array(1000).fill(0))],
     ["earlier players not a list", (r: any) => (r.players[1].earlier = {})],
     ["an earlier player without a last move", (r: any) => (r.players[1].earlier = [{ provider: "x" }])],
