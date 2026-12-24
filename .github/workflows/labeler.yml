@@ -14,6 +14,7 @@ permissions:
 jobs:
   label:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # The labeler only reads the PR's file list; it never checks out PR code.
       - uses: actions/labeler@v7
