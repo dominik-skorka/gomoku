@@ -1312,6 +1312,8 @@ test("own levels: a click right after typing a name is not lost", async ({ page 
   await add.click();
   for (const name of ["I", "Blitz", "Lunch break game", "A name as long as it gets"].map((n) => n.slice(0, 24))) {
     await dialog.getByLabel("Name", { exact: true }).fill(name);
+    // The tab takes the typed name, and its width, one render after the field.
+    await expect(dialog.getByRole("tab", { selected: true })).toHaveText(name);
     const box = await add.boundingBox();
     if (!box) throw new Error("no Add level button");
     // The press leaves the field and saves the name; nothing may move before the release.
