@@ -217,7 +217,7 @@ When resuming, re-read the live issue, PR and branch state first; Dominik or ano
 | `packages/gomoku-brain/` | Search brains, evaluation, move generation, tactical solvers |
 | `packages/gomoku-cli/` | CLI, match, benchmark and review tools |
 | `packages/gomoku-fastapi/` | HTTP API |
-| `packages/gomoku-fastapi/Dockerfile` | Image of the API, built and run by `dominik-skorka/gomoku-deploy` |
+| `packages/gomoku-fastapi/Dockerfile` | Image of the API, run by `dominik-skorka/gomoku-deploy` |
 | `CHANGELOG.md`, `scripts/version.sh` | News of each version; the version of the checkout |
 | `docs/` | Architecture, threats, API and project documentation |
 

@@ -56,7 +56,7 @@ The website has its own repositories: [gomoku-web](https://github.com/dominik-sk
 ```bash
 git clone https://github.com/dominik-skorka/gomoku-deploy.git
 cd gomoku-deploy
-docker compose up --build
+docker compose up -d
 ```
 
 Open <http://localhost:8080>.  The site runs two engine servers: this
