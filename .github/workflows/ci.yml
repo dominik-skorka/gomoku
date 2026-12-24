@@ -113,7 +113,6 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    timeout-minutes: 10
     permissions:
       packages: write
     steps:
@@ -129,6 +128,7 @@ jobs:
     needs: [test, images, publish-image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       packages: write # the version as a name of the image
