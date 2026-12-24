@@ -20,7 +20,8 @@ from gomoku.diagnostics import (
 from gomoku.interfaces import Player
 from gomoku.models import Move, Stone
 
-from gomoku_fastapi.deps import SettingsDep, build_brain
+from gomoku_fastapi.build import engine_info
+from gomoku_fastapi.deps import SettingsDep, build_brain_with_settings
 from gomoku_fastapi.limits import compute_shared_limit
 from gomoku_fastapi.schemas import MoveRequest, MoveResponse
 
@@ -79,6 +80,10 @@ async def post_move(request: Request, req: MoveRequest, settings: SettingsDep) -
     starve other concurrent requests.  Diagnostics ``ContextVar``s
     propagate through correctly because anyio copies the task context
     on dispatch.
+
+    The reply says what the move was played with (``settings``,
+    ``engine``), e.g. for a saved game: only the server knows the
+    settings after overrides, defaults and its time cap.
     """
     if req.side_to_move is Stone.EMPTY:
         raise HTTPException(
@@ -95,8 +100,8 @@ async def post_move(request: Request, req: MoveRequest, settings: SettingsDep) -
             detail={"error": "board_full", "message": "no legal moves available"},
         )
 
-    brain = build_brain(req.brain, req.brain_overrides, settings)
+    brain, played = build_brain_with_settings(req.brain, req.brain_overrides, settings)
     move, diag = await anyio.to_thread.run_sync(
         _run_brain_with_diagnostics, brain, req.board, req.side_to_move, req.diagnostics
     )
-    return MoveResponse(move=move, brain=brain.name, diagnostics=diag)
+    return MoveResponse(move=move, brain=brain.name, diagnostics=diag, settings=played, engine=engine_info())

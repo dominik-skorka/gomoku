@@ -16,7 +16,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, status
 from gomoku.interfaces import Player
-from gomoku.settings import GomokuSettings
+from gomoku.settings import GomokuSettings, ThreatBrainSettings
 from gomoku_brain import (
     BRAINS,
     get_brain_from_settings,
@@ -121,12 +121,15 @@ def effective_brain_settings(name: str, settings: GomokuSettings) -> tuple[str, 
     return brain_type, strip_server_only(BRAINS[brain_type].settings_cls, kwargs)
 
 
-def build_brain(
-    name: str,
-    overrides: dict[str, Any] | None,
-    settings: GomokuSettings,
-) -> Player:
-    """Resolve ``name`` against the registry and instantiate the brain.
+def build_brain(name: str, overrides: dict[str, Any] | None, settings: GomokuSettings) -> Player:
+    """The brain of :func:`build_brain_with_settings`."""
+    return build_brain_with_settings(name, overrides, settings)[0]
+
+
+def build_brain_with_settings(
+    name: str, overrides: dict[str, Any] | None, settings: GomokuSettings
+) -> tuple[Player, dict[str, Any]]:
+    """Resolve ``name`` against the registry; the brain and the settings it plays with.
 
     *name* is either a built-in brain key (``"alphabeta"``, ``"threat"``,
     …) or a TOML alias from ``[brains.<name>]``.  *overrides* are
@@ -136,6 +139,10 @@ def build_brain(
     settings (``gomoku.settings.SERVER_ONLY``, e.g. ``opening_book``) keep
     the server's values: an override repeating them is accepted, one
     changing them is a 422.
+
+    The returned settings are complete: overrides, defaults and the time
+    cap applied, and the threat brain's ``fallback`` written out.  They
+    leave out the server-only ones, as in :func:`effective_brain_settings`.
 
     Raises :class:`HTTPException` (404 / 422) on any resolution failure
     so the FastAPI error handler renders it as a normal API error
@@ -193,13 +200,19 @@ def build_brain(
 
     # ``get_brain_from_settings`` would re-resolve the alias — but we already
     # have the validated kwargs, so instantiate the class directly.
-    return BRAINS[brain_type].brain_cls(**kwargs)
+    spec = BRAINS[brain_type]
+    played = spec.settings_cls(**kwargs)
+    values = played.model_dump(mode="json")
+    if isinstance(played, ThreatBrainSettings):
+        values["fallback"] = played.fallback_settings().model_dump(mode="json")
+    return spec.brain_cls(**kwargs), strip_server_only(spec.settings_cls, values)
 
 
 __all__ = [
     "SessionStoreDep",
     "SettingsDep",
     "build_brain",
+    "build_brain_with_settings",
     "effective_brain_settings",
     # Re-exported for convenience so endpoint code only imports from one place.
     "get_brain_from_settings",

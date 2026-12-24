@@ -1506,6 +1506,54 @@ test("save and load: an unfinished game is played on against an engine and saved
   expect(again.players.map((p: { provider: string }) => p.provider)).toEqual(["human", "alphabeta"]);
 });
 
+test("save: each engine's settings and build, as its server says them with a move", async ({ page }) => {
+  await stubTwoServers(page);
+  const rust = {
+    settings: { depth: 6, lmr: true, time_limit_s: 10 },
+    engine: { name: "gomoku-rs", version: "0.1.0", revision: "0123abc" },
+  };
+  await page.route("**/api-rust/v1/move", (route) =>
+    route.fulfill({ json: { move: { row: 9, col: 9, position: "" }, brain: "alphabeta", diagnostics: null, ...rust } }),
+  );
+  await page.goto("/");
+  const levels = await openLevel(page, /Hard/);
+  await levels.getByLabel("Algorithm").selectOption("rust/alphabeta");
+  await levels.getByRole("button", { name: "Close" }).click();
+  await button(page, "New game").click();
+  const dialog = page.getByRole("dialog");
+  for (const colour of ["Black", "White"] as const)
+    await dialog.getByRole("group", { name: colour }).getByText("Computer", { exact: true }).click();
+  await levelList(page, "Black").selectOption("medium");
+  await levelList(page, "White").selectOption("hard");
+  await dialog.getByRole("button", { name: "Start" }).click();
+  await expect(moveItems(page).nth(1)).toBeVisible();
+
+  const { players } = JSON.parse((await saveGame(page)).text);
+  // This stub is a server from before the replies named the build: only what the level changes.
+  expect(players[0]).toEqual({
+    stone: 1,
+    provider: "alphabeta",
+    settings: { depth: 2, level: "Medium", level_id: "medium", server: "Python" },
+    engine: null,
+  });
+  expect(players[1]).toEqual({
+    stone: 2,
+    provider: "alphabeta",
+    settings: { ...rust.settings, level: "Hard", level_id: "hard", server: "Rust" },
+    engine: rust.engine,
+  });
+});
+
+test("save: also while the engine's server is down", async ({ page }) => {
+  await page.route("**/api/v1/move", (route) => route.fulfill({ status: 502, body: "{}" }));
+  await startGame(page, "Human", "Computer");
+  await tap(page, 7, 7);
+  await expect(bar(page, "white").getByRole("button", { name: "Retry" })).toBeVisible();
+  const { players, moves } = JSON.parse((await saveGame(page)).text);
+  expect(moves).toHaveLength(1);
+  expect(players[1]).toMatchObject({ provider: "alphabeta", engine: null });
+});
+
 test("load: not during a game, and it says so", async ({ page }) => {
   await startGame(page, "Human", "Human");
   await tap(page, 7, 7);

@@ -646,14 +646,26 @@
             ],
             "description": "Per-move diagnostics when the request set ``diagnostics: true``; ``null`` otherwise.  Schema matches the lines of a ``.diag.jsonl`` recording so callers can pipe straight into ``analyze_diagnostics``."
           },
+          "engine": {
+            "$ref": "#/components/schemas/EngineInfo",
+            "description": "The program that played."
+          },
           "move": {
             "$ref": "#/components/schemas/Move-Output",
             "description": "Move chosen by the brain."
+          },
+          "settings": {
+            "additionalProperties": true,
+            "description": "Every setting the move was played with, after ``brain_overrides`` and the server's time limit, except those only the server may choose.",
+            "title": "Settings",
+            "type": "object"
           }
         },
         "required": [
           "move",
-          "brain"
+          "brain",
+          "settings",
+          "engine"
         ],
         "title": "MoveResponse",
         "type": "object"
@@ -1450,7 +1462,7 @@
     },
     "/v1/move": {
       "post": {
-        "description": "Resolve the brain, run ``get_move``, return the move (and optional diagnostics).\n\nThe brain runs in a worker thread via :func:`anyio.to_thread.run_sync`\nso that a several-second search doesn't block the event loop and\nstarve other concurrent requests.  Diagnostics ``ContextVar``s\npropagate through correctly because anyio copies the task context\non dispatch.",
+        "description": "Resolve the brain, run ``get_move``, return the move (and optional diagnostics).\n\nThe brain runs in a worker thread via :func:`anyio.to_thread.run_sync`\nso that a several-second search doesn't block the event loop and\nstarve other concurrent requests.  Diagnostics ``ContextVar``s\npropagate through correctly because anyio copies the task context\non dispatch.\n\nThe reply says what the move was played with (``settings``,\n``engine``), e.g. for a saved game: only the server knows the\nsettings after overrides, defaults and its time cap.",
         "operationId": "post_move_v1_move_post",
         "requestBody": {
           "content": {

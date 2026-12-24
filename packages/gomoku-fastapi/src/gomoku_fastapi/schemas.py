@@ -128,6 +128,13 @@ class MoveResponse(BaseModel):
             "``analyze_diagnostics``."
         ),
     )
+    settings: dict[str, Any] = Field(
+        description=(
+            "Every setting the move was played with, after ``brain_overrides`` and the server's "
+            "time limit, except those only the server may choose."
+        ),
+    )
+    engine: EngineInfo = Field(description="The program that played.")
 
 
 class EvaluateRequest(BaseModel):

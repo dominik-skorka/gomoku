@@ -1,4 +1,5 @@
-import { levelById, levelText, serverOf } from "./levels";
+import type { EngineBuild, EngineMove } from "../api/client";
+import { type Level, levelById, levelText, serverOf } from "./levels";
 import {
   BLACK,
   type Cell,
@@ -13,6 +14,7 @@ import {
 } from "./rules";
 import {
   type GameState,
+  HUMAN_PLAYER,
   type LoadedGame,
   type MoveRecord,
   type Outcome,
@@ -27,9 +29,8 @@ import {
  * saves, and this page reads what `gomoku play --record` writes.
  */
 const FORMAT_VERSION = 1;
-const HUMAN = "human";
 /** The CLIs name the human who types the moves after the keyboard. */
-const HUMANS: readonly unknown[] = [HUMAN, "keyboard"];
+const HUMANS: readonly unknown[] = [HUMAN_PLAYER.provider, "keyboard"];
 
 /** A full 25×25 board takes about 130 kB. */
 export const MAX_FILE_BYTES = 1024 * 1024;
@@ -42,16 +43,46 @@ export type LoadProblem =
 
 const position = ({ row, col }: Cell) => ({ row, col, position: positionLabel({ row, col }) });
 
-function recordedPlayer(state: GameState, stone: Player) {
-  const side = sideSettings(state.settings, stone);
-  if (side.kind === "human") return { stone, provider: HUMAN, settings: {} };
-  const level = levelById(side.preset);
+/** The engine of `level`, with what its server says it played with (null: nothing). */
+export function enginePlayer(level: Level, played: EngineMove["played"]): RecordedPlayer {
   const server = serverOf(level).label;
   return {
-    stone,
+    kind: "engine",
     provider: level.brain,
-    settings: { ...level.overrides, level: levelText(level).label, level_id: level.id, ...(server && { server }) },
+    level: levelText(level).label,
+    levelId: level.id,
+    ...(server && { server }),
+    settings: played?.settings ?? level.overrides,
+    engine: played?.engine ?? null,
   };
+}
+
+/** The same player to a reader: renaming a level does not make another one. */
+const samePlayer = (a: RecordedPlayer, b: RecordedPlayer) =>
+  JSON.stringify(recorded({ ...a, level: "" })) === JSON.stringify(recorded({ ...b, level: "" }));
+
+function recorded({ kind, provider, level, levelId, server, settings, engine }: RecordedPlayer) {
+  if (kind === "human") return { provider, settings };
+  return { provider, settings: { ...settings, level, level_id: levelId, server }, engine };
+}
+
+/**
+ * A colour's player as of its last move, and in `earlier` those who played
+ * it before.  Before its first move: whoever is to play it.
+ */
+function recordedPlayer(state: GameState, stone: Player) {
+  const runs: { until: number; player: RecordedPlayer }[] = [];
+  state.moves.forEach(({ stone: s, player }, i) => {
+    if (s !== stone) return;
+    const last = runs.at(-1);
+    if (last && samePlayer(last.player, player)) runs.pop();
+    runs.push({ until: i + 1, player });
+  });
+  const side = sideSettings(state.settings, stone);
+  const next = () => (side.kind === "human" ? HUMAN_PLAYER : enginePlayer(levelById(side.preset), null));
+  const player = runs.pop()?.player ?? next();
+  const earlier = runs.map((r) => ({ until_move: r.until, ...recorded(r.player) }));
+  return { stone, ...recorded(player), ...(earlier.length > 0 && { earlier }) };
 }
 
 function recordedResult(outcome: Outcome | null) {
@@ -111,18 +142,47 @@ function time(raw: unknown): number {
   return ms;
 }
 
-function player(raw: readonly unknown[], stone: Player): RecordedPlayer {
+/** Who played one colour: `last` its last move, the others up to the move `until`. */
+interface Players {
+  readonly last: RecordedPlayer;
+  readonly earlier: readonly { readonly until: number; readonly player: RecordedPlayer }[];
+}
+
+function playersOf(raw: readonly unknown[], stone: Player): Players {
   const [p, ...more] = raw.filter((v) => isObject(v) && v.stone === stone) as Json[];
-  check(p !== undefined && more.length === 0 && typeof p.provider === "string" && p.provider !== "");
-  const settings = p.settings ?? {};
-  check(isObject(settings));
-  const { level, level_id: levelId, server } = settings;
+  check(p !== undefined && more.length === 0);
+  const list = p.earlier ?? [];
+  check(Array.isArray(list));
+  let after = 0;
+  const earlier = list.map((e: unknown) => {
+    check(isObject(e) && isInt(e.until_move, after + 1, Number.MAX_SAFE_INTEGER));
+    after = e.until_move;
+    return { until: after, player: player(e) };
+  });
+  return { last: player(p), earlier };
+}
+
+/** The build is only described, never relied on: one that is not understood is not known. */
+function build(raw: unknown): EngineBuild | null {
+  if (!isObject(raw)) return null;
+  const { name, version, revision } = raw;
+  if (typeof name !== "string" || typeof version !== "string" || typeof revision !== "string") return null;
+  return { name, version, revision };
+}
+
+function player(p: Json): RecordedPlayer {
+  check(typeof p.provider === "string" && p.provider !== "");
+  const all = p.settings ?? {};
+  check(isObject(all));
+  const { level, level_id: levelId, server, ...settings } = all;
   return {
     kind: HUMANS.includes(p.provider) ? "human" : "engine",
     provider: p.provider,
     ...(typeof level === "string" && { level }),
     ...(typeof levelId === "string" && { levelId }),
     ...(typeof server === "string" && { server }),
+    settings,
+    engine: build(p.engine),
   };
 }
 
@@ -165,7 +225,8 @@ function parse(text: string): LoadedGame {
   check(isInt(size, 5, 25));
   const winLength = raw.game_config.win_length ?? 5;
   check(isInt(winLength, 3, size));
-  const players = { black: player(raw.players, BLACK), white: player(raw.players, WHITE) };
+  const black = playersOf(raw.players, BLACK);
+  const white = playersOf(raw.players, WHITE);
 
   const recorded = raw.moves ?? [];
   check(Array.isArray(recorded));
@@ -182,17 +243,27 @@ function parse(text: string): LoadedGame {
     const cell = { row, col };
     check(isLegal(grid, cell), illegal);
     check(isInt(m.think_time_ms, 0, Number.MAX_SAFE_INTEGER));
-    const by = (stone === BLACK ? players.black : players.white).kind;
+    const { last, earlier } = stone === BLACK ? black : white;
+    const player = earlier.find((e) => i < e.until)?.player ?? last;
+    const by = player.kind;
     const spentMs = m.think_time_ms;
-    moves.push({ ...cell, stone, by, ...(by === "engine" && { thinkMs: spentMs }), spentMs, at: time(m.timestamp) });
+    moves.push({
+      ...cell,
+      stone,
+      by,
+      player,
+      ...(by === "engine" && { thinkMs: spentMs }),
+      spentMs,
+      at: time(m.timestamp),
+    });
     grid = placeStone(grid, cell, stone);
     const line = winningLine(grid, cell, winLength);
     if (line) win = { kind: "win", winner: stone, line };
   });
 
   return {
-    settings: { size, winLength, black: suggestedSide(players.black), white: suggestedSide(players.white) },
-    players,
+    settings: { size, winLength, black: suggestedSide(black.last), white: suggestedSide(white.last) },
+    players: { black: black.last, white: white.last },
     startedAt: time(raw.started_at),
     endedAt: (raw.ended_at ?? null) === null ? null : time(raw.ended_at),
     moves,

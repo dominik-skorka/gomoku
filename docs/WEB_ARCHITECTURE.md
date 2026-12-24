@@ -74,7 +74,7 @@ sequenceDiagram
   B->>E: POST /api/v1/move {board, side_to_move, brain}
   E->>A: POST /v1/move (least-connections replica)
   A->>A: brain.get_move() in a worker thread
-  A-->>E: 200 {move} + X-Request-ID, API-Version
+  A-->>E: 200 {move, settings, engine} + X-Request-ID, API-Version
   E-->>B: 200
   B->>B: place engine stone, check for a win
 ```
@@ -136,6 +136,15 @@ file reaches a server.  A game can be saved at any moment, but loaded only
 while none is being played, so loading never costs a game in progress.
 The file is untrusted: its size, structure, every move and the result are
 checked against the rules before the game on screen is replaced.
+
+A file also says what played, because a level's name or its changes mean
+nothing once the engines have moved on.  Each reply to a move carries every
+setting it was played with and the server's build (`settings`, `engine`):
+only the server knows them after its defaults and its time cap.  The reducer
+keeps them with the move, so a level edited during the game, a server
+updated or "Play on" with other players leaves the earlier moves as they
+were, and saving asks no server.  A server that does not send them still
+plays; the file then has `engine: null`.
 
 A loaded game lives in the same reducer, marked as a replay: nobody is to
 move, no engine is asked and no clock runs, while the board, the move list

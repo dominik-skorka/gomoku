@@ -45,10 +45,13 @@ def test_unfinished_game():
     black, white = record.players
     assert (black.provider, black.settings) == ("human", {})
     assert white.provider == "alphabeta"
-    assert white.settings == {
-        "depth": 2,
-        "vcf_depth": 0,
-        "level": "Medium",
-        "level_id": "medium",
-        "server": "Python",
-    }
+    level = {"level": "Medium", "level_id": "medium", "server": "Python"}
+    assert white.settings.items() >= ({"depth": 2, "vcf_depth": 0, "time_limit_s": 10} | level).items()
+
+
+def test_game_played_on_by_other_players():
+    """The keys that only the website writes (``engine``, ``earlier``) are ignored."""
+    record = load_record(FIXTURES / "web-played-on.json")
+    assert len(record.moves) == 8
+    assert [p.provider for p in record.players] == ["threat", "human"]
+    assert record.players[0].settings["depth"] == 5

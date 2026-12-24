@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { ApiError, requestMove } from "../api/client";
 import { levelById, serverOf } from "./levels";
+import { enginePlayer } from "./recording";
 import type { Cell } from "./rules";
 import {
   type GameSettings,
   gameReducer,
+  HUMAN_PLAYER,
   initialState,
   isEngineTurn,
   type LoadedGame,
@@ -76,7 +78,7 @@ export function useGame(initial: GameSettings) {
             gameId,
             ply,
             cell: move.cell,
-            by: "engine",
+            player: enginePlayer(preset, move.played),
             thinkMs: move.elapsedMs,
             at: Date.now(),
           });
@@ -98,7 +100,7 @@ export function useGame(initial: GameSettings) {
   }, [engineTurn, gameId, ply, presetId, attempt, held, delay]);
 
   const play = useCallback(
-    (cell: Cell) => dispatch({ type: "play", gameId, ply, cell, by: "human", at: Date.now() }),
+    (cell: Cell) => dispatch({ type: "play", gameId, ply, cell, player: HUMAN_PLAYER, at: Date.now() }),
     [gameId, ply],
   );
   const newGame = useCallback((settings: GameSettings) => {

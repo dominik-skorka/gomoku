@@ -7,8 +7,11 @@ end-to-end smoke test uses ``alphabeta`` with ``depth=1`` so we cover
 the thread-pool path with a brain that actually evaluates positions.
 """
 
+import pytest
 from gomoku.board import Board
 from gomoku.models import Move, Stone
+from gomoku_brain import BRAINS
+from gomoku_fastapi.deps import build_brain_with_settings, get_settings, reset_settings_cache
 
 
 def _empty_board_payload(size: int = 9) -> dict:
@@ -138,3 +141,81 @@ class TestBrainAliasResolution:
         assert response.status_code == 200
         # The response echoes the *underlying* brain type, not the alias.
         assert response.json()["brain"] == "alphabeta"
+
+
+class TestWhatWasPlayed:
+    """``settings`` and ``engine`` of the reply (#257)."""
+
+    TOML = """
+[api]
+max_time_limit_s = {cap}
+[brains.quick]
+type = "alphabeta"
+depth = 1
+defence_policy = "constrained"
+[brains.threat]
+type = "threat"
+[brains.threat.fallback]
+depth = 2
+defence_policy = "constrained"
+"""
+
+    @staticmethod
+    def _configure(tmp_path, text: str) -> None:
+        (tmp_path / "gomoku.toml").write_text(text)
+        reset_settings_cache()
+
+    @staticmethod
+    def _played(client, brain: str, overrides: dict | None = None) -> dict:
+        response = client.post("/v1/move", json=_empty_board_payload() | {"brain": brain, "brain_overrides": overrides})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    @pytest.mark.parametrize("name", [*sorted(BRAINS), "quick"])
+    @pytest.mark.parametrize("cap", [0, 2])
+    def test_without_overrides_it_is_what_the_settings_endpoint_says(self, client, tmp_path, name, cap):
+        self._configure(tmp_path, self.TOML.format(cap=cap))
+        overrides = {"iterations": 10} if name == "mcts" else None
+        reply = self._played(client, name, overrides)
+        configured = client.get(f"/v1/brains/{name}/settings").json()
+        expected = configured["settings"] | (overrides or {})
+        if name == "threat":
+            # The settings endpoint shows only what the fallback table gives.
+            assert reply["settings"]["fallback"].items() >= expected.pop("fallback").items()
+            del reply["settings"]["fallback"]
+        assert reply["settings"] == expected
+        assert reply["engine"] == configured["engine"]
+
+    def test_overrides_as_the_search_used_them(self, client, tmp_path):
+        self._configure(tmp_path, self.TOML.format(cap=2))
+        settings = self._played(client, "quick", {"time_limit_s": 30, "lmr": True})["settings"]
+        assert settings["time_limit_s"] == 2, "capped"
+        assert settings["lmr"] is True, "from the request"
+        assert settings["depth"] == 1, "from the alias"
+        assert "defence_policy" not in settings, "the server's own"
+
+    def test_a_group_given_in_part_is_filled_in(self, client, tmp_path):
+        self._configure(tmp_path, self.TOML.format(cap=2))
+        settings = self._played(client, "threat", {"fallback": {"vcf_depth": 6, "time_limit_s": 30}})["settings"]
+        fallback = settings["fallback"]
+        assert (fallback["vcf_depth"], fallback["time_limit_s"]) == (6, 2)
+        assert fallback["depth"] == 4, "the default, not the alias's 2"
+        assert "defence_policy" not in fallback, "the server's own"
+        # What was shown, sent back, is played again.
+        assert self._played(client, "threat", settings)["settings"] == settings
+
+    @pytest.mark.parametrize("cap", [0, 2])
+    @pytest.mark.parametrize("overrides", [{"depth": 3}, {"depth": 3, "fallback": None}])
+    def test_a_fallback_that_follows_the_depth_is_written_out(self, client, tmp_path, cap, overrides):
+        self._configure(tmp_path, f"[api]\nmax_time_limit_s = {cap}\n")
+        overrides = overrides | {"time_limit_s": 1}
+        brain, settings = build_brain_with_settings("threat", overrides, get_settings())
+        used = brain._fallback.settings.model_dump(mode="json")
+        assert settings["fallback"]["depth"] == 3
+        assert settings["fallback"] == {k: used[k] for k in settings["fallback"]}
+        assert used.keys() - settings["fallback"].keys() == {
+            "defence_policy",
+            "opening_book",
+            "top_candidates",
+        }
+        assert self._played(client, "threat", overrides)["settings"] == settings
