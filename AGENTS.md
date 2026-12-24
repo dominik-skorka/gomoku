@@ -211,6 +211,7 @@ At each gate or handoff, report briefly in Polish: issue and PR links, state, ta
 | `packages/gomoku-cli/` | CLI, match, benchmark and review tools |
 | `packages/gomoku-fastapi/` | HTTP API |
 | `web/` | Old copy of the frontend, kept until sub-issue 4 of #265; it is developed in `dominik-skorka/gomoku-web`. Do not change it, except `openapi/v1.json` and `src/api/schema.d.ts`, which are regenerated when the API changes (CI checks them) and then copied to `gomoku-web` |
+| `compose.yaml`, `compose.dev.yaml`, `deploy/`, `docs/WEB_ARCHITECTURE.md` | Old copies, kept until sub-issue 4 of #265; they are developed in `dominik-skorka/gomoku-deploy` (the page's part of the document in `gomoku-web`). Do not change them |
 | `docs/` | Architecture, threats, API and project documentation |
 
 Before changes, read `README.md`, `docs/ARCHITECTURE.md`, applicable package docs, root `pyproject.toml`, `.python-version`, lockfiles and the relevant `.github/workflows/`.

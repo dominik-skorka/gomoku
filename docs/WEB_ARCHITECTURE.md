@@ -1,5 +1,12 @@
 # Web architecture
 
+> **Moved.** The page is described in
+> [gomoku-web](https://github.com/dominik-skorka/gomoku-web/blob/main/docs/WEB_ARCHITECTURE.md),
+> running and operating the website in
+> [gomoku-deploy](https://github.com/dominik-skorka/gomoku-deploy/blob/main/docs/ARCHITECTURE.md).
+> Change them only there. This copy is removed with `web/` (sub-issue 4 of
+> [#265](https://github.com/dominik-skorka/gomoku/issues/265)).
+
 How the Gomoku website is built, run and operated: the browser game in
 `web/`, the REST API in `packages/gomoku-fastapi`, the same API in Rust from
 [gomoku-rs](https://github.com/dominik-skorka/gomoku-rs), and the containers in
