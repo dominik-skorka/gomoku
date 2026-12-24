@@ -275,6 +275,17 @@ describe("loaded games", () => {
     const s = three();
     expect(gameReducer(s, { type: "playOn", black: human, white: human, at: 0 })).toBe(s);
   });
+
+  it("change the players only of a game being played", () => {
+    const change = { type: "changePlayers", black: human, white: human, at: 60_000 } as const;
+    const s = three();
+    const changed = gameReducer(s, change);
+    expect(changed).toMatchObject({ gameId: s.gameId + 1, settings: { white: human }, turnStartedAt: 60_000 });
+    expect(changed.moves.map((m) => m.player)).toEqual(s.moves.map((m) => m.player));
+    const over = gameReducer(three(), { type: "resign", at: 0 });
+    const loaded = gameReducer(idle(), { type: "load", game: saved(three()) });
+    for (const other of [idle(), loaded, over.outcome ? over : idle()]) expect(gameReducer(other, change)).toBe(other);
+  });
 });
 
 describe("migrateSettings", () => {

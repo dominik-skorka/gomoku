@@ -22,6 +22,7 @@ from gomoku_brain import (
     get_brain_from_settings,
     resolve_brain,
 )
+from pydantic import ValidationError
 from pydantic_core import to_jsonable_python
 
 from gomoku_fastapi.server_only import pin_server_only, strip_server_only
@@ -62,6 +63,24 @@ def reset_session_store() -> None:
 
 SettingsDep = Annotated[GomokuSettings, Depends(get_settings)]
 SessionStoreDep = Annotated[SessionStore, Depends(get_session_store)]
+
+
+class OverridesRefused(HTTPException):
+    """422: the ``brain_overrides`` are not valid; ``fields`` are the dotted paths of those that are not."""
+
+    def __init__(self, message: str, fields: list[str], **detail: Any) -> None:
+        super().__init__(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"error": "invalid_brain_overrides", "message": message, **detail},
+        )
+        self.fields = fields
+
+
+def _fields_of(exc: ValueError) -> list[str]:
+    """The settings a validation error is about, each once."""
+    if not isinstance(exc, ValidationError):
+        return []
+    return list(dict.fromkeys(".".join(map(str, e["loc"])) for e in exc.errors() if e["loc"]))
 
 
 def _cap_time_budget(brain_type: str, kwargs: dict[str, Any], cap: float) -> dict[str, Any]:
@@ -130,7 +149,18 @@ def build_brain(name: str, overrides: dict[str, Any] | None, settings: GomokuSet
 def build_brain_with_settings(
     name: str, overrides: dict[str, Any] | None, settings: GomokuSettings
 ) -> tuple[Player, dict[str, Any]]:
-    """Resolve ``name`` against the registry; the brain and the settings it plays with.
+    """The brain that plays with :func:`played_settings`, and those settings."""
+    brain_type, kwargs, values = played_settings(name, overrides, settings)
+    return BRAINS[brain_type].brain_cls(**kwargs), values
+
+
+def played_settings(
+    name: str, overrides: dict[str, Any] | None, settings: GomokuSettings
+) -> tuple[str, dict[str, Any], dict[str, Any]]:
+    """Resolve ``name`` against the registry, without building the brain.
+
+    Returns the brain type, the arguments to build the brain with, and the
+    settings a move then reports.
 
     *name* is either a built-in brain key (``"alphabeta"``, ``"threat"``,
     …) or a TOML alias from ``[brains.<name>]``.  *overrides* are
@@ -141,7 +171,7 @@ def build_brain_with_settings(
     the server's values: an override repeating them is accepted, one
     changing them is a 422.
 
-    The returned settings are complete: overrides, defaults and the time
+    The reported settings are complete: overrides, defaults and the time
     cap applied, and the threat brain's ``fallback`` written out.  They
     leave out the server-only ones, as in :func:`effective_brain_settings`.
 
@@ -176,23 +206,14 @@ def build_brain_with_settings(
             resolved = spec.settings_cls(**kwargs).model_dump()
             requested = spec.settings_cls(**{**kwargs, **overrides}).model_dump()
         except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail={"error": "invalid_brain_overrides", "message": str(exc)},
-            ) from exc
+            raise OverridesRefused(str(exc), _fields_of(exc)) from exc
         # Settings naming server files (``opening_book``) keep the server's
         # values; a client asking for another one gets a 422 before the
         # brain (and its file access) is built.
         rejected = pin_server_only(spec.settings_cls, requested, resolved, overrides)
         if rejected:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail={
-                    "error": "invalid_brain_overrides",
-                    "message": f"server-only settings cannot be overridden: {', '.join(rejected)}",
-                    "server_only": rejected,
-                },
-            )
+            message = f"server-only settings cannot be overridden: {', '.join(rejected)}"
+            raise OverridesRefused(message, rejected, server_only=rejected)
         kwargs = requested
 
     cap = settings.api.max_time_limit_s
@@ -208,10 +229,11 @@ def build_brain_with_settings(
     values = to_jsonable_python(played.model_dump(), bytes_mode="base64", fallback=lambda v: type(v).__name__)
     if isinstance(played, ThreatBrainSettings):
         values["fallback"] = played.fallback_settings().model_dump(mode="json")
-    return spec.brain_cls(**kwargs), strip_server_only(spec.settings_cls, values)
+    return brain_type, kwargs, strip_server_only(spec.settings_cls, values)
 
 
 __all__ = [
+    "OverridesRefused",
     "SessionStoreDep",
     "SettingsDep",
     "build_brain",
@@ -221,6 +243,7 @@ __all__ = [
     "get_brain_from_settings",
     "get_session_store",
     "get_settings",
+    "played_settings",
     "reset_session_store",
     "reset_settings_cache",
 ]

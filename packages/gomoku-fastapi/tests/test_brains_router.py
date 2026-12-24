@@ -135,3 +135,100 @@ class TestEngine:
 
     def test_without_variables_the_commit_is_unknown(self, client):
         assert client.get("/v1/brains/random/settings").json()["engine"]["revision"] == "unknown"
+
+
+class TestCheckSettings:
+    """``POST /v1/brains/{name}/settings`` (#258)."""
+
+    TOML = """
+[api]
+max_time_limit_s = 2.0
+[brains.quick]
+type = "alphabeta"
+depth = 1
+defence_policy = "constrained"
+[brains.threat]
+type = "threat"
+[brains.threat.fallback]
+depth = 2
+[brains.broken]
+type = "alphabeta"
+depth = 99
+"""
+
+    @pytest.fixture(autouse=True)
+    def _toml(self, client, tmp_path):
+        (tmp_path / "gomoku.toml").write_text(self.TOML)
+        reset_settings_cache()
+
+    @staticmethod
+    def _check(client, name, overrides):
+        return client.post(f"/v1/brains/{name}/settings", json={"brain_overrides": overrides})
+
+    @pytest.mark.parametrize(
+        ("name", "overrides"),
+        [
+            ("random", None),
+            ("minimax", {"depth": 1}),
+            ("negamax", {"depth": 1}),
+            ("alphabeta", {"depth": 1}),
+            ("mcts", {"iterations": 10}),
+            ("quick", {"time_limit_s": 30}),
+            ("threat", {"depth": 1, "fallback": None}),
+            ("threat", {"depth": 1, "fallback": {"depth": 1, "time_limit_s": 30}}),
+        ],
+    )
+    def test_says_what_a_move_would_report(self, client, name, overrides):
+        response = self._check(client, name, overrides)
+        assert response.status_code == 200, response.text
+        checked = response.json()
+        move = {"board": {"size": 9}, "side_to_move": 1, "brain": name, "brain_overrides": overrides}
+        played = client.post("/v1/move", json=move).json()
+        assert checked == {
+            "name": name,
+            "type": played["brain"],
+            "settings": played["settings"],
+            "engine": played["engine"],
+        }
+        # What a move reports, a saved game holds and asks about later.
+        assert self._check(client, name, checked["settings"]).json() == checked
+
+    @pytest.mark.parametrize(
+        ("name", "overrides", "fields"),
+        [
+            ("alphabeta", {"gone": 1, "depth": 99}, ["depth", "gone"]),
+            ("quick", {"type": "threat"}, ["type"]),
+            ("quick", {"evaluator": "x", "move_generator": "x"}, ["evaluator", "move_generator"]),
+            ("threat", {"fallback": {"depth": None}}, ["fallback.depth"]),
+            ("threat", {"threats": {"own": {"gone": True}}}, ["threats.own.gone"]),
+            (
+                "threat",
+                {"defence_policy": "fixed", "fallback": {"top_candidates": 9}},
+                ["defence_policy", "fallback.top_candidates"],
+            ),
+        ],
+    )
+    def test_names_every_setting_that_does_not_fit(self, client, name, overrides, fields):
+        response = self._check(client, name, overrides)
+        assert response.status_code == 422
+        detail = response.json()["detail"]
+        assert detail["error"] == "invalid_brain_overrides"
+        assert sorted(detail.pop("fields")) == fields
+        # A move with them is refused in the same words, without the list.
+        move = {"board": {"size": 9}, "side_to_move": 1, "brain": name, "brain_overrides": overrides}
+        assert client.post("/v1/move", json=move).json()["detail"] == detail
+
+    def test_what_it_cannot_answer(self, client):
+        assert self._check(client, "nope", {}).status_code == 404
+        broken = self._check(client, "broken", {"depth": 1})
+        assert broken.status_code == 422
+        assert broken.json()["detail"]["error"] == "brain_resolution_failed"
+        assert "fields" not in broken.json()["detail"]
+        assert client.post("/v1/brains/quick/settings", json={"depth": 1}).status_code == 422
+
+    def test_builds_no_brain(self, client, monkeypatch):
+        def fail(*_args, **_kwargs):
+            raise AssertionError("no brain is needed to check settings")
+
+        monkeypatch.setattr("gomoku_brain.alphabeta.AlphaBetaBrain.__init__", fail)
+        assert self._check(client, "quick", {"depth": 2}).status_code == 200

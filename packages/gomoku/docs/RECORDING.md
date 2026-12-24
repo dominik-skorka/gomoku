@@ -180,6 +180,13 @@ Stepping through a game needs only `game_config`, `moves` and `result`; the
   `top_candidates`, `opening_book`, ...) are not in the file. They are in the
   `gomoku.toml` of the commit, unless the server ran with another one.
 - The CLIs ignore `engine` and `earlier` and do not write them.
+- The website plays an unfinished game on with an engine of the file if a
+  server of the same program (`engine.name`) still has an engine of this name
+  (`provider`) and accepts all its `settings`; another `revision` only gives a
+  note. It never does so when `engine` is `null`.
+- `settings` with more than 1000 values, or nested more than 10 deep, are
+  dropped when the website loads the file, and `engine` with them. If such a
+  game is saved again, they are missing.
 
 ---
 

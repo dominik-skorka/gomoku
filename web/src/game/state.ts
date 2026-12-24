@@ -1,4 +1,5 @@
 import type { EngineBuild } from "../api/client";
+import type { FileEngine } from "./fit";
 import {
   BLACK,
   type Cell,
@@ -29,9 +30,12 @@ export interface SideSettings {
   readonly kind: PlayerKind;
   /**
    * Difficulty level id (config.json) when `kind` is `engine`; kept for
-   * humans so switching back remembers it.
+   * humans so switching back remembers it.  Empty when the engine of a
+   * loaded game is to play as its file says.
    */
   readonly preset: string;
+  /** That engine, once a server has accepted its settings (`fit.ts`). */
+  readonly file?: FileEngine;
 }
 
 export interface GameSettings {
@@ -134,7 +138,9 @@ export type GameAction =
   | { type: "undo"; at: number }
   | { type: "resign"; at: number }
   | { type: "load"; game: LoadedGame }
-  | { type: "playOn"; black: SideSettings; white: SideSettings; at: number };
+  | { type: "playOn"; black: SideSettings; white: SideSettings; at: number }
+  /** Other players for the game being played, e.g. when a server refuses an engine's settings. */
+  | { type: "changePlayers"; black: SideSettings; white: SideSettings; at: number };
 
 export const DEFAULT_SETTINGS: GameSettings = {
   size: 15,
@@ -286,8 +292,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       };
     }
 
-    case "playOn": {
-      if (!canPlayOn(state)) return state;
+    case "playOn":
+    case "changePlayers": {
+      if (!(action.type === "playOn" ? canPlayOn(state) : inProgress(state))) return state;
       const { black, white } = action;
       return {
         ...state,

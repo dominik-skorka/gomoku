@@ -1,5 +1,5 @@
 import type { EngineBuild, EngineMove } from "../api/client";
-import { type Level, levelById, levelText, serverOf } from "./levels";
+import { engineOf, type Level, levelById, levelText, serverOf } from "./levels";
 import {
   BLACK,
   type Cell,
@@ -50,19 +50,23 @@ export function enginePlayer(level: Level, played: EngineMove["played"]): Record
     kind: "engine",
     provider: level.brain,
     level: levelText(level).label,
-    levelId: level.id,
+    // A file from elsewhere names no level.
+    ...(level.id && { levelId: level.id }),
     ...(server && { server }),
     settings: played?.settings ?? level.overrides,
     engine: played?.engine ?? null,
   };
 }
 
-/** The same player to a reader: renaming a level does not make another one. */
-const samePlayer = (a: RecordedPlayer, b: RecordedPlayer) =>
-  a === b ||
-  // The CLIs' `keyboard` and this page's `human` are one.
-  (a.kind === "human" && b.kind === "human") ||
-  JSON.stringify(recorded({ ...a, level: "" })) === JSON.stringify(recorded({ ...b, level: "" }));
+/**
+ * The same player to a reader: renaming a level does not make another one,
+ * and the CLIs' `keyboard` and this page's `human` are one.
+ */
+function samePlayer(a: RecordedPlayer, b: RecordedPlayer): boolean {
+  const key = (p: RecordedPlayer) =>
+    JSON.stringify(recorded({ ...p, level: "", provider: p.kind === "human" ? HUMAN_PLAYER.provider : p.provider }));
+  return a === b || key(a) === key(b);
+}
 
 function recorded({ kind, provider, level, levelId, server, settings, engine }: RecordedPlayer) {
   if (kind === "human") return { provider, settings };
@@ -82,7 +86,7 @@ function recordedPlayer(state: GameState, stone: Player) {
     runs.push({ until: i + 1, player });
   });
   const side = sideSettings(state.settings, stone);
-  const next = () => (side.kind === "human" ? HUMAN_PLAYER : enginePlayer(levelById(side.preset), null));
+  const next = () => (side.kind === "human" ? HUMAN_PLAYER : enginePlayer(engineOf(side), null));
   const player = runs.pop()?.player ?? next();
   const earlier = runs.map((r) => ({ until_move: r.until, ...recorded(r.player) }));
   return { stone, ...recorded(player), ...(earlier.length > 0 && { earlier }) };
@@ -202,10 +206,13 @@ function player(p: Json): RecordedPlayer {
   };
 }
 
-/** Who plays this colour if the game is played on, as far as the file and the levels here tell. */
+/**
+ * Who plays this colour if the game is played on.  An engine: the one of the
+ * file, if it still fits; no level here is taken for it, since one of the
+ * same name may play differently by now.
+ */
 function suggestedSide(p: RecordedPlayer): SideSettings {
-  // `levelById` falls back to the default level.
-  return { kind: p.kind, preset: levelById(p.levelId ?? "").id };
+  return { kind: p.kind, preset: p.kind === "engine" ? "" : levelById("").id };
 }
 
 function recordedOutcome(raw: unknown, line: Outcome | null, full: boolean): Outcome | null {

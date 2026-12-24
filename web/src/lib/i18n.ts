@@ -34,6 +34,12 @@ export interface Strings
     | "levels"
     | "nameTooLong"
     | "loadBadMove"
+    | "fileAdded"
+    | "fileLimited"
+    | "fileRefused"
+    | "fileGone"
+    | "insteadOf"
+    | "andMore"
   > {
   toMove(side: string): string;
   isThinking(side: string): string;
@@ -50,6 +56,15 @@ export interface Strings
   nameTooLong(n: number): string;
   /** Why a file cannot be loaded: its move `n` breaks the rules. */
   loadBadMove(n: number): string;
+  /** About the engine of a loaded game; `list` names settings with their values. */
+  fileAdded(list: string): string;
+  fileLimited(list: string): string;
+  fileRefused(list: string): string;
+  fileGone(engine: string): string;
+  /** A setting's value on the server and in the file. */
+  insteadOf(now: string, before: string): string;
+  /** After a list cut short. */
+  andMore(n: number): string;
   /** Label and description of a difficulty level; its id when the locale has none. */
   level(id: string): LevelText;
 }
@@ -101,6 +116,12 @@ export function compile(messages: Messages): Strings {
     seconds: (s) => (s < 1 ? m.secondsUnder1 : fill(m.seconds, { s })),
     nameTooLong: (n) => fill(m.nameTooLong, { n }),
     loadBadMove: (n) => fill(m.loadBadMove, { n }),
+    fileAdded: (list) => fill(m.fileAdded, { list }),
+    fileLimited: (list) => fill(m.fileLimited, { list }),
+    fileRefused: (list) => fill(m.fileRefused, { list }),
+    fileGone: (engine) => fill(m.fileGone, { engine }),
+    insteadOf: (now, before) => fill(m.insteadOf, { now, before }),
+    andMore: (n) => fill(m.andMore, { n }),
     level: (id) => ({ label: levels[id]?.label ?? id, description: levels[id]?.description ?? "" }),
   };
 }
