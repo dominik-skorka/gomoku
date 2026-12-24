@@ -1,6 +1,8 @@
 """``GET /v1/brains`` lists registered brains and their settings schemas;
 ``GET /v1/brains/{name}/settings`` returns the settings a brain plays with."""
 
+import pytest
+from gomoku_fastapi.build import engine_info, package_version
 from gomoku_fastapi.deps import reset_settings_cache
 
 
@@ -46,6 +48,7 @@ class TestBrainSettings:
         response = client.get("/v1/brains/negamax/settings")
         assert response.status_code == 200
         body = response.json()
+        del body["engine"]  # TestEngine
         assert body == {
             "name": "negamax",
             "type": "negamax",
@@ -89,3 +92,46 @@ class TestBrainSettings:
         response = client.get("/v1/brains/nope/settings")
         assert response.status_code == 404
         assert response.json()["detail"]["error"] == "unknown_brain"
+
+
+class TestEngine:
+    @pytest.fixture(autouse=True)
+    def _read_the_build_again(self, monkeypatch):
+        monkeypatch.delenv("GOMOKU_BUILD_REVISION", raising=False)
+        monkeypatch.delenv("GOMOKU_BUILD_REVISION_FILE", raising=False)
+        engine_info.cache_clear()
+        yield
+        engine_info.cache_clear()
+
+    def test_every_brain_and_alias_names_the_engine(self, client, tmp_path, monkeypatch):
+        (tmp_path / "gomoku.toml").write_text('[brains.quick]\ntype = "alphabeta"\ndepth = 1\n')
+        reset_settings_cache()
+        monkeypatch.setenv("GOMOKU_BUILD_REVISION", "0123abc")
+        names = [b["name"] for b in client.get("/v1/brains").json()["brains"]]
+        for name in [*names, "quick"]:
+            engine = client.get(f"/v1/brains/{name}/settings").json()["engine"]
+            assert engine == {"name": "gomoku", "version": package_version(), "revision": "0123abc"}
+
+    @pytest.mark.parametrize(
+        ("variable", "file", "revision"),
+        [
+            ("0123abc", "4567def\n", "0123abc"),
+            ("", "4567def\n", "4567def"),
+            (None, "4567def-dirty", "4567def-dirty"),
+            (None, "", "unknown"),
+            (None, None, "unknown"),
+        ],
+    )
+    def test_the_commit_comes_from_the_variable_or_the_file(
+        self, client, tmp_path, monkeypatch, variable, file, revision
+    ):
+        path = tmp_path / "REVISION"
+        monkeypatch.setenv("GOMOKU_BUILD_REVISION_FILE", str(path))
+        if file is not None:
+            path.write_text(file)
+        if variable is not None:
+            monkeypatch.setenv("GOMOKU_BUILD_REVISION", variable)
+        assert client.get("/v1/brains/random/settings").json()["engine"]["revision"] == revision
+
+    def test_without_variables_the_commit_is_unknown(self, client):
+        assert client.get("/v1/brains/random/settings").json()["engine"]["revision"] == "unknown"

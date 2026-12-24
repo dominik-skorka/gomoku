@@ -36,6 +36,23 @@ class BrainsResponse(BaseModel):
     brains: list[BrainInfo]
 
 
+class EngineInfo(BaseModel):
+    """The program that answers.
+
+    Other servers of this API have brains of the same names, and the commit
+    gives the settings of a brain their meaning.
+    """
+
+    name: str = Field(description="The program: ``gomoku``.")
+    version: str = Field(description="The version of the program.")
+    revision: str = Field(
+        description=(
+            "The commit the server was built from, ending in ``-dirty`` if "
+            "its files differed from that commit, or ``unknown``."
+        ),
+    )
+
+
 class BrainSettingsResponse(BaseModel):
     """Response payload for ``GET /v1/brains/{name}/settings``."""
 
@@ -50,6 +67,7 @@ class BrainSettingsResponse(BaseModel):
             "from ``GET /v1/brains``."
         ),
     )
+    engine: EngineInfo = Field(description="The program that plays; the same for every brain of the server.")
 
 
 class MoveRequest(BaseModel):

@@ -94,7 +94,8 @@ export interface paths {
          *     default; this server may play differently (a ``[brains.<name>]``
          *     alias in ``gomoku.toml``, the ``[api].max_time_limit_s`` cap).  A
          *     client that lets users override settings can show these values as
-         *     the baseline the overrides change.
+         *     the baseline the overrides change.  ``engine`` says which program and
+         *     commit these settings belong to, e.g. for a saved game.
          */
         get: operations["get_brain_settings_v1_brains__name__settings_get"];
         put?: never;
@@ -301,6 +302,8 @@ export interface components {
          * @description Response payload for ``GET /v1/brains/{name}/settings``.
          */
         BrainSettingsResponse: {
+            /** @description The program that plays; the same for every brain of the server. */
+            engine: components["schemas"]["EngineInfo"];
             /**
              * Name
              * @description The brain name or alias that was asked for.
@@ -383,6 +386,30 @@ export interface components {
              * @default 5
              */
             win_length?: number;
+        };
+        /**
+         * EngineInfo
+         * @description The program that answers.
+         *
+         *     Other servers of this API have brains of the same names, and the commit
+         *     gives the settings of a brain their meaning.
+         */
+        EngineInfo: {
+            /**
+             * Name
+             * @description The program: ``gomoku``.
+             */
+            name: string;
+            /**
+             * Revision
+             * @description The commit the server was built from, ending in ``-dirty`` if its files differed from that commit, or ``unknown``.
+             */
+            revision: string;
+            /**
+             * Version
+             * @description The version of the program.
+             */
+            version: string;
         };
         /**
          * EvaluateRequest

@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from fastapi import Path as PathParam
 from gomoku_brain import BRAINS
 
+from gomoku_fastapi.build import engine_info
 from gomoku_fastapi.deps import SettingsDep, effective_brain_settings
 from gomoku_fastapi.schemas import BrainInfo, BrainSettingsResponse, BrainsResponse
 from gomoku_fastapi.server_only import public_schema
@@ -57,7 +58,8 @@ async def get_brain_settings(
     default; this server may play differently (a ``[brains.<name>]``
     alias in ``gomoku.toml``, the ``[api].max_time_limit_s`` cap).  A
     client that lets users override settings can show these values as
-    the baseline the overrides change.
+    the baseline the overrides change.  ``engine`` says which program and
+    commit these settings belong to, e.g. for a saved game.
     """
     brain_type, values = effective_brain_settings(name, settings)
-    return BrainSettingsResponse(name=name, type=brain_type, settings=values)
+    return BrainSettingsResponse(name=name, type=brain_type, settings=values, engine=engine_info())
