@@ -66,12 +66,12 @@ services:
       # change the commit here and in REVISION; to build a local checkout,
       # set the variable:
       #   GOMOKU_RS_CONTEXT=../gomoku-rs docker compose up --build
-      context: ${GOMOKU_RS_CONTEXT:-https://github.com/dominik-skorka/gomoku-rs.git#8d5d98a8688944d12c50921eaf65051fd4d7c5ca}
+      context: ${GOMOKU_RS_CONTEXT:-https://github.com/dominik-skorka/gomoku-rs.git#de5e72aa760f0c59366bf92187c2bc59e5090567}
       args:
         VERSION: ${GOMOKU_RS_VERSION:-dev}
         # What the server says it was built from: the commit above, or the
         # local checkout's path unless GOMOKU_RS_REVISION names its commit.
-        REVISION: ${GOMOKU_RS_REVISION:-${GOMOKU_RS_CONTEXT:-8d5d98a8688944d12c50921eaf65051fd4d7c5ca}}
+        REVISION: ${GOMOKU_RS_REVISION:-${GOMOKU_RS_CONTEXT:-de5e72aa760f0c59366bf92187c2bc59e5090567}}
     image: ${GOMOKU_REGISTRY:-ghcr.io/dominik-skorka}/gomoku-api-rust:${GOMOKU_RS_VERSION:-dev}
     environment:
       # The same limits as for `api`, counted by each server for itself.

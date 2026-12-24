@@ -836,13 +836,22 @@
       }
      ]
     },
+    "engine": {
+     "$ref": "#/components/schemas/EngineInfo"
+    },
     "move": {
      "$ref": "#/components/schemas/Move-Output"
+    },
+    "settings": {
+     "additionalProperties": true,
+     "type": "object"
     }
    },
    "required": [
     "move",
-    "brain"
+    "brain",
+    "settings",
+    "engine"
    ],
    "type": "object"
   },

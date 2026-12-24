@@ -139,15 +139,47 @@ The website saves and loads the same format (see
 work with `gomoku playback`. They differ from the CLI's in what they contain:
 
 - `players[].provider` is `human` (the CLI writes `keyboard`) or the engine's
-  name. An engine's `settings` hold what its difficulty level sets, plus
-  `level` (the level's name), `level_id` and `server` (the API server that played). They
-  are those in use when the file is saved; if a loaded game was played on, they
-  name the players who went on with it.
+  name. The entry is the player of that colour's last move; see
+  [Who played](#who-played).
 - The format has no field for a resignation: `result` names the winner and
   `winning_moves` is `null`. The time of the turn in which the player resigned
   belongs to no move, so it is missing after loading.
 - A game saved while it is being played has `ended_at` and `result` `null`.
 - Times have milliseconds, and there is no `.md5sum` file.
+
+---
+
+### Who played
+
+Stepping through a game needs only `game_config`, `moves` and `result`; the
+`players` describe who chose the moves. The website writes for an engine:
+
+```json
+{
+  "stone": 2,
+  "provider": "threat",
+  "settings": { "depth": 5, "...": "every setting", "level": "Master", "level_id": "master", "server": "Rust" },
+  "engine": { "name": "gomoku-rs", "version": "0.1.0", "revision": "<commit>" },
+  "earlier": [{ "until_move": 12, "provider": "human", "settings": {} }]
+}
+```
+
+| Key | Meaning |
+|-----|---------|
+| `settings` | Every setting the engine's last move was played with, as its server reported it, time cap included. Added to them: `level` (the difficulty level's name), `level_id` and `server` (the API server that played) |
+| `engine` | The program that played (`gomoku` or `gomoku-rs`), its version and commit. The commit gives `settings` their meaning: a later one may have renamed a setting or changed what it does. `revision` is `unknown` if the server does not know it and ends in `-dirty` if it was built from changed files |
+| `earlier` | Who played this colour before, in order, each up to the move `until_move`. Only written if the player, the settings or the engine's build changed during the game: a loaded game played on by someone else, a level edited, a server updated |
+
+- `engine` is `null` if the build is not known: the engine has not moved yet,
+  or its server does not report it. `settings` then hold only what the
+  difficulty level changes. Files the website saved before these keys existed
+  have no `engine`; their `settings` are to be read the same way. For the
+  moves of a CLI recording that was loaded and played on, `engine` is `null`
+  too, but `settings` are those the CLI wrote.
+- Settings that only the server's `gomoku.toml` may choose (`defence_policy`,
+  `top_candidates`, `opening_book`, ...) are not in the file. They are in the
+  `gomoku.toml` of the commit, unless the server ran with another one.
+- The CLIs ignore `engine` and `earlier` and do not write them.
 
 ---
 

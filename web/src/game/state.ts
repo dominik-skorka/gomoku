@@ -1,3 +1,4 @@
+import type { EngineBuild } from "../api/client";
 import {
   BLACK,
   type Cell,
@@ -42,7 +43,10 @@ export interface GameSettings {
 
 export interface MoveRecord extends Cell {
   readonly stone: Player;
+  /** Who plays this colour now: "Play on" can change it (Undo follows it). */
   readonly by: PlayerKind;
+  /** Who played this move, for the file of the game: it never changes. */
+  readonly player: RecordedPlayer;
   /** Round-trip time of the engine request, for engine moves. */
   readonly thinkMs?: number;
   /**
@@ -67,7 +71,7 @@ export type Outcome =
   /** A loaded game that names a winner without a line, e.g. after a resignation: the file does not say why. */
   | { readonly kind: "decided"; readonly winner: Player };
 
-/** A player of a loaded game, as its file names them. */
+/** A player as the file of a game describes them (`recording.ts`). */
 export interface RecordedPlayer {
   readonly kind: PlayerKind;
   /** `human` or the engine's name. */
@@ -76,7 +80,16 @@ export interface RecordedPlayer {
   readonly level?: string;
   readonly levelId?: string;
   readonly server?: string;
+  /**
+   * The engine's settings: all of them if `engine` is known, else only
+   * those its level changes (or what the file of a loaded game has).
+   */
+  readonly settings: Readonly<Record<string, unknown>>;
+  /** The program and commit that played; null when not known. */
+  readonly engine: EngineBuild | null;
 }
+
+export const HUMAN_PLAYER: RecordedPlayer = { kind: "human", provider: "human", settings: {}, engine: null };
 
 /** A game read from a file (`recording.ts`), checked against the rules. */
 export interface LoadedGame {
@@ -117,7 +130,7 @@ export interface GameState {
 
 export type GameAction =
   | { type: "new"; settings: GameSettings; at: number }
-  | { type: "play"; gameId: number; ply: number; cell: Cell; by: PlayerKind; thinkMs?: number; at: number }
+  | { type: "play"; gameId: number; ply: number; cell: Cell; player: RecordedPlayer; thinkMs?: number; at: number }
   | { type: "undo"; at: number }
   | { type: "resign"; at: number }
   | { type: "load"; game: LoadedGame }
@@ -206,17 +219,18 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (action.gameId !== state.gameId || action.ply !== state.moves.length) return state;
       if (!inProgress(state) || !isLegal(state.grid, action.cell)) return state;
       const stone = sideToMove(state);
+      const { player } = action;
+      const by = player.kind;
       // A move must come from whoever plays this colour.
-      if (sideSettings(state.settings, stone).kind !== action.by) return state;
+      if (sideSettings(state.settings, stone).kind !== by) return state;
       const grid = placeStone(state.grid, action.cell, stone);
       const spentMs =
-        action.by === "engine" && action.thinkMs !== undefined
-          ? action.thinkMs
-          : Math.max(0, action.at - state.turnStartedAt);
+        by === "engine" && action.thinkMs !== undefined ? action.thinkMs : Math.max(0, action.at - state.turnStartedAt);
       const record: MoveRecord = {
         ...action.cell,
         stone,
-        by: action.by,
+        by,
+        player,
         thinkMs: action.thinkMs,
         spentMs,
         at: action.at,

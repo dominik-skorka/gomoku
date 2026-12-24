@@ -51,9 +51,11 @@ compiled while the image is built, so the first move request is as fast
 as later ones (on a CPU that differs from the build machine's, Numba
 recompiles once on first use).
 
-`GET /v1/brains/{name}/settings` also returns `engine`: this program, its
-version and the commit it was built from, so that a client can record what
-played.  The image reads the commit from the checkout's `.git`, with
+A reply to `POST /v1/move` says what the move was played with, so that a
+client can record it: `settings` (every setting after `brain_overrides`,
+defaults and the time cap, except those only the server may choose) and
+`engine`.  `GET /v1/brains/{name}/settings` returns `engine` too: this program, its
+version and the commit it was built from.  The image reads the commit from the checkout's `.git`, with
 `-dirty` after it if a file of the server was changed; the build argument
 `REVISION` replaces it.  Outside the image set `GOMOKU_BUILD_REVISION`, or
 the revision is `unknown`.  Brains from plug-ins are not part of that commit.
@@ -72,7 +74,7 @@ curl -X POST http://127.0.0.1:8000/v1/move \
   -d '{"board": {"size": 9}, "side_to_move": 1, "brain": "alphabeta",
        "brain_overrides": {"depth": 2}}'
 # {"move":{"row":4,"col":4,"position":"E5"},"brain":"alphabeta",
-#  "diagnostics":null}
+#  "diagnostics":null,"settings":{"depth":2,...},"engine":{"name":"gomoku",...}}
 
 # Get a move + per-move diagnostics
 curl -X POST http://127.0.0.1:8000/v1/move \

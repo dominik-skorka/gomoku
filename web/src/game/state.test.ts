@@ -9,6 +9,7 @@ import {
   type GameSettings,
   type GameState,
   gameReducer,
+  HUMAN_PLAYER,
   initialState,
   inProgress,
   isEngineTurn,
@@ -17,6 +18,7 @@ import {
   migrateSettings,
   modeOf,
   type PlayerKind,
+  type RecordedPlayer,
   replay,
   sideToMove,
 } from "./state";
@@ -27,8 +29,12 @@ const hve: GameSettings = { size: 9, winLength: 5, black: human, white: engine }
 const hvh: GameSettings = { ...hve, white: human };
 const eve: GameSettings = { ...hve, black: engine };
 
+const threat: RecordedPlayer = { kind: "engine", provider: "threat", settings: { depth: 5 }, engine: null };
+const playerOf = (by: PlayerKind) => (by === "human" ? HUMAN_PLAYER : threat);
+
 function play(s: GameState, row: number, col: number, by: PlayerKind, at = 0, thinkMs?: number): GameState {
-  return gameReducer(s, { type: "play", gameId: s.gameId, ply: s.moves.length, cell: { row, col }, by, at, thinkMs });
+  const move = { gameId: s.gameId, ply: s.moves.length, cell: { row, col } };
+  return gameReducer(s, { type: "play", ...move, player: playerOf(by), at, thinkMs });
 }
 
 describe("gameReducer", () => {
@@ -47,7 +53,9 @@ describe("gameReducer", () => {
     // Human cannot move for the engine.
     expect(play(s, 0, 0, "human")).toBe(s);
     // Reply to a previous game is dropped.
-    expect(gameReducer(s, { type: "play", gameId: 0, ply: 1, cell: { row: 0, col: 0 }, by: "engine", at: 0 })).toBe(s);
+    expect(gameReducer(s, { type: "play", gameId: 0, ply: 1, cell: { row: 0, col: 0 }, player: threat, at: 0 })).toBe(
+      s,
+    );
     // Occupied cell is rejected.
     expect(play(s, 4, 4, "engine")).toBe(s);
   });
@@ -188,7 +196,7 @@ describe("loaded games", () => {
   /** What a file with the moves of `s` holds. */
   const saved = (s: GameState): LoadedGame => ({
     settings: s.settings,
-    players: { black: { kind: "human", provider: "human" }, white: { kind: "engine", provider: "threat" } },
+    players: { black: HUMAN_PLAYER, white: threat },
     startedAt: s.startedAt,
     endedAt: s.endedAt,
     moves: s.moves,
@@ -231,7 +239,9 @@ describe("loaded games", () => {
     const s = gameReducer(before, { type: "load", game: saved(three()) });
     const on = gameReducer(s, { type: "playOn", black: engine, white: engine, at: 0 });
     for (const gameId of [before.gameId, s.gameId])
-      expect(gameReducer(on, { type: "play", gameId, ply: 3, cell: { row: 0, col: 0 }, by: "engine", at: 0 })).toBe(on);
+      expect(gameReducer(on, { type: "play", gameId, ply: 3, cell: { row: 0, col: 0 }, player: threat, at: 0 })).toBe(
+        on,
+      );
   });
 
   it("play on from the last move with the players chosen now, undo included", () => {
@@ -241,6 +251,8 @@ describe("loaded games", () => {
     let s = gameReducer(loaded, { type: "playOn", black: engine, white: human, at: 60_000 });
     expect(inProgress(s)).toBe(true);
     expect(isHumanTurn(s)).toBe(true);
+    // Whoever goes on, the moves keep who played them.
+    expect(s.moves.map((m) => m.player)).toEqual([HUMAN_PLAYER, threat, HUMAN_PLAYER]);
     expect(clockMs(s, WHITE, 61_000, null)).toEqual({ ms: 1_500, running: true });
     s = play(s, 0, 0, "human", 62_000);
     s = play(s, 0, 1, "engine", 63_000, 100);

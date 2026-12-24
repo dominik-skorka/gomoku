@@ -313,6 +313,15 @@ class ThreatBrainSettings(BaseBrainSettings):
         ),
     )
 
+    def fallback_settings(self) -> AlphaBetaBrainSettings:
+        """The settings the alpha-beta fallback plays with.
+
+        Only the keys actually given in ``fallback`` count, so an unset
+        depth is the top-level one.
+        """
+        given = self.fallback.model_dump(exclude_unset=True) if self.fallback is not None else {}
+        return AlphaBetaBrainSettings(**{"depth": self.depth, **given})
+
 
 class MCTSBrainSettings(BaseBrainSettings):
     """Settings for the MCTS brain."""

@@ -241,6 +241,10 @@ export interface paths {
          *     starve other concurrent requests.  Diagnostics ``ContextVar``s
          *     propagate through correctly because anyio copies the task context
          *     on dispatch.
+         *
+         *     The reply says what the move was played with (``settings``,
+         *     ``engine``), e.g. for a saved game: only the server knows the
+         *     settings after overrides, defaults and its time cap.
          */
         post: operations["post_move_v1_move_post"];
         delete?: never;
@@ -622,8 +626,17 @@ export interface components {
             brain: string;
             /** @description Per-move diagnostics when the request set ``diagnostics: true``; ``null`` otherwise.  Schema matches the lines of a ``.diag.jsonl`` recording so callers can pipe straight into ``analyze_diagnostics``. */
             diagnostics?: components["schemas"]["MoveDiagnostics"] | null;
+            /** @description The program that played. */
+            engine: components["schemas"]["EngineInfo"];
             /** @description Move chosen by the brain. */
             move: components["schemas"]["Move-Output"];
+            /**
+             * Settings
+             * @description Every setting the move was played with, after ``brain_overrides`` and the server's time limit, except those only the server may choose.
+             */
+            settings: {
+                [key: string]: unknown;
+            };
         };
         /**
          * PlayerConfig

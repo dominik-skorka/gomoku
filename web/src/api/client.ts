@@ -38,9 +38,14 @@ export class ApiError extends Error {
   }
 }
 
+/** The program that played: another build can give the same settings another meaning. */
+export type EngineBuild = Readonly<components["schemas"]["EngineInfo"]>;
+
 export interface EngineMove {
   readonly cell: Cell;
   readonly brain: string;
+  /** What the move was played with; null from a server too old to say so. */
+  readonly played: { readonly settings: Readonly<Record<string, unknown>>; readonly engine: EngineBuild } | null;
   readonly elapsedMs: number;
   readonly requestId: string | null;
 }
@@ -86,7 +91,12 @@ export async function requestMove(
   return {
     cell: { row: data.move.row, col: data.move.col },
     brain: data.brain,
+    played: playedWith(data),
     elapsedMs: performance.now() - started,
     requestId,
   };
+}
+
+function playedWith({ settings, engine }: Partial<components["schemas"]["MoveResponse"]>): EngineMove["played"] {
+  return settings && engine ? { settings, engine } : null;
 }

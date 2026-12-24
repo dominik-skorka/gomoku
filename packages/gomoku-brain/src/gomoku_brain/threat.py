@@ -132,10 +132,7 @@ class ThreatBrain(Brain[ThreatBrainSettings], name="threat"):
         # is deliberately not defaulted here: the threat brain has
         # its own VCF checks. An interrupted tactical stage is inconclusive,
         # so the reserve may also cover a bounded opponent VCF check.
-        # Only the fallback keys actually given count (as before, when they
-        # came as a partial dict), so an unset fallback depth stays ``depth``.
-        fallback = s.fallback.model_dump(exclude_unset=True) if s.fallback is not None else {}
-        self._fallback = AlphaBetaBrain(**{"depth": s.depth, **fallback})
+        self._fallback = AlphaBetaBrain(s.fallback_settings())
 
     @override
     def choose_move(self, board: Board, stone: Stone, session: BrainSession) -> Move:
