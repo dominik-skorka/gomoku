@@ -12,7 +12,7 @@
 | `packages/gomoku-brain/` | Search brains, evaluation, move generation, tactical solvers |
 | `packages/gomoku-cli/` | CLI, match, benchmark and review tools |
 | `packages/gomoku-fastapi/` | HTTP API |
-| `web/` | Old copy of the frontend, built by Compose until #265 is done; do not change it. It is developed in `dominik-skorka/gomoku-web` |
+| `web/` | Old copy of the frontend, kept until sub-issue 4 of #265; it is developed in `dominik-skorka/gomoku-web`. Do not change it, except `openapi/v1.json` and `src/api/schema.d.ts`, which are regenerated when the API changes (CI checks them) and then copied to `gomoku-web` |
 | `docs/` | Architecture, threats, API and project documentation |
 
 Before changes, read `README.md`, `docs/ARCHITECTURE.md`, applicable package docs, root `pyproject.toml`, `.python-version`, lockfiles and the relevant `.github/workflows/`.
