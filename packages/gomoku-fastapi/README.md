@@ -50,8 +50,9 @@ defaults and the time cap, except those only the server may choose) and
 `engine`.  `GET /v1/brains/{name}/settings` returns `engine` too: this program, its
 version and the commit it was built from.  The image reads the commit from the checkout's `.git`, with
 `-dirty` after it if a file of the server was changed; the build argument
-`REVISION` replaces it.  Outside the image set `GOMOKU_BUILD_REVISION`, or
-the revision is `unknown`.  Brains from plug-ins are not part of that commit.
+`REVISION` replaces it.  Without Git data (a ZIP download, a `git worktree`)
+the revision is `unknown`, and outside the image too unless
+`GOMOKU_BUILD_REVISION` is set.  Brains from plug-ins are not part of that commit.
 
 `POST /v1/brains/{name}/settings` with `brain_overrides`, for example the
 settings of a saved game, says without a search whether a move with them is

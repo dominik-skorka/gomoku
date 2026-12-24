@@ -1,1 +1,8 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Web page (UI)
+    url: https://github.com/dominik-skorka/gomoku-web/issues/new
+    about: Look, layout, mobile, the game in the browser.
+  - name: Running the website
+    url: https://github.com/dominik-skorka/gomoku-deploy/issues/new
+    about: Compose, the edge proxy, the shipped difficulty levels.
