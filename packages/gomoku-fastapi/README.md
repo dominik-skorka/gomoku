@@ -51,6 +51,13 @@ compiled while the image is built, so the first move request is as fast
 as later ones (on a CPU that differs from the build machine's, Numba
 recompiles once on first use).
 
+`GET /v1/brains/{name}/settings` also returns `engine`: this program, its
+version and the commit it was built from, so that a client can record what
+played.  The image reads the commit from the checkout's `.git`, with
+`-dirty` after it if a file of the server was changed; the build argument
+`REVISION` replaces it.  Outside the image set `GOMOKU_BUILD_REVISION`, or
+the revision is `unknown`.  Brains from plug-ins are not part of that commit.
+
 How the API fits into the website: [docs/WEB_ARCHITECTURE.md](../../docs/WEB_ARCHITECTURE.md).
 
 ### API examples

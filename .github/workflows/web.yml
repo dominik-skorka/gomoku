@@ -63,6 +63,8 @@ jobs:
           context: .
           file: packages/gomoku-fastapi/Dockerfile
           push: false
+          load: true
+          tags: gomoku-api
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
       # The same image with the example plug-in
@@ -92,3 +94,10 @@ jobs:
       # The commit of gomoku-rs that compose.yaml names.
       - name: gomoku-api-rust
         run: docker compose build api-rust
+      # Read from the checkout and from compose.yaml, without variables.
+      - name: Both servers name their commits
+        run: |
+          scripts/check_image_revision.sh gomoku-api gomoku "$GITHUB_SHA"
+          image=$(docker compose config --images api-rust)
+          commit=$(sed -n 's/.*gomoku-rs\.git#\([0-9a-f]*\)}.*/\1/p' compose.yaml)
+          scripts/check_image_revision.sh "$image" gomoku-rs "$commit"

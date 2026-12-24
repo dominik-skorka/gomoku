@@ -20,8 +20,6 @@ the ``gomoku-api`` console script which delegates to uvicorn.
 """
 
 from contextlib import asynccontextmanager
-from importlib.metadata import PackageNotFoundError
-from importlib.metadata import version as package_version
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
@@ -29,6 +27,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 
 from gomoku_fastapi import api_v1, limits, observability
+from gomoku_fastapi.build import package_version
 from gomoku_fastapi.deps import get_session_store, get_settings
 from gomoku_fastapi.routers import health, versions
 from gomoku_fastapi.versioning import EXPOSED_HEADERS, VERSIONS, ApiVersion, VersionHeadersMiddleware
@@ -59,14 +58,6 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     # but matters for tests that build apps in a loop.
     store = get_session_store()
     store.clear()
-
-
-def _package_version() -> str:
-    """Version of the installed ``gomoku-fastapi`` package (its pyproject version)."""
-    try:
-        return package_version("gomoku-fastapi")
-    except PackageNotFoundError:  # running from a source tree that was never installed
-        return "0+unknown"
 
 
 def _only_version(doc: dict[str, Any], prefix: str) -> dict[str, Any]:
@@ -128,7 +119,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
         title="Gomoku API",
-        version=_package_version(),
+        version=package_version(),
         description=(
             "REST API for the Gomoku engine.  Stateless surface (move, "
             "evaluate, analyze) plus stateful sessions for live play "

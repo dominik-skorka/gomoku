@@ -1,9 +1,8 @@
 # Anything not needed at build time should be excluded so the build
 # context stays small and source-edit cache invalidation is precise.
 
-# VCS
-.git
-.gitignore
+# VCS.  .git and .gitignore stay in the context: the API image reads its
+# commit from them (stage ``revision``) and copies neither.
 .github
 
 # Python build artifacts.  A pattern without a leading **/ only matches at

@@ -23,7 +23,8 @@ services:
       dockerfile: packages/gomoku-fastapi/Dockerfile
       args:
         VERSION: ${GOMOKU_VERSION:-dev}
-        REVISION: ${GOMOKU_REVISION:-unknown}
+        # Empty: the build reads the commit from this checkout.
+        REVISION: ${GOMOKU_REVISION:-}
         # Plug-ins to install (brains, search strategies;
         # docs/WRITING_A_BRAIN.md): pip specs separated by spaces; local
         # packages are under /plugins, the directory GOMOKU_PLUGINS_DIR
@@ -62,11 +63,15 @@ services:
     <<: *restart
     build:
       # Compose fetches this commit from GitHub.  To take a newer engine,
-      # change the commit; to build a local checkout, set the variable:
+      # change the commit here and in REVISION; to build a local checkout,
+      # set the variable:
       #   GOMOKU_RS_CONTEXT=../gomoku-rs docker compose up --build
-      context: ${GOMOKU_RS_CONTEXT:-https://github.com/dominik-skorka/gomoku-rs.git#6bfacc494e76cd76cf4cab94658c2fcf9e3be2c5}
+      context: ${GOMOKU_RS_CONTEXT:-https://github.com/dominik-skorka/gomoku-rs.git#8d5d98a8688944d12c50921eaf65051fd4d7c5ca}
       args:
         VERSION: ${GOMOKU_RS_VERSION:-dev}
+        # What the server says it was built from: the commit above, or the
+        # local checkout's path unless GOMOKU_RS_REVISION names its commit.
+        REVISION: ${GOMOKU_RS_REVISION:-${GOMOKU_RS_CONTEXT:-8d5d98a8688944d12c50921eaf65051fd4d7c5ca}}
     image: ${GOMOKU_REGISTRY:-ghcr.io/dominik-skorka}/gomoku-api-rust:${GOMOKU_RS_VERSION:-dev}
     environment:
       # The same limits as for `api`, counted by each server for itself.

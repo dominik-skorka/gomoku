@@ -378,6 +378,9 @@
   },
   "BrainSettingsResponse": {
    "properties": {
+    "engine": {
+     "$ref": "#/components/schemas/EngineInfo"
+    },
     "name": {
      "type": "string"
     },
@@ -392,7 +395,8 @@
    "required": [
     "name",
     "type",
-    "settings"
+    "settings",
+    "engine"
    ],
    "type": "object"
   },
@@ -458,6 +462,25 @@
      "type": "integer"
     }
    },
+   "type": "object"
+  },
+  "EngineInfo": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "revision": {
+     "type": "string"
+    },
+    "version": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "version",
+    "revision"
+   ],
    "type": "object"
   },
   "EvaluateRequest": {

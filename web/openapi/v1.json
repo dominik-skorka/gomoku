@@ -83,6 +83,10 @@
       "BrainSettingsResponse": {
         "description": "Response payload for ``GET /v1/brains/{name}/settings``.",
         "properties": {
+          "engine": {
+            "$ref": "#/components/schemas/EngineInfo",
+            "description": "The program that plays; the same for every brain of the server."
+          },
           "name": {
             "description": "The brain name or alias that was asked for.",
             "title": "Name",
@@ -103,7 +107,8 @@
         "required": [
           "name",
           "type",
-          "settings"
+          "settings",
+          "engine"
         ],
         "title": "BrainSettingsResponse",
         "type": "object"
@@ -189,6 +194,33 @@
           }
         },
         "title": "CreateGameRequest",
+        "type": "object"
+      },
+      "EngineInfo": {
+        "description": "The program that answers.\n\nOther servers of this API have brains of the same names, and the commit\ngives the settings of a brain their meaning.",
+        "properties": {
+          "name": {
+            "description": "The program: ``gomoku``.",
+            "title": "Name",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The commit the server was built from, ending in ``-dirty`` if its files differed from that commit, or ``unknown``.",
+            "title": "Revision",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the program.",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "revision"
+        ],
+        "title": "EngineInfo",
         "type": "object"
       },
       "EvaluateRequest": {
@@ -1117,7 +1149,7 @@
     },
     "/v1/brains/{name}/settings": {
       "get": {
-        "description": "Return every setting a move with *name* uses when the request sends\nno ``brain_overrides``.\n\nThe schema from ``GET /v1/brains`` gives each setting's built-in\ndefault; this server may play differently (a ``[brains.<name>]``\nalias in ``gomoku.toml``, the ``[api].max_time_limit_s`` cap).  A\nclient that lets users override settings can show these values as\nthe baseline the overrides change.",
+        "description": "Return every setting a move with *name* uses when the request sends\nno ``brain_overrides``.\n\nThe schema from ``GET /v1/brains`` gives each setting's built-in\ndefault; this server may play differently (a ``[brains.<name>]``\nalias in ``gomoku.toml``, the ``[api].max_time_limit_s`` cap).  A\nclient that lets users override settings can show these values as\nthe baseline the overrides change.  ``engine`` says which program and\ncommit these settings belong to, e.g. for a saved game.",
         "operationId": "get_brain_settings_v1_brains__name__settings_get",
         "parameters": [
           {

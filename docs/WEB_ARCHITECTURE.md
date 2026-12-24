@@ -363,6 +363,7 @@ free-threading support, and importing it would turn the GIL back on.
 | Web | `web/package.json` + git revision | Page footer, `GET /version.json` |
 | API (server) | `packages/gomoku-fastapi/pyproject.toml` | `info.version` in `GET /api/openapi.json` |
 | API (contract) | URL major version `v1` (AIP-185) | `API-Version` response header, `GET /api/versions` |
+| Engines | The commit each server was built from | `engine` in `GET /api/v1/brains/{name}/settings` and under `/api-rust` |
 | Images | Build args `VERSION`, `REVISION` | OCI labels `org.opencontainers.image.version` / `.revision` |
 
 ## Running it
@@ -389,7 +390,15 @@ instead:
 GOMOKU_RS_CONTEXT=../gomoku-rs docker compose up --build
 ```
 
-To take a newer engine, change the commit in `compose.yaml` and build again
+Its `engine.revision` is then that path; add
+`GOMOKU_RS_REVISION=$(git -C ../gomoku-rs rev-parse HEAD)` for the commit.
+
+The API image reads its own commit from the checkout while it is built.  The
+revision ends in `-dirty` if a file of the server was changed after the
+commit, and is `unknown` without Git data: in a ZIP download, in a
+`git worktree` and for `uv run gomoku-api`.  `GOMOKU_REVISION` replaces it.
+
+To take a newer engine, change the commit in `compose.yaml` (both places) and build again
 (see [Operating](#operating)).
 
 For frontend development with hot reload, run the API (from source or in
@@ -424,6 +433,8 @@ its engines ([web/README.md](../web/README.md#two-api-servers)).
 | `GOMOKU_RATE_LIMIT_COMPUTE` | `60/minute` | Per-IP limit on `/v1/move` of both APIs, per server and replica |
 | `GOMOKU_MAX_TIME_LIMIT_S` | `10` | Upper bound on a brain's think time per request, both APIs |
 | `GOMOKU_RS_CONTEXT` | the pinned commit on GitHub | Source of the Rust server: a directory or a git URL |
+| `GOMOKU_REVISION` | the commit of the checkout; `unknown` for the web image | Revision of the API and web images |
+| `GOMOKU_RS_REVISION` | the pinned commit, or `GOMOKU_RS_CONTEXT` | Revision of the Rust server |
 | `LOGFIRE_TOKEN` | empty | Ship traces to Logfire when set |
 | `GOMOKU_VERSION`, `GOMOKU_WEB_VERSION`, `GOMOKU_RS_VERSION` | `dev` | Image tags to run |
 

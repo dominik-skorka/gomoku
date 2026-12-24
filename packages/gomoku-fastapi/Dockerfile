@@ -2,7 +2,8 @@
 #
 # Multi-stage build for ``gomoku-fastapi``.
 #
-# * **builder** — installs uv (from PyPI), lets it install the free-threaded
+# * **tools** — uv (from PyPI) and git; **revision** asks git for the commit.
+# * **builder** — lets uv install the free-threaded
 #   interpreter the project runs on (CPython 3.14t, ``.python-version``),
 #   and syncs the locked workspace into ``/app/.venv``.  The uv cache
 #   mount keeps wheel downloads across source-edit invalidations.
@@ -34,9 +35,8 @@ ARG PYTHON_VERSION=3.14t
 # (compose: ``additional_contexts``) replaces this stage with DIR.
 FROM scratch AS plugins
 
-FROM python:3.14-slim-trixie AS builder
+FROM python:3.14-slim-trixie AS tools
 ARG UV_VERSION
-ARG PYTHON_VERSION
 
 # uv from PyPI rather than ghcr.io/astral-sh/uv: PyPI is reachable from
 # almost every network (the GHCR blob host is not always), and the pin
@@ -45,8 +45,8 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -f /run/secrets/extra_ca ]; then export PIP_CERT=/run/secrets/extra_ca; fi; \
     pip install --no-cache-dir "uv==${UV_VERSION}"
 
-# git, for plug-ins given as ``git+https://`` specs (PLUGINS
-# below).  Builder stage only: the runtime image does not get it.  apt
+# git, for the commit (stage ``revision``) and for plug-ins given as
+# ``git+https://`` specs (PLUGINS below).  The runtime image does not get it.  apt
 # fetches over HTTPS (the image has ca-certificates), so the extra CA of a
 # TLS-intercepting proxy applies to it as to the other downloads (readable
 # by all: apt downloads as the unprivileged _apt user).
@@ -56,6 +56,35 @@ RUN --mount=type=secret,id=extra_ca,required=false,mode=0444 \
     apt-get $ca update \
     && apt-get $ca install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
+
+
+# ---------------------------------------------------------------------------
+# The commit the server is built from, which it tells its clients.  Given as
+# REVISION, or read from the checkout: ``-dirty`` when a file that goes into
+# the server differs from the commit, ``unknown`` without Git data (a ZIP
+# download, a ``git worktree``).  .git is only mounted here, never copied.
+# ---------------------------------------------------------------------------
+FROM tools AS revision
+ARG REVISION=""
+RUN --mount=type=bind,target=/src <<'SH'
+set -eu
+cd /src
+from_checkout() {
+    git() { command git -c safe.directory=/src --no-optional-locks "$@"; }
+    commit=$(git rev-parse --verify --quiet HEAD 2>/dev/null) || { echo unknown; return; }
+    changes=$(git status --porcelain -- pyproject.toml uv.lock gomoku.toml \
+        'packages/*/pyproject.toml' packages/gomoku-fastapi/Dockerfile \
+        packages/gomoku/src packages/gomoku-brain/src packages/gomoku-fastapi/src)
+    echo "$commit${changes:+-dirty}"
+}
+revision=${REVISION:-$(from_checkout)}
+echo "revision: $revision"
+echo "$revision" > /REVISION
+SH
+
+
+FROM tools AS builder
+ARG PYTHON_VERSION
 
 # UV_COMPILE_BYTECODE: .pyc files in the image, no compile cost at start.
 # UV_LINK_MODE=copy: no hardlinks across the cache mount boundary.
@@ -118,7 +147,7 @@ ARG REVISION=unknown
 LABEL org.opencontainers.image.title="gomoku-api" \
       org.opencontainers.image.source="https://github.com/dominik-skorka/gomoku" \
       org.opencontainers.image.version="${VERSION}" \
-      org.opencontainers.image.revision="${REVISION}"
+      org.opencontainers.image.revision="${REVISION:-unknown}"
 
 # Non-root user.  uid 1000 matches the typical first-user uid on the host
 # so bind-mounted volumes don't end up root-owned.
@@ -136,7 +165,7 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     GOMOKU_CONFIG=/app/gomoku.toml \
     GOMOKU_BUILD_VERSION=${VERSION} \
-    GOMOKU_BUILD_REVISION=${REVISION}
+    GOMOKU_BUILD_REVISION_FILE=/app/REVISION
 
 USER app
 
@@ -191,6 +220,9 @@ for name in ("threat", "alphabeta", "mcts"):
         kwargs["iterations"] = 200
     BRAINS[brain_type].brain_cls(**kwargs).get_move(board, stone)
 PY
+
+# After the slow step above, so that a new commit does not repeat it.
+COPY --from=revision /REVISION /app/REVISION
 
 EXPOSE 8000
 
