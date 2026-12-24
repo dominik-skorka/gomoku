@@ -13,15 +13,16 @@
 | `packages/gomoku-cli/` | CLI, match, benchmark and review tools |
 | `packages/gomoku-fastapi/` | HTTP API |
 | `packages/gomoku-fastapi/Dockerfile` | Image of the API, built and run by `dominik-skorka/gomoku-deploy` |
+| `CHANGELOG.md`, `scripts/version.sh` | News of each version; the version of the checkout |
 | `docs/` | Architecture, threats, API and project documentation |
 
 Before changes, read `README.md`, `docs/ARCHITECTURE.md`, applicable package docs, root `pyproject.toml`, `.python-version`, lockfiles and the relevant `.github/workflows/`.
 
 ### Releases
 
-Skills: `prepare-release`, `publish-release`. The parent issue is dominik-skorka/gomoku-deploy#3; nothing can be published until `ci.yml` has a job `release`.
+Skills: `prepare-release`, `publish-release`. The parent issue is dominik-skorka/gomoku-deploy#3. `release` waits only for the jobs of `ci.yml`: before accepting a release PR, look at the other workflows too.
 
-- Version: one for the whole workspace: `version` in the root `pyproject.toml` and in the four `packages/*/pyproject.toml`, and these packages in `uv.lock` (`uv lock`).
+- Version: one for the whole workspace: `version` in the root `pyproject.toml` and in the four `packages/*/pyproject.toml`, and these packages in `uv.lock` (`uv lock`, which writes 0.6.0-beta.1 as 0.6.0b1). `scripts/version.sh` prints it. CI rejects a change of it in any other PR.
 - First release: 0.6.0, because `gomoku-fastapi` already told 0.5.0 in saved games.
 - The highest matching row decides. Before 1.0.0 an incompatible change raises MINOR; Dominik decides on 1.0.0.
 
@@ -69,8 +70,7 @@ After a change of the API contract, also export it to `gomoku-web` (`scripts/exp
 
 | Workflow | Trigger | Runs |
 |---|---|---|
-| `ci.yml` | PR, push to `master`, manual | `test (3.14t)`, `test (3.14)`; `bench` job only on manual runs |
-| `image.yml` | PR, push to `master`, manual | `container images build`: the API image, also with the example plug-in, and the commit it names |
+| `ci.yml` | PR, push to `master`, manual | `test (3.14t)`, `test (3.14)`: on a PR also that only a release changes the version; `container images build`: the API image, also with the example plug-in, and the commit it names; `bench` only on manual runs; `release` (push to `master` only, after the tests and the images): publishes a merged `chore(release): vX.Y.Z`, skips other commits |
 | `perf.yml`, `review.yml` | PR touching engine, match, bench or review code (see `paths` in each file), manual | Speed benchmark, blunder review |
 | `match.yml` | `match` label on a PR, manual | Strength match (up to 300 min) |
 | `claude-security.yml` | `security-scan` label on a PR | Security scan of the PR (cost-bearing, needs approval) |

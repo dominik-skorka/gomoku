@@ -6,6 +6,15 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  # Cancel superseded runs of a PR. Every commit on master has its own group: in a
+  # shared one a waiting run, maybe of a release, would be cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -20,6 +29,13 @@ jobs:
       UV_PYTHON: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the version is compared with the one before
+      - name: Only a release changes the version
+        if: github.event_name == 'pull_request'
+        uses: dominik-skorka/gomoku-deploy/actions/component-release@ecc0b8efa7a37522853b65e764d28929131a3c9c # main
+        with:
+          mode: check
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -34,6 +50,39 @@ jobs:
       - name: Test
         run: uv run pytest -q
 
+  images:
+    name: container images build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: gomoku-api
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: packages/gomoku-fastapi/Dockerfile
+          push: false
+          load: true
+          tags: gomoku-api
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      # The same image with the example plug-in
+      # (docs/WRITING_A_BRAIN.md): the build fails if the plug-in does not
+      # install or load.  Reuses the layers above; only the plug-in layer
+      # and the runtime stage are rebuilt.
+      - name: gomoku-api with a plug-in
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: packages/gomoku-fastapi/Dockerfile
+          build-contexts: plugins=examples
+          build-args: PLUGINS=/plugins/greedy-brain
+          push: false
+          cache-from: type=gha,scope=api
+      # Read from the checkout, without the build argument.
+      - name: The server names its commit
+        run: scripts/check_image_revision.sh gomoku-api "$GITHUB_SHA"
+
   bench:
     # Opt-in: only on manual dispatch (benchmarks are slow and noisy on shared runners).
     if: github.event_name == 'workflow_dispatch'
@@ -43,3 +92,21 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --all-packages --frozen
       - run: uv run pytest -q -m bench
+
+  # Publishes the version of a merged `chore(release): vX.Y.Z`; does nothing
+  # for any other commit.  `bench` never runs on a push, so it is not awaited.
+  release:
+    name: release
+    needs: [test, images]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the version is compared with the one before
+          persist-credentials: false
+      - uses: dominik-skorka/gomoku-deploy/actions/component-release@ecc0b8efa7a37522853b65e764d28929131a3c9c # main
+        with:
+          mode: publish
