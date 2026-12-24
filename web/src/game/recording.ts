@@ -59,7 +59,10 @@ export function enginePlayer(level: Level, played: EngineMove["played"]): Record
 
 /** The same player to a reader: renaming a level does not make another one. */
 const samePlayer = (a: RecordedPlayer, b: RecordedPlayer) =>
-  a === b || JSON.stringify(recorded({ ...a, level: "" })) === JSON.stringify(recorded({ ...b, level: "" }));
+  a === b ||
+  // The CLIs' `keyboard` and this page's `human` are one.
+  (a.kind === "human" && b.kind === "human") ||
+  JSON.stringify(recorded({ ...a, level: "" })) === JSON.stringify(recorded({ ...b, level: "" }));
 
 function recorded({ kind, provider, level, levelId, server, settings, engine }: RecordedPlayer) {
   if (kind === "human") return { provider, settings };
@@ -170,7 +173,7 @@ function build(raw: unknown): EngineBuild | null {
   return { name, version, revision };
 }
 
-/** Far above any engine's; a file with more would block the page when it is saved again. */
+/** Far above any built-in engine's; more, as from a crafted file, could block the page when it is saved again. */
 const MAX_SETTINGS = 1000;
 const MAX_DEPTH = 10;
 
@@ -184,16 +187,18 @@ function count(v: unknown, depth = 0): number {
 function player(p: Json): RecordedPlayer {
   check(typeof p.provider === "string" && p.provider !== "");
   const all = p.settings ?? {};
-  check(isObject(all) && count(all) <= MAX_SETTINGS);
+  check(isObject(all));
   const { level, level_id: levelId, server, ...settings } = all;
+  // The game matters more than what describes its players: too much of that counts as not known.
+  const known = count(settings) <= MAX_SETTINGS;
   return {
     kind: HUMANS.includes(p.provider) ? "human" : "engine",
     provider: p.provider,
     ...(typeof level === "string" && { level }),
     ...(typeof levelId === "string" && { levelId }),
     ...(typeof server === "string" && { server }),
-    settings,
-    engine: build(p.engine),
+    settings: known ? settings : {},
+    engine: known ? build(p.engine) : null,
   };
 }
 

@@ -190,12 +190,12 @@ defence_policy = "constrained"
 
     def test_a_setting_of_a_plug_in_without_a_json_form_does_not_fail_the_move(self, client):
         class Table:
-            def __str__(self) -> str:
-                return "a table"
+            pass
 
         class Settings(BaseModel):
             model_config = ConfigDict(arbitrary_types_allowed=True)
             table: Table = Field(default_factory=Table)
+            key: bytes = b"\xff\xfe"
 
         class Plugin(RandomBrain):
             def __init__(self, **_settings: object) -> None:
@@ -203,7 +203,7 @@ defence_policy = "constrained"
 
         register_brain("plugin", Plugin, Settings)
         try:
-            assert self._played(client, "plugin")["settings"] == {"table": "a table"}
+            assert self._played(client, "plugin")["settings"] == {"table": "Table", "key": "__4="}
         finally:
             unregister_brain("plugin")
 

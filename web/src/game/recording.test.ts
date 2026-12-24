@@ -233,6 +233,28 @@ describe("who played", () => {
     }
   });
 
+  it.each([
+    ["nested too deep", JSON.parse("[".repeat(20) + "]".repeat(20))],
+    ["too many", Array(1000).fill(0)],
+  ])("loads a game whose settings are %s without them", (_, x) => {
+    const record = JSON.parse(toRecording(win));
+    record.players[1].settings.x = x;
+    const g = load(JSON.stringify(record));
+    expect(g.moves).toHaveLength(9);
+    expect(g.players.white).toMatchObject({ level: "Medium", settings: {}, engine: null });
+  });
+
+  it("takes the keyboard of the CLIs and the human of this page for one player", () => {
+    const record = JSON.parse(toRecording(unfinished));
+    record.players[0].provider = "keyboard";
+    const loaded = gameReducer(initialState(hve, 1, START, false), {
+      type: "load",
+      game: load(JSON.stringify(record)),
+    });
+    const s = gameReducer(loaded, { type: "playOn", black: human, white: medium, at: START });
+    expect(playersIn(move(s, [7, 3]))[0]).toEqual({ stone: 1, provider: "human", settings: {} });
+  });
+
   it("reads files saved before the players had an engine", () => {
     const record = JSON.parse(toRecording(win));
     record.players[1] = { stone: 2, provider: "alphabeta", settings: { depth: 2, ...at("Medium") } };
@@ -287,8 +309,6 @@ describe("files that cannot be loaded", () => {
     ["a colour twice", (r: any) => (r.players[1].stone = 1)],
     ["player without a name", (r: any) => (r.players[0].provider = 7)],
     ["settings not an object", (r: any) => (r.players[0].settings = "x")],
-    ["settings nested too deep", (r: any) => (r.players[1].settings.x = JSON.parse("[".repeat(20) + "]".repeat(20)))],
-    ["too many settings", (r: any) => (r.players[1].settings.x = Array(1000).fill(0))],
     ["earlier players not a list", (r: any) => (r.players[1].earlier = {})],
     ["an earlier player without a last move", (r: any) => (r.players[1].earlier = [{ provider: "x" }])],
     ["an earlier player without a name", (r: any) => (r.players[1].earlier = [{ until_move: 2 }])],

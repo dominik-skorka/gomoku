@@ -22,6 +22,7 @@ from gomoku_brain import (
     get_brain_from_settings,
     resolve_brain,
 )
+from pydantic_core import to_jsonable_python
 
 from gomoku_fastapi.server_only import pin_server_only, strip_server_only
 from gomoku_fastapi.sessions import SessionStore
@@ -203,7 +204,8 @@ def build_brain_with_settings(
     spec = BRAINS[brain_type]
     played = spec.settings_cls(**kwargs)
     # A plug-in's setting may have no JSON form; the move must not fail for it.
-    values = played.model_dump(mode="json", fallback=str)
+    # Its type's name, unlike str(), is the same with every move.
+    values = to_jsonable_python(played.model_dump(), bytes_mode="base64", fallback=lambda v: type(v).__name__)
     if isinstance(played, ThreatBrainSettings):
         values["fallback"] = played.fallback_settings().model_dump(mode="json")
     return spec.brain_cls(**kwargs), strip_server_only(spec.settings_cls, values)
