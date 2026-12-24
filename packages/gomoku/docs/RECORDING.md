@@ -135,7 +135,7 @@ Each recording is a JSON file with the following structure:
 ### Files saved by the website
 
 The website saves and loads the same format (see
-[docs/WEB_ARCHITECTURE.md](../../../docs/WEB_ARCHITECTURE.md)), so its files
+[WEB_ARCHITECTURE.md of gomoku-web](https://github.com/dominik-skorka/gomoku-web/blob/main/docs/WEB_ARCHITECTURE.md)), so its files
 work with `gomoku playback`. They differ from the CLI's in what they contain:
 
 - `players[].provider` is `human` (the CLI writes `keyboard`) or the engine's

@@ -1,7 +1,7 @@
 """The website writes the recording format of the CLI: its files load here.
 
-The files are the output of ``web/src/game/recording.ts``; the web tests
-fail when it changes (``web/src/game/recording.test.ts``).
+The files are copies of ``src/game/fixtures/web-*.json`` in gomoku-web, the
+output of ``src/game/recording.ts`` there; its tests fail when that changes.
 """
 
 from datetime import UTC, datetime
@@ -11,15 +11,15 @@ import pytest
 from gomoku.models import Stone
 from gomoku.recorder import load_record
 
-FIXTURES = Path(__file__).parents[3] / "web" / "src" / "game" / "fixtures"
+FIXTURES = Path(__file__).parent / "fixtures" / "web"
 
 
 @pytest.mark.parametrize(
     ("name", "board_size", "moves", "winner", "line"),
     [
-        ("web-win", 15, 9, Stone.BLACK, ["A8", "B8", "C8", "D8", "E8"]),
-        ("web-draw", 5, 25, None, None),
-        ("web-resigned", 15, 6, Stone.WHITE, None),
+        ("win", 15, 9, Stone.BLACK, ["A8", "B8", "C8", "D8", "E8"]),
+        ("draw", 5, 25, None, None),
+        ("resigned", 15, 6, Stone.WHITE, None),
     ],
 )
 def test_finished_game(name: str, board_size: int, moves: int, winner: Stone | None, line: list[str] | None):
@@ -36,7 +36,7 @@ def test_finished_game(name: str, board_size: int, moves: int, winner: Stone | N
 
 
 def test_unfinished_game():
-    record = load_record(FIXTURES / "web-unfinished.json")
+    record = load_record(FIXTURES / "unfinished.json")
     assert record.started_at == datetime(2026, 12, 23, 20, 5, 9, 120000, tzinfo=UTC)
     assert record.ended_at is None
     assert record.result is None
@@ -51,7 +51,7 @@ def test_unfinished_game():
 
 def test_game_played_on_by_other_players():
     """The keys that only the website writes (``engine``, ``earlier``) are ignored."""
-    record = load_record(FIXTURES / "web-played-on.json")
+    record = load_record(FIXTURES / "played-on.json")
     assert len(record.moves) == 8
     assert [p.provider for p in record.players] == ["threat", "human"]
     assert record.players[0].settings["depth"] == 5

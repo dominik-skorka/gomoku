@@ -1,5 +1,5 @@
 name: REST API / infrastructure
-description: HTTP API, containers, deployment, health checks, monitoring.
+description: HTTP API, container image, health checks, monitoring.
 labels: ["area:api"]
 body:
   - type: dropdown

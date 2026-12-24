@@ -54,10 +54,3 @@ docs
 
 # Test files don't need to be in the image
 **/tests
-
-# The web UI has its own image and build context (web/Dockerfile)
-web
-
-# Deployment files are mounted at run time, not built in
-deploy
-compose*.yaml

@@ -205,7 +205,7 @@ At each gate or handoff, report briefly in Polish: issue and PR links, state, ta
 
 - Default branch: `master`. Do not rename it.
 - Dominik's laptop: Ubuntu LTS, bash-compatible shell.
-- uv-managed Python workspace (build backend: hatchling) with a web frontend. Follow the versions and configuration pinned in the repository; do not upgrade tooling or lockfiles only because newer releases exist.
+- uv-managed Python workspace (build backend: hatchling). Follow the versions and configuration pinned in the repository; do not upgrade tooling or lockfiles only because newer releases exist.
 
 | Path | Responsibility |
 |---|---|
@@ -213,8 +213,7 @@ At each gate or handoff, report briefly in Polish: issue and PR links, state, ta
 | `packages/gomoku-brain/` | Search brains, evaluation, move generation, tactical solvers |
 | `packages/gomoku-cli/` | CLI, match, benchmark and review tools |
 | `packages/gomoku-fastapi/` | HTTP API |
-| `web/` | Old copy of the frontend, kept until sub-issue 4 of #265; it is developed in `dominik-skorka/gomoku-web`. Do not change it, except `openapi/v1.json` and `src/api/schema.d.ts`, which are regenerated when the API changes (CI checks them) and then copied to `gomoku-web` |
-| `compose.yaml`, `compose.dev.yaml`, `deploy/`, `docs/WEB_ARCHITECTURE.md` | Old copies, kept until sub-issue 4 of #265; they are developed in `dominik-skorka/gomoku-deploy` (the page's part of the document in `gomoku-web`). Do not change them |
+| `packages/gomoku-fastapi/Dockerfile` | Image of the API, built and run by `dominik-skorka/gomoku-deploy` |
 | `docs/` | Architecture, threats, API and project documentation |
 
 Before changes, read `README.md`, `docs/ARCHITECTURE.md`, applicable package docs, root `pyproject.toml`, `.python-version`, lockfiles and the relevant `.github/workflows/`.
@@ -263,36 +262,16 @@ UV_PYTHON=3.14t uv run pytest -q
 
 Repeat with `UV_PYTHON=3.14`. Results on another Python version are not equivalent. If CI commands change, follow CI.
 
-Web, API and containers (Node version from `web/package.json` and the Web workflow):
+Container builds use the existing Dockerfile and workflow build contexts, including the example plug-in build. If Docker, system packages or network are unavailable, report `NOT RUN` and rely on the GitHub Actions checks; do not attempt unapproved privileged installation.
 
-```bash
-# Repository root
-uv run python scripts/export_openapi.py --check
-
-# web/
-pnpm install --frozen-lockfile
-pnpm run gen:api
-git diff --exit-code -- src/api/schema.d.ts
-pnpm run check
-pnpm test
-pnpm run build
-pnpm exec playwright install --with-deps chromium
-pnpm run test:e2e
-```
-
-Container builds use the existing Dockerfiles and workflow build contexts, including the example plug-in build. If Docker, browsers, system packages or network are unavailable, report `NOT RUN` and rely on the GitHub Actions checks; do not attempt unapproved privileged installation.
-
-### Local tooling
-
-- Node and pnpm are not installed on Dominik's laptop. Run web tooling in the Playwright Docker image whose tag matches `@playwright/test` in `web/package.json` (`mcr.microsoft.com/playwright:v<version>-noble`), using the pnpm version from `packageManager`. Verify the exact command before recording it as evidence.
-- The web e2e tests already run in the required `web` check, in CI on the PR and after merge on `master`; a local rerun is not required when that check passed on the relevant revision.
+After a change of the API contract, also export it to `gomoku-web` (`scripts/export_openapi.py`) and open a PR there: the page is built from its copy. Check a change that matters to the website with `GOMOKU_CONTEXT` in `gomoku-deploy`.
 
 ### CI map
 
 | Workflow | Trigger | Runs |
 |---|---|---|
 | `ci.yml` | PR, push to `master`, manual | `test (3.14t)`, `test (3.14)`; `bench` job only on manual runs |
-| `web.yml` | PR, push to `master`, manual | `web (lint, types, tests, build)` including e2e, `OpenAPI document is current`, `container images build` |
+| `image.yml` | PR, push to `master`, manual | `container images build`: the API image, also with the example plug-in, and the commit it names |
 | `perf.yml`, `review.yml` | PR touching engine, match, bench or review code (see `paths` in each file), manual | Speed benchmark, blunder review |
 | `match.yml` | `match` label on a PR, manual | Strength match (up to 300 min) |
 | `claude-security.yml` | `security-scan` label on a PR | Security scan of the PR (cost-bearing, needs approval) |

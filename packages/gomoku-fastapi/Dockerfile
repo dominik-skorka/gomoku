@@ -14,7 +14,7 @@
 #
 # Build:   docker build -t gomoku-api -f packages/gomoku-fastapi/Dockerfile .
 # Run:     docker run --rm -p 8000:8000 gomoku-api
-# Compose: docker compose up   (from the repo root; see compose.yaml)
+# Website: gomoku-deploy builds and runs it with the page and the Rust server.
 #
 # Behind a TLS-intercepting proxy, pass its CA to every download step:
 #   docker build --secret id=extra_ca,src=/path/to/ca.pem ...
@@ -159,8 +159,8 @@ RUN useradd --uid 1000 --user-group --create-home --shell /bin/bash app
 COPY --from=builder /opt/python /opt/python
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 # Ship the repository's configuration so the API serves the same brains and
-# aliases as the CLI.  Mount another file over /app/gomoku.toml (see
-# compose.yaml) to change it without rebuilding.
+# aliases as the CLI.  Mount another file over /app/gomoku.toml to
+# change it without rebuilding.
 COPY --chown=app:app gomoku.toml /app/gomoku.toml
 
 WORKDIR /app
@@ -239,8 +239,9 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
 #   importing it would switch the GIL back on (see gomoku_fastapi.main.run).
 # * --proxy-headers: behind the edge proxy, X-Forwarded-For becomes the
 #   client address, so per-IP rate limits see real clients.  Trusted from
-#   any address (FORWARDED_ALLOW_IPS) because in compose.yaml the API is
-#   reachable through the proxy alone; compose.dev.yaml narrows it.
+#   any address (FORWARDED_ALLOW_IPS) because on the website the API is
+#   reachable through the proxy alone (gomoku-deploy); set it to 127.0.0.1
+#   where clients connect directly.
 ENV FORWARDED_ALLOW_IPS="*"
 CMD ["uvicorn", "gomoku_fastapi.main:app", "--host", "0.0.0.0", "--port", "8000", \
      "--http", "h11", "--proxy-headers", "--no-server-header"]
