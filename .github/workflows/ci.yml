@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 2 # the version is compared with the one before
       - name: Only a release changes the version
         if: github.event_name == 'pull_request'
-        uses: dominik-skorka/gomoku-deploy/actions/component-release@03870f00b91125f5689f51d3c2c1dacee3a30f59 # main
+        uses: dominik-skorka/gomoku-deploy/actions/component-release@ecc0b8efa7a37522853b65e764d28929131a3c9c # main
         with:
           mode: check
       - uses: astral-sh/setup-uv@v5
@@ -107,6 +107,6 @@ jobs:
         with:
           fetch-depth: 2 # the version is compared with the one before
           persist-credentials: false
-      - uses: dominik-skorka/gomoku-deploy/actions/component-release@03870f00b91125f5689f51d3c2c1dacee3a30f59 # main
+      - uses: dominik-skorka/gomoku-deploy/actions/component-release@ecc0b8efa7a37522853b65e764d28929131a3c9c # main
         with:
           mode: publish
