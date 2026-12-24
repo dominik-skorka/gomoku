@@ -1,5 +1,14 @@
 # gomoku-web
 
+> **Moved.** The page is now developed in
+> [gomoku-web](https://github.com/dominik-skorka/gomoku-web). Change it only
+> there. This copy stays until Compose has moved to its own repository, because
+> `compose.yaml` still builds the page from it
+> ([#265](https://github.com/dominik-skorka/gomoku/issues/265)).
+>
+> One exception: after a change of the API, regenerate `openapi/v1.json` and
+> `src/api/schema.d.ts` here, as described below, and copy both to `gomoku-web`.
+
 The browser game: React 19 + Vite 8 + TypeScript + Tailwind CSS 4. It keeps
 the game state itself and asks the API (`POST /api/v1/move`) for engine
 moves. Architecture and decisions: [docs/WEB_ARCHITECTURE.md](../docs/WEB_ARCHITECTURE.md).
