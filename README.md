@@ -541,6 +541,13 @@ and reports are public too: fix a CRITICAL or HIGH finding before merging
 the pull request that reports it.  A clean scan is not proof that there are
 no vulnerabilities.
 
+### Releases
+
+[CHANGELOG.md](CHANGELOG.md) says what changed in each version.  CI publishes a
+version as a tag and a [GitHub Release](https://github.com/dominik-skorka/gomoku/releases)
+when a pull request `chore(release): vX.Y.Z` is merged; no other pull request
+may change the version.
+
 ### Project layout
 
 ```
