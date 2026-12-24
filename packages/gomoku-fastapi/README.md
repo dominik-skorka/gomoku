@@ -18,18 +18,11 @@ curl http://127.0.0.1:8000/healthz
 ### Docker
 
 ```bash
-# From the repo root: the whole site (API + web UI + edge proxy),
-# http://localhost:8080, API under /api (docs at /api/docs).
-docker compose up --build
-
-# The API alone on http://localhost:8000 (docs at /docs):
-docker compose -f compose.yaml -f compose.dev.yaml up --build api
-
-# Or without Compose:
+# From the repo root; the API is on http://localhost:8000 (docs at /docs):
 docker build -t gomoku-api -f packages/gomoku-fastapi/Dockerfile .
 docker run --rm -p 8000:8000 gomoku-api
 
-# All [api] settings are configurable via env vars (see compose.yaml).
+# All [api] settings are configurable via env vars.
 docker run --rm -p 8000:8000 \
   -e GOMOKU_API__RATE_LIMIT_COMPUTE="60/minute" \
   -e LOGFIRE_TOKEN="$LOGFIRE_TOKEN" \
@@ -40,8 +33,8 @@ The image runs the project's free-threaded interpreter (CPython 3.14t,
 installed by uv) and `uvicorn` directly, bypassing the `gomoku-api`
 console script, which deliberately binds to localhost.  It uses the
 pure-Python `h11` HTTP parser (`httptools` would re-enable the GIL) and
-trusts `X-Forwarded-For`, because in `compose.yaml` only the edge proxy
-can reach it.  The built-in `HEALTHCHECK` polls `/healthz`; `docker ps`
+trusts `X-Forwarded-For`, because on the website only the edge proxy can
+reach it; set `FORWARDED_ALLOW_IPS=127.0.0.1` where clients connect directly.  The built-in `HEALTHCHECK` polls `/healthz`; `docker ps`
 shows the state.
 
 The image ships the repository's `gomoku.toml`, so the API serves the
@@ -67,7 +60,8 @@ report.  If not, it is a 422 whose `detail.fields` names every setting that is
 unknown here or has a value that is not allowed (`threats.own.fours` for a
 nested one).
 
-How the API fits into the website: [docs/WEB_ARCHITECTURE.md](../../docs/WEB_ARCHITECTURE.md).
+How the API fits into the website:
+[ARCHITECTURE.md of gomoku-deploy](https://github.com/dominik-skorka/gomoku-deploy/blob/main/docs/ARCHITECTURE.md).
 
 ### API examples
 

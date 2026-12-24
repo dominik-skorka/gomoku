@@ -50,19 +50,23 @@ uv run gomoku playback recordings/gomoku_20260405_143012.json
 
 ### Play in the browser
 
+The website has its own repositories: [gomoku-web](https://github.com/dominik-skorka/gomoku-web) is the page, and
+[gomoku-deploy](https://github.com/dominik-skorka/gomoku-deploy) runs it:
+
 ```bash
+git clone https://github.com/dominik-skorka/gomoku-deploy.git
+cd gomoku-deploy
 docker compose up --build
 ```
 
 Open <http://localhost:8080>.  The site runs two engine servers: this
 repository's and the Rust port,
-[gomoku-rs](https://github.com/dominik-skorka/gomoku-rs), which Docker builds
-from GitHub.  The button "Difficulty levels" chooses the engine of each level
-from either, so they can also play each other, and adds levels with names of
-your own.  A game can be saved to a file at any moment and loaded again, to go
-through it move by move or to play on if it is not over; the files are those
-of `gomoku play --record`, so `gomoku playback` reads them too.  See [docs/WEB_ARCHITECTURE.md](docs/WEB_ARCHITECTURE.md)
-for how the website is built and run.
+[gomoku-rs](https://github.com/dominik-skorka/gomoku-rs).  The button
+"Difficulty levels" chooses the engine of each level from either, so they can
+also play each other, and adds levels with names of your own.  A game can be
+saved to a file at any moment and loaded again, to go through it move by move
+or to play on if it is not over; the files are those of
+`gomoku play --record`, so `gomoku playback` reads them too.
 
 ![Gomoku in the browser — computer vs computer](assets/web_game.png)
 

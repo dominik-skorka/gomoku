@@ -1,0 +1,45 @@
+name: Image
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    name: container images build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: gomoku-api
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: packages/gomoku-fastapi/Dockerfile
+          push: false
+          load: true
+          tags: gomoku-api
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      # The same image with the example plug-in
+      # (docs/WRITING_A_BRAIN.md): the build fails if the plug-in does not
+      # install or load.  Reuses the layers above; only the plug-in layer
+      # and the runtime stage are rebuilt.
+      - name: gomoku-api with a plug-in
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: packages/gomoku-fastapi/Dockerfile
+          build-contexts: plugins=examples
+          build-args: PLUGINS=/plugins/greedy-brain
+          push: false
+          cache-from: type=gha,scope=api
+      # Read from the checkout, without the build argument.
+      - name: The server names its commit
+        run: scripts/check_image_revision.sh gomoku-api "$GITHUB_SHA"

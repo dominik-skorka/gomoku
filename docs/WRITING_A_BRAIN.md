@@ -300,17 +300,20 @@ the plug-in must be installed in the image.  The build arg
 spaces.  Local packages come from the `plugins` build context, mounted at
 `/plugins` during the build.
 
-With Docker Compose, two variables set them:
+[gomoku-deploy](https://github.com/dominik-skorka/gomoku-deploy) builds the image and runs the
+website.  In a checkout of it, two variables name the plug-ins:
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `GOMOKU_PLUGINS` | empty (no plug-ins) | Value of `PLUGINS` |
-| `GOMOKU_PLUGINS_DIR` | `./examples` | Host directory mounted at `/plugins` |
+| `GOMOKU_PLUGINS_DIR` | `./plugins` | Host directory mounted at `/plugins` |
 
-The example plug-in:
+The example plug-in, with a checkout of this repository beside it:
 
 ```bash
-GOMOKU_PLUGINS=/plugins/greedy-brain docker compose up --build
+GOMOKU_PLUGINS_DIR=../gomoku/examples \
+GOMOKU_PLUGINS=/plugins/greedy-brain \
+docker compose up --build
 ```
 
 Your own packages, kept in another directory:
@@ -331,7 +334,7 @@ GOMOKU_PLUGINS="git+https://github.com/you/repo.git@v1.0#subdirectory=brains/min
 GOMOKU_PLUGINS="https://example.com/my-brain-1.0.tar.gz" docker compose up --build
 ```
 
-Without Compose:
+The image without the website, from this repository:
 
 ```bash
 docker build --build-context plugins=examples \
@@ -452,7 +455,7 @@ No entry point is needed: `gomoku_brain` imports it directly.
   later revisions, the plug-in comes from your environment (the code you
   installed), not from the revision.
 - **The Docker image** contains the plug-ins it was built with.  After
-  changing a plug-in, rebuild the image (`docker compose up --build`).
+  changing a plug-in, rebuild the image.
 - **Brain names are global.**  Two plug-ins with the same brain name
   cannot both load; the second is skipped with a `PluginWarning`.  A
   strategy name registered twice is replaced silently by the later one
