@@ -280,7 +280,7 @@ async def think(
     search doesn't block the event loop.  The session lock is released
     *only after* the apply completes — concurrent ``think`` /
     ``submit_move`` calls on the same session are serialised, but
-    different sessions don't block each other.
+    different sessions only share the places for searches (:class:`SearchSlots`).
     """
     session = _lookup(store, game_id)
 
@@ -314,7 +314,4 @@ async def think(
                 diagnostics=diag if req.diagnostics else None,
             )
 
-    # Wait for this game's other searches first: a request that only waits must
-    # not take a place from other games.
-    async with session.thinking:
-        return await slots.run(_run_locked, request)
+    return await slots.run(_run_locked, request, turn=session.thinking)

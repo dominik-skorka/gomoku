@@ -135,6 +135,21 @@ def test_a_game_waiting_for_itself_takes_no_place(held, monkeypatch):
     anyio.run(run)
 
 
+def test_waiting_for_its_own_game_ends_with_429(held, monkeypatch):
+    async def run() -> None:
+        async with _client(monkeypatch, places=2, wait_s=0.1) as client, anyio.create_task_group() as group:
+            game = (await client.post("/v1/games", json={"board_size": 9, "black": {"brain": "random"}})).json()
+            think = f"/v1/games/{game['game_id']}/think"
+            group.start_soon(lambda: client.post(think, json={}))
+            await _until_running(held, 1)
+            refused = await client.post(think, json={})
+            assert refused.status_code == 429
+            assert refused.json()["detail"]["error"] == "server_busy"
+            held.go.set()
+
+    anyio.run(run)
+
+
 class FakeRequest:
     """As much of a request as :class:`SearchSlots` uses."""
 
@@ -179,19 +194,21 @@ def test_waiting_outlasts_a_search_that_ends_a_little_late():
     assert anyio.run(run) == 7
 
 
-def test_a_client_that_leaves_while_waiting_loses_its_turn():
+@pytest.mark.parametrize("places", [1, 2], ids=["for a place", "for its own game"])
+def test_a_client_that_leaves_while_waiting_loses_its_turn(places):
     async def run() -> None:
-        slots = _slots(limit_s=5)
+        slots = _slots(places, limit_s=5)
+        turn = anyio.Lock()
         go, running = threading.Event(), threading.Event()
         async with anyio.create_task_group() as group:
-            group.start_soon(slots.run, lambda: (running.set(), go.wait(10)), FakeRequest())
+            group.start_soon(slots.run, lambda: (running.set(), go.wait(10)), FakeRequest(), turn)
             while not running.is_set():
                 await anyio.sleep(0.005)
             with pytest.raises(HTTPException) as refused:
-                await slots.run(lambda: pytest.fail("searched"), FakeRequest(gone=True))
+                await slots.run(lambda: pytest.fail("searched"), FakeRequest(gone=True), turn)
             assert refused.value.status_code == 499
             go.set()
-        assert await slots.run(lambda: 7, FakeRequest()) == 7
+        assert await slots.run(lambda: 7, FakeRequest(), turn) == 7
 
     anyio.run(run)
 
