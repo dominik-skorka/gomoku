@@ -49,7 +49,7 @@ Gates:
 
 1. **Issue acceptance:** explicit approval before implementation. Approval to publish a draft issue is not approval to implement it.
 2. **Plan acceptance (M, L):** explicit approval of the plan before editing code. S tasks proceed after issue acceptance.
-3. **PR acceptance:** explicit approval of the reviewed PR before squash merge. Approval of the issue or plan is not approval of the PR. Material changes after approval require renewed acceptance.
+3. **PR acceptance:** explicit approval of the reviewed PR before squash merge. Approval of the issue or plan is not approval of the PR. Material changes after approval require renewed acceptance. Exception (not for release PRs): updating the branch by merging the default branch keeps the acceptance when the merge needed no conflict resolution, the PR's diff against the default branch is unchanged (compare both diffs) and all required checks pass on the new head. Record both SHAs in the PR.
 
 When a sub-issue of an accepted parent is Done and the next sub-issue in the accepted order is still a draft, write its full template right away and ask for acceptance. Drafting is not a gate.
 
@@ -64,7 +64,7 @@ Dominik is the Owner (product owner and tech lead): accountable in every RACI ro
 - He receives: at each gate a short report in Polish (section 8); for a decision, options in a table with a recommendation and one closing question that can be answered briefly; evidence recorded in GitHub.
 - Parallel work: there is no limit on issues In Progress. Each accepted issue has its own branch and PR; parallel issues use separate sessions or worktrees. Before starting, check open PRs and issues In Progress for dependencies and overlapping files; if they overlap, say so and agree the order with Dominik. A merge changes the head of other open PRs that must be up to date, so ask for PR acceptance one at a time, in merge order.
 - Issue status is recorded as issue comments starting with `Status:` (`In Progress`, `Paused`, `Integrated`, `Done`); Draft, Ready, In Review and Accepted are not written this way. An issue is In Progress when it is open and either its latest `Status:` comment is `In Progress`, or it has an open PR referencing it and its latest `Status:` comment is not `Paused`. Only Dominik decides `Paused` (an agent writes the comment on his instruction); resuming needs a new `Status: In Progress`.
-- Agents never treat silence as consent, never carry an approval over to another gate or to a newer PR head, and move decisions made in chat into the issue.
+- Agents never treat silence as consent, never carry an approval over to another gate or to a newer PR head (except the base update in gate 3), and move decisions made in chat into the issue.
 
 ### Roles and skills
 
@@ -140,12 +140,14 @@ Status vocabulary: Draft, Ready, In Progress, Paused (set by Dominik), In Review
 - Commits and PR title follow Conventional Commits: `<type>(<optional-scope>): <imperative description>`. Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`, `build`, `perf`.
 - Before editing, inspect `git status`, the current branch, upstream and recent changes. Preserve Dominik's and other agents' work. Never use destructive reset, force push or branch deletion to resolve an unexpected state.
 - Open a Draft PR while verification or review is pending. Include the issue link, scope, approach, risks, evidence, documentation and open blockers. Use `Closes #<number>`; for a ticket split over several PRs use `Refs #<number>` and `Closes #<number>` only in the last one.
-- Merge only the accepted head revision, with all required checks passing and no unresolved blocking findings. Squash merge, verify the merge commit, confirm the task branch was deleted. Auto-merge is not a substitute for acceptance.
+- Merge only the accepted head revision (or its base update under section 2, gate 3), with all required checks passing and no unresolved blocking findings. Squash merge, verify the merge commit, confirm the task branch was deleted. Auto-merge is not a substitute for acceptance.
 - Releases are tagged `vMAJOR.MINOR.PATCH`, pre-releases with the suffix `-beta.N` or `-rc.N`. A release PR (`chore(release): vX.Y.Z`, branch `chore/release-X.Y.Z`) needs no issue. It contains only what `prepare-release` or `compose-release` lists; any other change needs its own issue and PR first. No other PR changes the project's version, except to set a `-dev` version where the Project part says so, or to revert a release PR whose version was not published. Dominik's acceptance of its head revision is also the consent to publish that version, not to deploy it. CI creates the tag; published tags are never moved, deleted or reused.
 
 ### Default branch protection
 
 Expected settings: PR required with 0 required approvals (the author cannot approve their own PR); required status checks with "Require branches to be up to date before merging" once CI exists; force push and deletion blocked; no bypass actors. Verify the live settings; report differences to Dominik instead of working around them.
+
+When a task creates a repository or adds CI to it, give Dominik one list of the settings only he can change (squash only, branch deletion, ruleset with the required checks by name, release immutability, package visibility), and verify them afterwards.
 
 ### Optional integration branch
 
