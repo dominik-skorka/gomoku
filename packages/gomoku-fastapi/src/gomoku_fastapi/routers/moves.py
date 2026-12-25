@@ -9,7 +9,8 @@ chosen move.  When ``diagnostics: true`` the server also activates the
 captured record alongside the move.
 """
 
-import anyio
+from functools import partial
+
 from fastapi import APIRouter, HTTPException, Request, status
 from gomoku.board import Board
 from gomoku.diagnostics import (
@@ -21,7 +22,7 @@ from gomoku.interfaces import Player
 from gomoku.models import Move, Stone
 
 from gomoku_fastapi.build import engine_info
-from gomoku_fastapi.deps import SettingsDep, build_brain_with_settings
+from gomoku_fastapi.deps import SearchSlotsDep, SettingsDep, build_brain_with_settings
 from gomoku_fastapi.limits import compute_shared_limit
 from gomoku_fastapi.schemas import MoveRequest, MoveResponse
 
@@ -68,14 +69,14 @@ def _run_brain_with_diagnostics(
     responses={
         404: {"description": "Unknown brain name."},
         422: {"description": "Invalid request payload (bad side, no candidates, etc.)."},
-        429: {"description": "Per-IP rate limit exceeded."},
+        429: {"description": "Per-IP rate limit exceeded, or too many searches are running."},
     },
 )
 @compute_shared_limit
-async def post_move(request: Request, req: MoveRequest, settings: SettingsDep) -> MoveResponse:
+async def post_move(request: Request, req: MoveRequest, settings: SettingsDep, slots: SearchSlotsDep) -> MoveResponse:
     """Resolve the brain, run ``get_move``, return the move (and optional diagnostics).
 
-    The brain runs in a worker thread via :func:`anyio.to_thread.run_sync`
+    The brain runs in a worker thread (:class:`~gomoku_fastapi.searches.SearchSlots`)
     so that a several-second search doesn't block the event loop and
     starve other concurrent requests.  Diagnostics ``ContextVar``s
     propagate through correctly because anyio copies the task context
@@ -101,7 +102,6 @@ async def post_move(request: Request, req: MoveRequest, settings: SettingsDep) -
         )
 
     brain, played = build_brain_with_settings(req.brain, req.brain_overrides, settings)
-    move, diag = await anyio.to_thread.run_sync(
-        _run_brain_with_diagnostics, brain, req.board, req.side_to_move, req.diagnostics
-    )
+    search = partial(_run_brain_with_diagnostics, brain, req.board, req.side_to_move, req.diagnostics)
+    move, diag = await slots.run(search)
     return MoveResponse(move=move, brain=brain.name, diagnostics=diag, settings=played, engine=engine_info())

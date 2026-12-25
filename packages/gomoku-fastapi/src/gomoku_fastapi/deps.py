@@ -14,9 +14,9 @@ and :func:`reset_session_store`.
 
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from gomoku.interfaces import Player
-from gomoku.settings import GomokuSettings, ThreatBrainSettings
+from gomoku.settings import AlphaBetaBrainSettings, GomokuSettings, ThreatBrainSettings
 from gomoku_brain import (
     BRAINS,
     get_brain_from_settings,
@@ -25,6 +25,7 @@ from gomoku_brain import (
 from pydantic import ValidationError
 from pydantic_core import to_jsonable_python
 
+from gomoku_fastapi.searches import SearchSlots
 from gomoku_fastapi.server_only import pin_server_only, strip_server_only
 from gomoku_fastapi.sessions import SessionStore
 
@@ -61,8 +62,14 @@ def reset_session_store() -> None:
     _session_store = None
 
 
+def get_search_slots(request: Request) -> SearchSlots:
+    """The places for searches of the app that answers *request*."""
+    return request.app.state.search_slots
+
+
 SettingsDep = Annotated[GomokuSettings, Depends(get_settings)]
 SessionStoreDep = Annotated[SessionStore, Depends(get_session_store)]
+SearchSlotsDep = Annotated[SearchSlots, Depends(get_search_slots)]
 
 
 class OverridesRefused(HTTPException):
@@ -86,7 +93,7 @@ def _fields_of(exc: ValueError) -> list[str]:
 def _cap_time_budget(brain_type: str, kwargs: dict[str, Any], cap: float) -> dict[str, Any]:
     """Clamp the search time budget in *kwargs* to *cap* seconds (``cap > 0``).
 
-    ``time_limit_s == 0`` means "unlimited" for alpha-beta, threat and MCTS, so it is
+    ``time_limit_s == 0`` means "unlimited" for every brain that has it, so it is
     replaced by the cap rather than min()-ed.  The threat brain carries
     its alpha-beta tuning under ``fallback``; when none is configured an
     entry holding only the cap is added (the fallback keeps the
@@ -97,7 +104,7 @@ def _cap_time_budget(brain_type: str, kwargs: dict[str, Any], cap: float) -> dic
     def capped(limit: float) -> float:
         return min(limit, cap) if limit > 0 else cap
 
-    if brain_type in ("alphabeta", "mcts", "threat"):
+    if "time_limit_s" in BRAINS[brain_type].settings_cls.model_fields:
         kwargs["time_limit_s"] = capped(kwargs.get("time_limit_s", 0.0))
     if brain_type == "threat":
         fallback = dict(kwargs.get("fallback") or {})
@@ -108,6 +115,21 @@ def _cap_time_budget(brain_type: str, kwargs: dict[str, Any], cap: float) -> dic
             # enforced at runtime by the enclosing move budget.
             kwargs["pns_time_s"] = min(kwargs["pns_time_s"], max(0.1, cap))
     return kwargs
+
+
+def _cap_probe_threads(requested: dict[str, Any], resolved: dict[str, Any]) -> None:
+    """Keep ``probe_threads`` in *requested* at most at the server's own value.
+
+    A search takes one place among those that run at once
+    (:mod:`gomoku_fastapi.searches`); with threads of the client's choice it
+    could still use every core.  Changes *requested*, the threat brain's
+    ``fallback`` included.
+    """
+    if "probe_threads" in requested:
+        requested["probe_threads"] = min(requested["probe_threads"], resolved["probe_threads"])
+    if isinstance(requested.get("fallback"), dict):
+        own = resolved.get("fallback") or AlphaBetaBrainSettings().model_dump()
+        _cap_probe_threads(requested["fallback"], own)
 
 
 def effective_brain_settings(name: str, settings: GomokuSettings) -> tuple[str, dict[str, Any]]:
@@ -214,6 +236,7 @@ def played_settings(
         if rejected:
             message = f"server-only settings cannot be overridden: {', '.join(rejected)}"
             raise OverridesRefused(message, rejected, server_only=rejected)
+        _cap_probe_threads(requested, resolved)
         kwargs = requested
 
     cap = settings.api.max_time_limit_s
@@ -234,6 +257,7 @@ def played_settings(
 
 __all__ = [
     "OverridesRefused",
+    "SearchSlotsDep",
     "SessionStoreDep",
     "SettingsDep",
     "build_brain",
@@ -241,6 +265,7 @@ __all__ = [
     "effective_brain_settings",
     # Re-exported for convenience so endpoint code only imports from one place.
     "get_brain_from_settings",
+    "get_search_slots",
     "get_session_store",
     "get_settings",
     "played_settings",

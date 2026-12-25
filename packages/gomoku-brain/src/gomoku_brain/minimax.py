@@ -1,5 +1,6 @@
 """Minimax brain — classic minimax search."""
 
+import time
 from typing import Any, override
 
 from gomoku.board import Board
@@ -11,6 +12,7 @@ from gomoku.strategies import get_evaluator, get_move_generator
 from gomoku_brain.base import Brain
 from gomoku_brain.brain_base import BrainSession
 from gomoku_brain.candidates import _RADIUS
+from gomoku_brain.search_budget import SearchBudget, deepen
 
 
 class MinimaxBrain(Brain[MinimaxBrainSettings], name="minimax"):
@@ -24,7 +26,10 @@ class MinimaxBrain(Brain[MinimaxBrainSettings], name="minimax"):
 
     @override
     def choose_move(self, board: Board, stone: Stone, session: BrainSession) -> Move:
-        _, best_move = self._minimax(board, self.settings.depth, stone, stone)
+        budget = SearchBudget.start(self.settings.time_limit_s, time.monotonic)
+        _, best_move = deepen(
+            lambda depth, b: self._minimax(board, depth, stone, stone, b), self.settings.depth, budget
+        )
         assert best_move is not None
         return best_move
 
@@ -34,7 +39,9 @@ class MinimaxBrain(Brain[MinimaxBrainSettings], name="minimax"):
         depth: int,
         current: Stone,
         maximizing_stone: Stone,
+        budget: SearchBudget,
     ) -> tuple[float, Move | None]:
+        budget.checkpoint()
         candidates = self._candidates(board, current)
         if not candidates:
             return 0.0, None
@@ -55,7 +62,7 @@ class MinimaxBrain(Brain[MinimaxBrainSettings], name="minimax"):
             if depth <= 1:
                 score = self._evaluate(new_board, maximizing_stone)
             else:
-                score, _ = self._minimax(new_board, depth - 1, current.opponent(), maximizing_stone)
+                score, _ = self._minimax(new_board, depth - 1, current.opponent(), maximizing_stone, budget)
 
             if is_maximizing:
                 if score > best_score:

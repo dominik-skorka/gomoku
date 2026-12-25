@@ -437,6 +437,12 @@ See [THREAT_BRAIN.md](../packages/gomoku-brain/docs/THREAT_BRAIN.md),
 [MCTS_BRAIN.md](../packages/gomoku-brain/docs/MCTS_BRAIN.md) for
 in-depth documentation of the three heaviest brains.
 
+Every brain that searches has `time_limit_s` (0: no limit).  `minimax` and
+`negamax` then search depth 1, 2, 3 and so on (`search_budget.deepen`) and
+play the move of the last depth they finished; without a limit they search
+`depth` at once.  The API caps the setting of every brain that has it, so a
+new brain needs one too, or a request could keep a core busy without end.
+
 ### Module split & import graph
 
 `alphabeta.py` and `threat.py` were each split along behavioural seams
@@ -623,7 +629,7 @@ enabled = false
 directory = "recordings"
 top_candidates = 10
 
-[api]                           # HTTP API: CORS, rate limits, logfire
+[api]                           # HTTP API: CORS, rate limits, searches, logfire
 rate_limit_compute = "30/minute"
 ```
 

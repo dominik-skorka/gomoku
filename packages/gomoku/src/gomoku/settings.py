@@ -83,6 +83,12 @@ _PROBE_THREADS_DOC = (
 )
 
 
+_TIME_LIMIT_DOC = (
+    "Seconds for one move.  The brain then searches depth 1, 2, 3 and so on up to ``depth`` and "
+    "plays the move of the last depth it finished.  Zero searches ``depth`` at once, however long it takes."
+)
+
+
 type EvaluatorName = Annotated[str, AfterValidator(check_evaluator)]
 """A name registered in :data:`gomoku.strategies.EVALUATORS`."""
 
@@ -155,6 +161,7 @@ class MinimaxBrainSettings(BaseBrainSettings):
     depth: int = Field(default=3, ge=1, le=10)
     evaluator: EvaluatorName = _evaluator_field()
     move_generator: MoveGeneratorName = _move_generator_field()
+    time_limit_s: float = Field(default=0.0, ge=0.0, le=600.0, description=_TIME_LIMIT_DOC)
 
 
 class NegamaxBrainSettings(BaseBrainSettings):
@@ -163,6 +170,7 @@ class NegamaxBrainSettings(BaseBrainSettings):
     depth: int = Field(default=3, ge=1, le=10)
     evaluator: EvaluatorName = _evaluator_field()
     move_generator: MoveGeneratorName = _move_generator_field()
+    time_limit_s: float = Field(default=0.0, ge=0.0, le=600.0, description=_TIME_LIMIT_DOC)
 
 
 DefencePolicy = Literal["baseline", "adaptive", "constrained", "fixed"]
@@ -425,10 +433,19 @@ class ApiSettings(BaseModel):
         le=600.0,
         description=(
             "Upper bound, in seconds, on the wall-clock search budget of a single "
-            "API request. Applied to time_limit_s of AlphaBeta, Threat and MCTS "
+            "API request. Applied to time_limit_s of every brain that has it "
             "(an unlimited 0 becomes this value). Threat stages and fallback "
             "share the remaining time. Brain overrides cannot "
             "exceed it.  ``0`` disables the cap.  The CLI is unaffected."
+        ),
+    )
+    max_parallel_searches: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "Searches that run at once.  ``0``: one per core of the machine.  Set it where a "
+            "container may use fewer cores than the machine has.  A request waits up to "
+            "``max_time_limit_s`` for its turn and is then answered with 429."
         ),
     )
     logfire_send: bool = Field(

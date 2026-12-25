@@ -30,6 +30,7 @@ from gomoku_fastapi import api_v1, limits, observability
 from gomoku_fastapi.build import package_version
 from gomoku_fastapi.deps import get_session_store, get_settings
 from gomoku_fastapi.routers import health, versions
+from gomoku_fastapi.searches import SearchSlots
 from gomoku_fastapi.versioning import EXPOSED_HEADERS, VERSIONS, ApiVersion, VersionHeadersMiddleware
 
 if TYPE_CHECKING:
@@ -134,6 +135,8 @@ def create_app() -> FastAPI:
         ),
         lifespan=_lifespan,
     )
+
+    app.state.search_slots = SearchSlots(settings.api)
 
     # Order matters: FastAPI/Starlette runs middleware in *reverse*
     # add order on the request path — the LAST added runs FIRST.  We

@@ -240,6 +240,9 @@ the URL version.
 | Request correlation | `X-Request-ID` middleware — echoes the client's ID or mints a UUID, and exposes it via `gomoku_fastapi.observability.get_request_id()` for downstream code (incl. work dispatched to anyio threads). |
 | CORS | Opt-in via `settings.api.cors_origins`.  Empty list = no middleware mounted (server-to-server only). |
 | Rate limiting | [slowapi](https://github.com/laurentS/slowapi), in-memory backend.  Two tiers: a default per-IP limit on every endpoint and a tighter shared bucket on the compute-heavy `/v1/move` + `/v1/games/{id}/think`.  Set the limit strings to `""` to disable a tier. |
+| Search time | `max_time_limit_s` bounds every search, whatever brain and `brain_overrides` a request names: it caps `time_limit_s`, which every built-in brain that searches has.  A brain from a plug-in is bounded only if it has that setting and keeps to it. |
+| Searches at once | At most `max_parallel_searches` (`0`: one per core) for `/v1/move` and `/v1/games/{id}/think` together.  A request waits up to `max_time_limit_s` for its turn, then gets a 429 `server_busy` with `Retry-After`.  `0` counts the cores of the machine: set the number yourself where a container may use fewer (`docker run --cpus`, limits of a host). |
+| Threads of a search | `probe_threads` in `brain_overrides` is cut to the server's own value (1 in `gomoku.toml`), because every search has one place. |
 | Graceful shutdown | FastAPI lifespan handler clears the session store on shutdown so a restart doesn't carry stale state forward. |
 
 Configure via `[api]` in `gomoku.toml`:
@@ -249,6 +252,8 @@ Configure via `[api]` in `gomoku.toml`:
 cors_origins = ["http://localhost:5173"]
 rate_limit_default = "120/minute"
 rate_limit_compute = "30/minute"
+max_time_limit_s = 10
+max_parallel_searches = 0   # one per core
 logfire_send = false
 logfire_console = true
 ```
