@@ -71,7 +71,7 @@ After a change of the API contract, also export it to `gomoku-web` (`scripts/exp
 
 | Workflow | Trigger | Runs |
 |---|---|---|
-| `ci.yml` | PR, push to `master`, manual | `test (3.14t)`, `test (3.14)`: on a PR also that only a release changes the version; `container images build`: the API image, also with the example plug-in, and the commit it names; `bench` only on manual runs; on a push to `master` only, after the others: `publish-image` publishes the checked image as `ghcr.io/dominik-skorka/gomoku-api:sha-<commit>`, `release` publishes a merged `chore(release): vX.Y.Z` and skips other commits |
+| `ci.yml` | PR, push to `master`, manual | `test (3.14t)`, `test (3.14)`: on a PR also that only a release changes the version; `container images build`: the API image, also with the example plug-in, the commit it names, and that its first moves compile nothing; `bench` only on manual runs; on a push to `master` only, after the others: `publish-image` publishes the checked image as `ghcr.io/dominik-skorka/gomoku-api:sha-<commit>`, `release` publishes a merged `chore(release): vX.Y.Z` and skips other commits |
 | `perf.yml`, `review.yml` | PR touching engine, match, bench or review code (see `paths` in each file), manual | Speed benchmark, blunder review |
 | `match.yml` | `match` label on a PR, manual | Strength match (up to 300 min) |
 | `claude-security.yml` | `security-scan` label on a PR | Security scan of the PR (cost-bearing, needs approval) |

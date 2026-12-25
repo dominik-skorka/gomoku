@@ -170,10 +170,16 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     GOMOKU_BUILD_VERSION=${VERSION} \
     GOMOKU_BUILD_REVISION_FILE=/app/REVISION
 
+# Numba uses a compiled kernel only on the CPU (name and features) it was
+# compiled for, and this image runs on other machines than the one that builds
+# it.  So the build and the server both compile for any CPU of the platform.
+ENV NUMBA_CPU_NAME=generic \
+    NUMBA_CPU_FEATURES=""
+
 USER app
 
 # Compile the Numba kernels at build time instead of on the first request
-# (about 5 s otherwise, paid again by every new container).  Running each
+# (about 8 s otherwise, paid again by every new container).  Running each
 # brain once under the shipped config exercises the kernels the API uses,
 # and Numba caches them next to the installed sources.
 #
@@ -181,8 +187,7 @@ USER app
 # file's current one, and image layers keep timestamps only to whole
 # seconds, so the sources' sub-second timestamps are dropped *before*
 # compiling; otherwise the finished image would invalidate every entry.
-# On a CPU that differs from the build machine's, Numba recompiles on
-# first use, as it would without this step.
+# scripts/check_image_kernels.sh checks that a server compiles nothing.
 RUN python - <<'PY'
 import os
 import sysconfig
