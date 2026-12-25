@@ -445,7 +445,7 @@ class ApiSettings(BaseModel):
         description=(
             "Searches that run at once.  ``0``: one per core of the machine.  Set it where a "
             "container may use fewer cores than the machine has.  A request waits up to "
-            "``max_time_limit_s`` for its turn and is then answered with 429."
+            "``max_time_limit_s`` and one second for its turn and is then answered with 429."
         ),
     )
     logfire_send: bool = Field(

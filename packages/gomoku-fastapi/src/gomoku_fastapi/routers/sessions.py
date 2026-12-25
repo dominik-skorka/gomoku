@@ -314,4 +314,7 @@ async def think(
                 diagnostics=diag if req.diagnostics else None,
             )
 
-    return await slots.run(_run_locked)
+    # Wait for this game's other searches first: a request that only waits must
+    # not take a place from other games.
+    async with session.thinking:
+        return await slots.run(_run_locked, request)

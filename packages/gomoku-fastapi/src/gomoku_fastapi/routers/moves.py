@@ -103,5 +103,5 @@ async def post_move(request: Request, req: MoveRequest, settings: SettingsDep, s
 
     brain, played = build_brain_with_settings(req.brain, req.brain_overrides, settings)
     search = partial(_run_brain_with_diagnostics, brain, req.board, req.side_to_move, req.diagnostics)
-    move, diag = await slots.run(search)
+    move, diag = await slots.run(search, request)
     return MoveResponse(move=move, brain=brain.name, diagnostics=diag, settings=played, engine=engine_info())

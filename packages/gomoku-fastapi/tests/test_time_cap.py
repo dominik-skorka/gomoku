@@ -55,6 +55,10 @@ class TestCapTimeBudget:
         for name in built_in - {"random"}:
             assert _cap_time_budget(name, {}, 5.0)["time_limit_s"] == 5.0, name
 
+    @pytest.mark.parametrize("limit", [None, 0, 0.0])
+    def test_no_limit_in_any_form_gets_cap(self, limit):
+        assert _cap_time_budget("minimax", {"time_limit_s": limit}, 5.0)["time_limit_s"] == 5.0
+
     def test_input_not_mutated(self):
         kwargs = {"time_limit_s": 0.0}
         _cap_time_budget("alphabeta", kwargs, 5.0)
@@ -200,5 +204,7 @@ class TestMoveEndsInTime:
         start = time.monotonic()
         reply = client.post("/v1/move", json=body)
         assert reply.status_code == 200
-        assert time.monotonic() - start < 1.2
+        # Without a limit it takes minutes.  Generous, because the machine may
+        # be busy or compile kernels; test_deepen.py checks the exact stop.
+        assert time.monotonic() - start < 10
         assert reply.json()["settings"]["time_limit_s"] == 0.2

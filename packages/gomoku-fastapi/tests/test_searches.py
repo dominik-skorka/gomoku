@@ -2,10 +2,13 @@
 
 import os
 import threading
+import time
 
 import anyio
+import anyio.to_thread
 import httpx2 as httpx
 import pytest
+from fastapi import HTTPException
 from gomoku.board import Board
 from gomoku.models import Move
 from gomoku.settings import ApiSettings
@@ -118,15 +121,118 @@ def test_games_share_the_places(held, monkeypatch):
     anyio.run(run)
 
 
-def test_a_search_that_fails_gives_its_place_back():
-    slots = SearchSlots(ApiSettings(max_parallel_searches=1, max_time_limit_s=0.1))
+def test_a_game_waiting_for_itself_takes_no_place(held, monkeypatch):
+    async def run() -> None:
+        async with _client(monkeypatch, places=2, wait_s=10) as client, anyio.create_task_group() as group:
+            game = (await client.post("/v1/games", json={"board_size": 9, "black": {"brain": "random"}})).json()
+            for _ in range(3):
+                group.start_soon(lambda: client.post(f"/v1/games/{game['game_id']}/think", json={}))
+            await _until_running(held, 1)
+            group.start_soon(lambda: client.post("/v1/move", json=MOVE))
+            await _until_running(held, 2)
+            held.go.set()
 
+    anyio.run(run)
+
+
+class FakeRequest:
+    """As much of a request as :class:`SearchSlots` uses."""
+
+    def __init__(self, gone: bool = False) -> None:
+        self.gone = gone
+
+    async def receive(self) -> dict[str, str]:
+        if not self.gone:
+            await anyio.sleep_forever()
+        return {"type": "http.disconnect"}
+
+
+def _slots(places: int = 1, limit_s: float = 0.1) -> SearchSlots:
+    return SearchSlots(ApiSettings(max_parallel_searches=places, max_time_limit_s=limit_s))
+
+
+def test_a_search_that_fails_gives_its_place_back():
     async def run() -> int:
+        slots = _slots()
         with pytest.raises(ZeroDivisionError):
-            await slots.run(lambda: 1 // 0)
-        return await slots.run(lambda: 7)
+            await slots.run(lambda: 1 // 0, FakeRequest())
+        return await slots.run(lambda: 7, FakeRequest())
 
     assert anyio.run(run) == 7
+
+
+def test_waiting_outlasts_a_search_that_ends_a_little_late():
+    async def run() -> int:
+        slots = _slots(limit_s=0.1)
+        started = threading.Event()
+
+        def late() -> None:
+            started.set()
+            time.sleep(0.3)
+
+        async with anyio.create_task_group() as group:
+            group.start_soon(slots.run, late, FakeRequest())
+            while not started.is_set():
+                await anyio.sleep(0.005)
+            return await slots.run(lambda: 7, FakeRequest())
+
+    assert anyio.run(run) == 7
+
+
+def test_a_client_that_leaves_while_waiting_loses_its_turn():
+    async def run() -> None:
+        slots = _slots(limit_s=5)
+        go, running = threading.Event(), threading.Event()
+        async with anyio.create_task_group() as group:
+            group.start_soon(slots.run, lambda: (running.set(), go.wait(10)), FakeRequest())
+            while not running.is_set():
+                await anyio.sleep(0.005)
+            with pytest.raises(HTTPException) as refused:
+                await slots.run(lambda: pytest.fail("searched"), FakeRequest(gone=True))
+            assert refused.value.status_code == 499
+            go.set()
+        assert await slots.run(lambda: 7, FakeRequest()) == 7
+
+    anyio.run(run)
+
+
+def test_a_cancelled_request_keeps_its_place_until_the_search_ends():
+    async def run() -> None:
+        slots = _slots()
+        go, running = threading.Event(), threading.Event()
+        ended: list[bool] = []
+
+        def search() -> None:
+            running.set()
+            go.wait(10)
+            ended.append(True)
+
+        async with anyio.create_task_group() as group:
+            scope = anyio.CancelScope()
+
+            async def cancelled() -> None:
+                with scope:
+                    await slots.run(search, FakeRequest())
+
+            group.start_soon(cancelled)
+            while not running.is_set():
+                await anyio.sleep(0.005)
+            scope.cancel()
+            group.start_soon(anyio.to_thread.run_sync, lambda: (time.sleep(0.1), go.set()))
+            assert await slots.run(lambda: list(ended), FakeRequest()) == [True]
+
+    anyio.run(run)
+
+
+def test_more_places_than_anyio_has_threads(held, monkeypatch):
+    async def run() -> None:
+        async with _client(monkeypatch, places=45, wait_s=10) as client, anyio.create_task_group() as group:
+            for _ in range(45):
+                group.start_soon(lambda: client.post("/v1/move", json=MOVE))
+            await _until_running(held, 45)
+            held.go.set()
+
+    anyio.run(run)
 
 
 def test_one_place_per_core_unless_set(monkeypatch):

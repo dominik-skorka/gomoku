@@ -101,8 +101,8 @@ def _cap_time_budget(brain_type: str, kwargs: dict[str, Any], cap: float) -> dic
     """
     kwargs = dict(kwargs)
 
-    def capped(limit: float) -> float:
-        return min(limit, cap) if limit > 0 else cap
+    def capped(limit: float | None) -> float:
+        return min(limit, cap) if limit else cap
 
     if "time_limit_s" in BRAINS[brain_type].settings_cls.model_fields:
         kwargs["time_limit_s"] = capped(kwargs.get("time_limit_s", 0.0))
