@@ -4,15 +4,18 @@ What changes for users of the engines, the CLI and the REST API, newest version 
 
 ## 0.7.0 - 2026-12-25
 
-Changes of the REST API that a client may notice:
+Engines play differently in the REST API:
 
-- `minimax` and `negamax` now end near the server's `max_time_limit_s` (10 seconds by default), as the other engines did before. They play the move of the last depth they finished, so with a large depth it may be a weaker move than in 0.6.0 ([#289](https://github.com/dominik-skorka/gomoku/pull/289)).
-- A server works on one search per core of the machine at once; `[api] max_parallel_searches` sets another number. A further request waits up to the time limit and one second, and is then answered with status 429, `server_busy` and `Retry-After`. Set the number yourself where a container may use fewer cores than the machine has ([#289](https://github.com/dominik-skorka/gomoku/pull/289)).
+- `minimax` and `negamax` now end near the server's `max_time_limit_s` (10 seconds by default), as the other engines did before. They play the move of the last depth they finished, so at depth 3 (the default) or more it may be a weaker move than in 0.6.0 ([#289](https://github.com/dominik-skorka/gomoku/pull/289)).
+
+Other changes of the REST API that a client may notice:
+
+- A server works on one search per core of the machine at once; `[api] max_parallel_searches` sets another number. A further request waits up to the time limit and one second, and is then answered with status 429, `server_busy` and `Retry-After`; with `max_time_limit_s = 0` it waits without end. The same holds for a second `think` of a game whose first one still runs. Set the number yourself where a container may use fewer cores than the machine has ([#289](https://github.com/dominik-skorka/gomoku/pull/289)).
 - `probe_threads` of a request is cut to the server's own value ([#289](https://github.com/dominik-skorka/gomoku/pull/289)).
 
 New:
 
-- `time_limit_s` for `minimax` and `negamax`, also in `gomoku.toml` and in the programs. Without it they search as before. Recorded games name the setting ([#289](https://github.com/dominik-skorka/gomoku/pull/289)).
+- `time_limit_s` for `minimax` and `negamax`, also in `gomoku.toml` and in the programs. Without it they search as before. Games recorded by `gomoku play` name the setting ([#289](https://github.com/dominik-skorka/gomoku/pull/289)).
 
 Faster:
 
