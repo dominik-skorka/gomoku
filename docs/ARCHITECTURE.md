@@ -31,7 +31,8 @@ gomoku/
 ├── gomoku.toml               ← runtime configuration (TOML)
 ├── .github/workflows/        ← ci.yml (lint + tests), review.yml, match.yml,
 │                               claude-security.yml (PR security scan, `security-scan` label),
-│                               claude-security-scheduled.yml (on-demand full scan)
+│                               claude-security-scheduled.yml (on-demand full scan),
+│                               vulnerabilities.yml (known ones in uv.lock, weekly)
 ├── docs/                     ← project-level documentation
 ├── packages/
 │   ├── gomoku/               ← core game engine

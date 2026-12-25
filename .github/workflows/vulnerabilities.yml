@@ -1,0 +1,33 @@
+name: Vulnerabilities
+
+# Looks for known vulnerabilities in the packages of uv.lock.  New ones
+# are published without any change here, hence the weekly run.  Not a required
+# check, for the same reason.  The image is checked by gomoku-deploy.
+on:
+  push:
+    branches: [master]
+  pull_request:
+  schedule:
+    - cron: "57 5 * * 1" # Mondays, 05:57 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vulnerabilities-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Third-party actions are pinned to commit SHAs.
+jobs:
+  packages:
+    name: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dominik-skorka/gomoku-deploy/actions/known-vulnerabilities@e60aec24d1c7657d30ecbb207be9962b81c6b7c3 # main
+        with:
+          lockfiles: uv.lock

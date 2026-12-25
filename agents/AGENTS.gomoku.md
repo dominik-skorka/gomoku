@@ -76,6 +76,7 @@ After a change of the API contract, also export it to `gomoku-web` (`scripts/exp
 | `match.yml` | `match` label on a PR, manual | Strength match (up to 300 min) |
 | `claude-security.yml` | `security-scan` label on a PR | Security scan of the PR (cost-bearing, needs approval) |
 | `claude-security-scheduled.yml` | manual only (no schedule despite the name) | Whole-repository security scan, up to 360 min (cost-bearing, needs approval) |
+| `vulnerabilities.yml` | PR, push to `master`, weekly, manual | Known vulnerabilities of the packages in `uv.lock`, with the action of `gomoku-deploy`. Not a required check |
 | `labeler.yml` | PR opened or updated | `area:*` labels |
 
 Adding any label to a PR can cancel a running strength match (#119); avoid relabelling while `match` runs.
