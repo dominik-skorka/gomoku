@@ -80,7 +80,7 @@ After a change of the API contract, also export it to `gomoku-web` (`scripts/exp
 
 Adding any label to a PR can cancel a running strength match (#119); avoid relabelling while `match` runs.
 
-Required checks: read them from the live ruleset (`gh api repos/{owner}/{repo}/rulesets`) and `.github/workflows/`; verify them for the exact accepted PR head and for the merge commit. A skipped optional benchmark is not a passing benchmark. The security scans are opt-in (`security-scan` label or manual dispatch) and need approval.
+Required checks: read them from the live ruleset (`gh api repos/{owner}/{repo}/rulesets`) and `.github/workflows/`; verify them for the exact PR head being merged and for the merge commit. A skipped optional benchmark is not a passing benchmark. The security scans are opt-in (`security-scan` label or manual dispatch) and need approval.
 
 ## P4. Benchmarks and engine strength
 
