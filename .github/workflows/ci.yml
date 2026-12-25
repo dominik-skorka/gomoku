@@ -86,6 +86,8 @@ jobs:
       # Read from the checkout, without the build argument.
       - name: The server names its commit
         run: scripts/check_image_revision.sh gomoku-api "$GITHUB_SHA"
+      - name: The first moves compile nothing
+        run: scripts/check_image_kernels.sh gomoku-api
       # For `publish-image`: exactly the image that was checked.
       - name: Save the checked image
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'

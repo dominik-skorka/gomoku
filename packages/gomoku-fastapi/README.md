@@ -41,8 +41,9 @@ The image ships the repository's `gomoku.toml`, so the API serves the
 same brains and aliases as the CLI; mount an edited copy over
 `/app/gomoku.toml` to change them without rebuilding.  Numba kernels are
 compiled while the image is built, so the first move request is as fast
-as later ones (on a CPU that differs from the build machine's, Numba
-recompiles once on first use).
+as later ones.  They are compiled for any CPU of the platform
+(`NUMBA_CPU_NAME=generic`), because Numba would compile them again on a CPU
+other than the build machine's.
 
 A reply to `POST /v1/move` says what the move was played with, so that a
 client can record it: `settings` (every setting after `brain_overrides`,

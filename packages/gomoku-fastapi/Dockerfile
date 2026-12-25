@@ -170,19 +170,24 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     GOMOKU_BUILD_VERSION=${VERSION} \
     GOMOKU_BUILD_REVISION_FILE=/app/REVISION
 
+# Numba uses a compiled kernel only on the CPU (name and features) it was
+# compiled for, and this image runs on other machines than the one that builds
+# it.  So the build and the server both compile for any CPU of the platform.
+ENV NUMBA_CPU_NAME=generic \
+    NUMBA_CPU_FEATURES=""
+
 USER app
 
 # Compile the Numba kernels at build time instead of on the first request
-# (about 5 s otherwise, paid again by every new container).  Running each
-# brain once under the shipped config exercises the kernels the API uses,
+# (about 8 s otherwise, paid again by every new container).  Running the
+# brains under the shipped config exercises the kernels the API uses,
 # and Numba caches them next to the installed sources.
 #
 # Numba discards a cache whose recorded source timestamp differs from the
 # file's current one, and image layers keep timestamps only to whole
 # seconds, so the sources' sub-second timestamps are dropped *before*
 # compiling; otherwise the finished image would invalidate every entry.
-# On a CPU that differs from the build machine's, Numba recompiles on
-# first use, as it would without this step.
+# scripts/check_image_kernels.sh checks that a server compiles nothing.
 RUN python - <<'PY'
 import os
 import sysconfig
@@ -211,17 +216,26 @@ with warnings.catch_warnings():
 print("plug-ins:", ", ".join(loaded) or "none")
 
 settings = GomokuSettings()
-board = Board(size=15)
-stone = Stone.BLACK
-for r, c in [(7, 7), (7, 8), (8, 7), (6, 8), (9, 6), (8, 8), (6, 6), (5, 5), (9, 9), (6, 9)]:
-    board = board.place_stone(Move(row=r, col=c), stone)
-    stone = stone.opponent()
-evaluate_board(board, stone)
-for name in ("threat", "alphabeta", "mcts"):
-    brain_type, kwargs = resolve_brain(name, settings.brains)
-    if brain_type == "mcts":
-        kwargs["iterations"] = 200
-    BRAINS[brain_type].brain_cls(**kwargs).get_move(board, stone)
+# One position does not reach every kernel: the empty board reaches one for the
+# opening, and the last two, positions 1 and 5 of `gomoku bench`, further ones.
+positions = [
+    [],
+    [(7, 7), (7, 8), (8, 7), (6, 8), (9, 6), (8, 8), (6, 6), (5, 5), (9, 9), (6, 9)],
+    [(7, 5), (4, 8), (10, 4), (8, 4), (4, 5), (5, 7), (8, 8), (5, 8), (5, 6), (3, 8), (2, 8), (5, 9), (3, 4), (6, 7)],
+    [(4, 6), (6, 10), (5, 8), (10, 9), (9, 6), (6, 9), (6, 5), (7, 9), (8, 9), (6, 11), (6, 8)],
+]
+for moves in positions:
+    board = Board(size=15)
+    stone = Stone.BLACK
+    for r, c in moves:
+        board = board.place_stone(Move(row=r, col=c), stone)
+        stone = stone.opponent()
+    evaluate_board(board, stone)
+    for name in ("threat", "alphabeta", "mcts"):
+        brain_type, kwargs = resolve_brain(name, settings.brains)
+        if brain_type == "mcts":
+            kwargs["iterations"] = 200
+        BRAINS[brain_type].brain_cls(**kwargs).get_move(board, stone)
 PY
 
 # After the slow step above, so that a new commit does not repeat it.
