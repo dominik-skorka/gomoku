@@ -1,7 +1,13 @@
 """API-side cap on per-request search time (``api.max_time_limit_s``)."""
 
+import time
+
+import pytest
+from gomoku.board import Board
+from gomoku.models import Move, Stone
 from gomoku.settings import GomokuSettings
-from gomoku_fastapi.deps import _cap_time_budget, build_brain
+from gomoku_brain import BRAINS
+from gomoku_fastapi.deps import _cap_time_budget, build_brain, played_settings, reset_settings_cache
 
 
 def _settings(cap: float) -> GomokuSettings:
@@ -35,9 +41,23 @@ class TestCapTimeBudget:
     def test_short_mcts_limit_is_kept(self):
         assert _cap_time_budget("mcts", {"time_limit_s": 2.0}, 5.0)["time_limit_s"] == 2.0
 
-    def test_other_brains_untouched(self):
-        kwargs = {"depth": 3}
-        assert _cap_time_budget("minimax", kwargs, 5.0) == kwargs
+    @pytest.mark.parametrize("name", ["minimax", "negamax"])
+    def test_unlimited_plain_search_gets_cap(self, name):
+        assert _cap_time_budget(name, {"depth": 3}, 5.0) == {"depth": 3, "time_limit_s": 5.0}
+
+    def test_brain_without_a_time_limit_is_untouched(self):
+        assert _cap_time_budget("random", {}, 5.0) == {}
+
+    def test_every_built_in_brain_that_searches_is_capped(self):
+        """A new brain needs a ``time_limit_s``, or a request could keep a core busy without end."""
+        built_in = {spec.name for spec in BRAINS.values() if spec.brain_cls.__module__.startswith("gomoku_brain.")}
+        assert {"minimax", "negamax", "alphabeta", "threat", "mcts"} <= built_in
+        for name in built_in - {"random"}:
+            assert _cap_time_budget(name, {}, 5.0)["time_limit_s"] == 5.0, name
+
+    @pytest.mark.parametrize("limit", [None, 0, 0.0])
+    def test_no_limit_in_any_form_gets_cap(self, limit):
+        assert _cap_time_budget("minimax", {"time_limit_s": limit}, 5.0)["time_limit_s"] == 5.0
 
     def test_input_not_mutated(self):
         kwargs = {"time_limit_s": 0.0}
@@ -145,3 +165,46 @@ def test_threat_move_limit_preserves_shorter_requests_and_disabled_cap():
     for cap, requested, expected in [(1, 0, 1), (1, 2, 1), (1, 0.5, 0.5), (0, 2, 2), (0, 0, 0)]:
         brain = build_brain("threat", {"time_limit_s": requested}, _settings(cap))
         assert brain.settings.time_limit_s == expected
+
+
+class TestProbeThreads:
+    """A client cannot make one search use more threads than the server configured."""
+
+    def test_more_threads_are_cut_to_the_servers_value(self):
+        assert build_brain("alphabeta", {"probe_threads": 64}, _settings(3.0)).settings.probe_threads == 1
+
+    def test_the_configured_value_can_be_used_and_lowered(self):
+        settings = GomokuSettings(brains={"mine": {"type": "alphabeta", "probe_threads": 4}})
+        assert build_brain("mine", None, settings).settings.probe_threads == 4
+        assert build_brain("mine", {"probe_threads": 64}, settings).settings.probe_threads == 4
+        assert build_brain("mine", {"probe_threads": 2}, settings).settings.probe_threads == 2
+
+    def test_the_fallback_of_threat_is_cut_too(self):
+        overrides = {"probe_threads": 8, "fallback": {"depth": 3, "probe_threads": 64}}
+        _, _, played = played_settings("threat", overrides, _settings(3.0))
+        assert played["probe_threads"] == played["fallback"]["probe_threads"] == 1
+        assert played["fallback"]["depth"] == 3
+
+
+class TestMoveEndsInTime:
+    @pytest.mark.parametrize("name", ["minimax", "negamax"])
+    @pytest.mark.parametrize("size", [15, 25])
+    def test_deepest_search(self, client, monkeypatch, name, size):
+        monkeypatch.setenv("GOMOKU_API__MAX_TIME_LIMIT_S", "0.2")
+        reset_settings_cache()
+        board = Board(size=size)
+        for i, (r, c) in enumerate([(7, 7), (7, 8), (8, 7), (6, 8), (9, 6), (8, 8)]):
+            board = board.place_stone(Move(row=r, col=c), Stone.BLACK if i % 2 == 0 else Stone.WHITE)
+        body = {
+            "board": board.model_dump(mode="json"),
+            "side_to_move": 1,
+            "brain": name,
+            "brain_overrides": {"depth": 10, "time_limit_s": 0},
+        }
+        start = time.monotonic()
+        reply = client.post("/v1/move", json=body)
+        assert reply.status_code == 200
+        # Without a limit it takes minutes.  Generous, because the machine may
+        # be busy or compile kernels; test_deepen.py checks the exact stop.
+        assert time.monotonic() - start < 10
+        assert reply.json()["settings"]["time_limit_s"] == 0.2

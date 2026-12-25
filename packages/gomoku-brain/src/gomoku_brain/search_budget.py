@@ -53,3 +53,21 @@ class SearchBudget:
 
 
 UNLIMITED = SearchBudget()
+
+
+def deepen[T](search: Callable[[int, SearchBudget], T], depth: int, budget: SearchBudget) -> T:
+    """The result of ``search`` at *depth*, or at the last depth finished within *budget*.
+
+    ``search(depth, budget)`` raises :class:`SearchTimeout` when the budget is
+    spent.  Depth 1 gets no deadline, so there is always a result.  Without a
+    deadline only *depth* itself is searched.
+    """
+    if budget.deadline == inf and not budget.stops:
+        return search(depth, budget)
+    result = search(1, UNLIMITED)
+    for d in range(2, depth + 1):
+        try:
+            result = search(d, budget)
+        except SearchTimeout:
+            break
+    return result

@@ -52,7 +52,7 @@ class TestBrainSettings:
         assert body == {
             "name": "negamax",
             "type": "negamax",
-            "settings": {"depth": 3, "evaluator": "pattern", "move_generator": "radius"},
+            "settings": {"depth": 3, "evaluator": "pattern", "move_generator": "radius", "time_limit_s": 10.0},
         }
 
     def test_alias_values_win_over_defaults(self, client, tmp_path):

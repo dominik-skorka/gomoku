@@ -24,6 +24,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
+import anyio
 from gomoku.runner import GameRunner
 
 # Default TTL: an hour of inactivity.  Loose because long-form games
@@ -54,6 +55,9 @@ class Session:
     # Held only for the duration of a single state transition; reads
     # don't take it.
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    # One ``think`` at a time, taken before a place among the searches that
+    # run at once and before ``lock``.
+    thinking: anyio.Lock = field(default_factory=anyio.Lock, repr=False)
 
     def touch(self) -> None:
         """Bump ``last_accessed_at`` so the next sweep doesn't evict us."""

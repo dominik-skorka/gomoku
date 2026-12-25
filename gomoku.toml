@@ -33,6 +33,11 @@ type = "minimax"
 # Default: 3 | Valid range: 1–10 | Higher = stronger but exponentially slower
 depth = 3
 
+# Seconds for one move.  With a limit the brain searches depth 1, 2, 3 and so
+# on up to `depth` and plays the move of the last depth it finished.
+# Default: 0 (no limit; the API still applies [api].max_time_limit_s)
+# time_limit_s = 0.0
+
 # Static evaluation and candidate moves, by name (gomoku.strategies; same
 # keys in negamax, alphabeta, the threat brain's fallback, and evaluator in
 # mcts).  An unknown name is an error listing the registered ones.
@@ -55,6 +60,9 @@ type = "negamax"
 # Search depth in plies.
 # Default: 3 | Valid range: 1–10
 depth = 3
+
+# Seconds for one move, as in minimax.  Default: 0 (no limit)
+# time_limit_s = 0.0
 
 # -----------------------------------------------------------------------------
 # Brain: alphabeta — Negamax + alpha-beta pruning, move ordering, killer

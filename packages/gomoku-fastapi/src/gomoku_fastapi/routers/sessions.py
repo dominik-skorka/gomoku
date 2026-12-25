@@ -23,7 +23,6 @@ from pathlib import Path
 from tempfile import mkdtemp
 from typing import Annotated
 
-import anyio
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi import Path as PathParam
 from gomoku.diagnostics import DiagnosticsRecorder
@@ -37,7 +36,7 @@ from gomoku.runner import (
     WrongTurnError,
 )
 
-from gomoku_fastapi.deps import SessionStoreDep, SettingsDep, build_brain
+from gomoku_fastapi.deps import SearchSlotsDep, SessionStoreDep, SettingsDep, build_brain
 from gomoku_fastapi.limits import compute_shared_limit
 from gomoku_fastapi.schemas import (
     CreateGameRequest,
@@ -264,7 +263,7 @@ def submit_move(game_id: GameIdPath, req: SubmitMoveRequest, store: SessionStore
     responses={
         404: {"description": "Session not found or expired."},
         422: {"description": "Current side is external, or game already over."},
-        429: {"description": "Per-IP rate limit exceeded."},
+        429: {"description": "Per-IP rate limit exceeded, or too many searches are running."},
     },
 )
 @compute_shared_limit
@@ -273,6 +272,7 @@ async def think(
     game_id: GameIdPath,
     req: ThinkRequest,
     store: SessionStoreDep,
+    slots: SearchSlotsDep,
 ) -> ThinkResponse:
     """Run the brain configured for the side-to-move and apply its move.
 
@@ -280,7 +280,7 @@ async def think(
     search doesn't block the event loop.  The session lock is released
     *only after* the apply completes — concurrent ``think`` /
     ``submit_move`` calls on the same session are serialised, but
-    different sessions don't block each other.
+    different sessions only share the places for searches (:class:`SearchSlots`).
     """
     session = _lookup(store, game_id)
 
@@ -314,4 +314,4 @@ async def think(
                 diagnostics=diag if req.diagnostics else None,
             )
 
-    return await anyio.to_thread.run_sync(_run_locked)
+    return await slots.run(_run_locked, request, turn=session.thinking)

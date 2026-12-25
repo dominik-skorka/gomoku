@@ -1,5 +1,6 @@
 """Negamax brain — negamax simplification of minimax."""
 
+import time
 from typing import Any, override
 
 from gomoku.board import Board
@@ -11,6 +12,7 @@ from gomoku.strategies import get_evaluator, get_move_generator
 from gomoku_brain.base import Brain
 from gomoku_brain.brain_base import BrainSession
 from gomoku_brain.candidates import _RADIUS
+from gomoku_brain.search_budget import SearchBudget, deepen
 
 
 class NegamaxBrain(Brain[NegamaxBrainSettings], name="negamax"):
@@ -24,7 +26,8 @@ class NegamaxBrain(Brain[NegamaxBrainSettings], name="negamax"):
 
     @override
     def choose_move(self, board: Board, stone: Stone, session: BrainSession) -> Move:
-        _, best_move = self._negamax(board, self.settings.depth, stone)
+        budget = SearchBudget.start(self.settings.time_limit_s, time.monotonic)
+        _, best_move = deepen(lambda depth, b: self._negamax(board, depth, stone, b), self.settings.depth, budget)
         assert best_move is not None
         return best_move
 
@@ -33,7 +36,9 @@ class NegamaxBrain(Brain[NegamaxBrainSettings], name="negamax"):
         board: Board,
         depth: int,
         stone: Stone,
+        budget: SearchBudget,
     ) -> tuple[float, Move | None]:
+        budget.checkpoint()
         candidates = self._candidates(board, stone)
         if not candidates:
             return 0.0, None
@@ -53,7 +58,7 @@ class NegamaxBrain(Brain[NegamaxBrainSettings], name="negamax"):
             if depth <= 1:
                 score = self._evaluate(new_board, stone)
             else:
-                opp_score, _ = self._negamax(new_board, depth - 1, stone.opponent())
+                opp_score, _ = self._negamax(new_board, depth - 1, stone.opponent(), budget)
                 score = -opp_score
 
             if score > best_score:

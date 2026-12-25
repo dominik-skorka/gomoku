@@ -144,7 +144,7 @@ What each piece does:
 
 | Piece | Role |
 |-------|------|
-| `GreedySettings(BaseBrainSettings)` | The brain's settings as a pydantic model.  Unknown keys and out-of-range values are errors, on the command line, in `gomoku.toml` and in API requests.  Use `NoBrainSettings` (the default of `Brain`) for a brain without settings. |
+| `GreedySettings(BaseBrainSettings)` | The brain's settings as a pydantic model.  Unknown keys and out-of-range values are errors, on the command line, in `gomoku.toml` and in API requests.  Use `NoBrainSettings` (the default of `Brain`) for a brain without settings.  A brain that can think for long needs `time_limit_s: float`, 0 for no limit: the API caps it (`[api].max_time_limit_s`). |
 | `Brain[GreedySettings]` | Ties the model to the brain; `self.settings` is a validated `GreedySettings`. |
 | `name="greedy"` | Registers the class under that name.  A name that is taken (`threat`, …) raises `ValueError`. |
 | `choose_move(board, stone, session)` | The one method to write.  *board* is an immutable `Board` that is not full, *stone* the side to move.  Return a legal `Move`; an occupied cell ends the game with `InvalidMoveError`. |
