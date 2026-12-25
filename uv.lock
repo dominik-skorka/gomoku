@@ -213,7 +213,7 @@ wheels = [
 
 [[package]]
 name = "gomoku"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "packages/gomoku" }
 dependencies = [
     { name = "logfire" },
@@ -230,7 +230,7 @@ requires-dist = [
 
 [[package]]
 name = "gomoku-brain"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "packages/gomoku-brain" }
 dependencies = [
     { name = "gomoku" },
@@ -249,7 +249,7 @@ requires-dist = [
 
 [[package]]
 name = "gomoku-cli"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "packages/gomoku-cli" }
 dependencies = [
     { name = "click" },
@@ -270,7 +270,7 @@ requires-dist = [
 
 [[package]]
 name = "gomoku-fastapi"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "packages/gomoku-fastapi" }
 dependencies = [
     { name = "fastapi" },
@@ -295,7 +295,7 @@ requires-dist = [
 
 [[package]]
 name = "gomoku-workspace"
-version = "0.6.0"
+version = "0.7.0"
 source = { virtual = "." }
 dependencies = [
     { name = "gomoku" },

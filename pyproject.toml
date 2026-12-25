@@ -1,6 +1,6 @@
 [project]
 name = "gomoku-workspace"
-version = "0.6.0"
+version = "0.7.0"
 description = "Gomoku (Five in a Row) game workspace"
 requires-python = ">=3.14"
 license = "MIT"
