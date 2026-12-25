@@ -545,7 +545,9 @@ A weekly run of the workflow
 [Vulnerabilities](https://github.com/dominik-skorka/gomoku/actions/workflows/vulnerabilities.yml)
 looks for known vulnerabilities in the packages of `uv.lock`, those for
 development included, and fails for every one: take a newer version of the
-package.  `gomoku-deploy` does the same for the published image.
+package.  `gomoku-deploy` looks at the published image, where only a serious
+one with a fix counts, and
+[says what to do](https://github.com/dominik-skorka/gomoku-deploy/blob/main/docs/DEPLOYMENT.md#when-the-weekly-check-finds-a-vulnerability).
 
 ### Releases
 
