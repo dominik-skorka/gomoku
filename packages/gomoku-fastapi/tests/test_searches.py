@@ -205,7 +205,7 @@ def test_a_client_that_leaves_while_waiting_loses_its_turn(places):
             while not running.is_set():
                 await anyio.sleep(0.005)
             with pytest.raises(HTTPException) as refused:
-                await slots.run(lambda: pytest.fail("searched"), FakeRequest(gone=True), turn)
+                await slots.run(lambda: pytest.fail("searched"), FakeRequest(gone=True), turn if places > 1 else None)
             assert refused.value.status_code == 499
             go.set()
         assert await slots.run(lambda: 7, FakeRequest(), turn) == 7
