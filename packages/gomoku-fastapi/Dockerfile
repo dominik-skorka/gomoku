@@ -179,8 +179,8 @@ ENV NUMBA_CPU_NAME=generic \
 USER app
 
 # Compile the Numba kernels at build time instead of on the first request
-# (about 8 s otherwise, paid again by every new container).  Running each
-# brain once under the shipped config exercises the kernels the API uses,
+# (about 8 s otherwise, paid again by every new container).  Running the
+# brains under the shipped config exercises the kernels the API uses,
 # and Numba caches them next to the installed sources.
 #
 # Numba discards a cache whose recorded source timestamp differs from the
@@ -216,17 +216,25 @@ with warnings.catch_warnings():
 print("plug-ins:", ", ".join(loaded) or "none")
 
 settings = GomokuSettings()
-board = Board(size=15)
-stone = Stone.BLACK
-for r, c in [(7, 7), (7, 8), (8, 7), (6, 8), (9, 6), (8, 8), (6, 6), (5, 5), (9, 9), (6, 9)]:
-    board = board.place_stone(Move(row=r, col=c), stone)
-    stone = stone.opponent()
-evaluate_board(board, stone)
-for name in ("threat", "alphabeta", "mcts"):
-    brain_type, kwargs = resolve_brain(name, settings.brains)
-    if brain_type == "mcts":
-        kwargs["iterations"] = 200
-    BRAINS[brain_type].brain_cls(**kwargs).get_move(board, stone)
+# One position does not reach every kernel.  The second and the third are the
+# positions 1 and 5 of `gomoku bench`, which reach those that the first does not.
+positions = [
+    [(7, 7), (7, 8), (8, 7), (6, 8), (9, 6), (8, 8), (6, 6), (5, 5), (9, 9), (6, 9)],
+    [(7, 5), (4, 8), (10, 4), (8, 4), (4, 5), (5, 7), (8, 8), (5, 8), (5, 6), (3, 8), (2, 8), (5, 9), (3, 4), (6, 7)],
+    [(4, 6), (6, 10), (5, 8), (10, 9), (9, 6), (6, 9), (6, 5), (7, 9), (8, 9), (6, 11), (6, 8)],
+]
+for moves in positions:
+    board = Board(size=15)
+    stone = Stone.BLACK
+    for r, c in moves:
+        board = board.place_stone(Move(row=r, col=c), stone)
+        stone = stone.opponent()
+    evaluate_board(board, stone)
+    for name in ("threat", "alphabeta", "mcts"):
+        brain_type, kwargs = resolve_brain(name, settings.brains)
+        if brain_type == "mcts":
+            kwargs["iterations"] = 200
+        BRAINS[brain_type].brain_cls(**kwargs).get_move(board, stone)
 PY
 
 # After the slow step above, so that a new commit does not repeat it.

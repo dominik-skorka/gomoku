@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Checks that the compiled Numba kernels of an API image fit every CPU, and
-# that the first moves of a new server compile nothing.
+# that a new server compiles nothing for its moves.
 #
 #   scripts/check_image_kernels.sh IMAGE
 set -euo pipefail
 
 image=${1:?usage: scripts/check_image_kernels.sh IMAGE}
+positions=$(dirname "$0")/../packages/gomoku-cli/src/gomoku_cli/bench_positions.json
 
 # A build and a server on the same machine would agree on its CPU too, so look
 # at the CPU that Numba compiles for: its name, and no features beyond it.
@@ -18,29 +19,45 @@ if [[ $target != "generic[]" ]]; then
   exit 1
 fi
 
-container=$(docker run --detach --publish 127.0.0.1::8000 "$image")
+container=$(docker run --detach \
+  --env GOMOKU_API__RATE_LIMIT_DEFAULT= --env GOMOKU_API__RATE_LIMIT_COMPUTE= "$image")
 trap 'docker rm --force "$container" >/dev/null' EXIT
-address=$(docker port "$container" 8000/tcp)
-curl --silent --show-error --fail --output /dev/null --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors \
-  "http://$address/healthz"
 
-# The position on which the Dockerfile runs the brains.
-e="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
-grid="[[$e],[$e],[$e],[$e],[$e],
-  [0,0,0,0,0,2,0,0,0,0,0,0,0,0,0],
-  [0,0,0,0,0,0,1,0,2,2,0,0,0,0,0],
-  [0,0,0,0,0,0,0,1,2,0,0,0,0,0,0],
-  [0,0,0,0,0,0,0,1,2,0,0,0,0,0,0],
-  [0,0,0,0,0,0,1,0,0,1,0,0,0,0,0],
-  [$e],[$e],[$e],[$e],[$e]]"
-for brain in threat alphabeta mcts; do
-  overrides="{}"
-  if [[ $brain == mcts ]]; then overrides='{"iterations":200}'; fi
-  seconds=$(curl --silent --show-error --fail --output /dev/null --max-time 60 --write-out '%{time_total}' \
-    --json "{\"board\":{\"size\":15,\"grid\":$grid},\"side_to_move\":1,\"brain\":\"$brain\",\"brain_overrides\":$overrides}" \
-    "http://$address/v1/move")
-  echo "first move of $brain: $seconds s"
-done
+# Every fourth position of `gomoku bench`, asked as the page asks.
+docker exec --interactive "$container" python -c '
+import json, sys, time, urllib.request
+
+SERVER = "http://127.0.0.1:8000"
+for attempt in range(60):
+    try:
+        urllib.request.urlopen(f"{SERVER}/healthz", timeout=5).close()
+        break
+    except OSError:
+        time.sleep(0.5)
+else:
+    sys.exit("FAILED: the server does not start")
+
+data = json.load(sys.stdin)
+for name, overrides in (("threat", {}), ("alphabeta", {}), ("mcts", {"iterations": 200})):
+    seconds = []
+    for position in data["positions"][::4]:
+        grid = [[0] * data["size"] for _ in range(data["size"])]
+        for ply, (row, col) in enumerate(position["moves"]):
+            grid[row][col] = 1 + ply % 2
+        body = {
+            "board": {"size": data["size"], "grid": grid},
+            "side_to_move": 1 + len(position["moves"]) % 2,
+            "brain": name,
+            "brain_overrides": overrides,
+        }
+        request = urllib.request.Request(
+            f"{SERVER}/v1/move", json.dumps(body).encode(), {"Content-Type": "application/json"}
+        )
+        start = time.perf_counter()
+        urllib.request.urlopen(request, timeout=60).close()
+        seconds.append(time.perf_counter() - start)
+    print(f"{name}: first move {seconds[0]:.2f} s, {len(seconds)} moves {sum(seconds):.1f} s")
+' <"$positions"
 
 # Numba writes what it compiles next to the sources.
 compiled=$(docker diff "$container" | grep -E '\.nb[ic]$' || true)
@@ -49,4 +66,4 @@ if [[ -n $compiled ]]; then
   echo "$compiled" >&2
   exit 1
 fi
-echo "ok    the kernels of $image fit every CPU, and the first moves compiled nothing"
+echo "ok    the kernels of $image fit every CPU, and the server compiled nothing"
