@@ -541,6 +541,14 @@ and reports are public too: fix a CRITICAL or HIGH finding before merging
 the pull request that reports it.  A clean scan is not proof that there are
 no vulnerabilities.
 
+A weekly run of the workflow
+[Vulnerabilities](https://github.com/dominik-skorka/gomoku/actions/workflows/vulnerabilities.yml)
+looks for known vulnerabilities in the packages of `uv.lock`, those for
+development included, and fails for every one: take a newer version of the
+package.  `gomoku-deploy` looks at the published image, where only a serious
+one with a fix counts, and
+[says what to do](https://github.com/dominik-skorka/gomoku-deploy/blob/main/docs/DEPLOYMENT.md#when-the-weekly-check-finds-a-vulnerability).
+
 ### Releases
 
 [CHANGELOG.md](CHANGELOG.md) says what changed in each version.  CI publishes a
