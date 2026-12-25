@@ -23,7 +23,7 @@ container=$(docker run --detach \
   --env GOMOKU_API__RATE_LIMIT_DEFAULT= --env GOMOKU_API__RATE_LIMIT_COMPUTE= "$image")
 trap 'docker rm --force "$container" >/dev/null' EXIT
 
-# Every fourth position of `gomoku bench`, asked as the page asks.
+# The opening and every fourth position of `gomoku bench`, asked as the page asks.
 docker exec --interactive "$container" python -c '
 import json, sys, time, urllib.request
 
@@ -38,15 +38,17 @@ else:
     sys.exit("FAILED: the server does not start")
 
 data = json.load(sys.stdin)
+opening = [[], [(7, 7)], [(7, 7), (7, 8), (8, 8)]]
+positions = opening + [position["moves"] for position in data["positions"][::4]]
 for name, overrides in (("threat", {}), ("alphabeta", {}), ("mcts", {"iterations": 200})):
     seconds = []
-    for position in data["positions"][::4]:
+    for moves in positions:
         grid = [[0] * data["size"] for _ in range(data["size"])]
-        for ply, (row, col) in enumerate(position["moves"]):
+        for ply, (row, col) in enumerate(moves):
             grid[row][col] = 1 + ply % 2
         body = {
             "board": {"size": data["size"], "grid": grid},
-            "side_to_move": 1 + len(position["moves"]) % 2,
+            "side_to_move": 1 + len(moves) % 2,
             "brain": name,
             "brain_overrides": overrides,
         }
@@ -60,7 +62,8 @@ for name, overrides in (("threat", {}), ("alphabeta", {}), ("mcts", {"iterations
 ' <"$positions"
 
 # Numba writes what it compiles next to the sources.
-compiled=$(docker diff "$container" | grep -E '\.nb[ic]$' || true)
+changes=$(docker diff "$container")
+compiled=$(grep -E '\.nb[ic]$' <<<"$changes" || true)
 if [[ -n $compiled ]]; then
   echo "FAILED: the server compiled kernels that the image should have:" >&2
   echo "$compiled" >&2

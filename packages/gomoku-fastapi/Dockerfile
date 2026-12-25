@@ -216,9 +216,10 @@ with warnings.catch_warnings():
 print("plug-ins:", ", ".join(loaded) or "none")
 
 settings = GomokuSettings()
-# One position does not reach every kernel.  The second and the third are the
-# positions 1 and 5 of `gomoku bench`, which reach those that the first does not.
+# One position does not reach every kernel: the empty board reaches one for the
+# opening, and the last two, positions 1 and 5 of `gomoku bench`, further ones.
 positions = [
+    [],
     [(7, 7), (7, 8), (8, 7), (6, 8), (9, 6), (8, 8), (6, 6), (5, 5), (9, 9), (6, 9)],
     [(7, 5), (4, 8), (10, 4), (8, 4), (4, 5), (5, 7), (8, 8), (5, 8), (5, 6), (3, 8), (2, 8), (5, 9), (3, 4), (6, 7)],
     [(4, 6), (6, 10), (5, 8), (10, 9), (9, 6), (6, 9), (6, 5), (7, 9), (8, 9), (6, 11), (6, 8)],
