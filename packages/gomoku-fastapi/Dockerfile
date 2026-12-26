@@ -28,7 +28,7 @@
 #   docker build --build-arg PLUGINS="git+https://host/me/my-brain.git" ...
 # The build fails if a plug-in does not load.
 
-ARG UV_VERSION=0.11.32
+ARG UV_VERSION=0.14.0
 ARG PYTHON_VERSION=3.14t
 
 # Default ``plugins`` build context: empty.  ``--build-context plugins=DIR``
