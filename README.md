@@ -4,6 +4,9 @@
 A **Gomoku (Five in a Row)** engine with multiple AI brains, a terminal
 interface, game recording, diagnostics, and opening book support.
 
+Part of the [Gomoku project](https://github.com/dominik-skorka/gomoku-deploy): start there for the map of all
+repositories and the documentation of the whole.
+
 ---
 
 ## About this project
