@@ -1,14 +1,15 @@
 name: Vulnerabilities
 
-# Looks for known vulnerabilities in the packages of uv.lock.  New ones
-# are published without any change here, hence the weekly run.  Not a required
-# check, for the same reason.  The image is checked by gomoku-deploy.
+# Looks for known vulnerabilities in the packages of uv.lock, in the database
+# OSV and in what the authors of the packages publish on GitHub.  New ones are
+# published without any change here, hence the daily run.  Not a required check,
+# for the same reason.  The image is checked by gomoku-deploy.
 on:
   push:
     branches: [master]
   pull_request:
   schedule:
-    - cron: "57 5 * * 1" # Mondays, 05:57 UTC
+    - cron: "57 5 * * *" # Daily, 05:57 UTC
   workflow_dispatch:
 
 permissions:
@@ -28,6 +29,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dominik-skorka/gomoku-deploy/actions/known-vulnerabilities@e60aec24d1c7657d30ecbb207be9962b81c6b7c3 # main
+      - uses: dominik-skorka/gomoku-deploy/actions/known-vulnerabilities@837539acf56d6cd5318c151c20929c5da5819aef # main
         with:
           lockfiles: uv.lock

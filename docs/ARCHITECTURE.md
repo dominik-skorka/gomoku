@@ -32,7 +32,7 @@ gomoku/
 ├── .github/workflows/        ← ci.yml (lint + tests), review.yml, match.yml,
 │                               claude-security.yml (PR security scan, `security-scan` label),
 │                               claude-security-scheduled.yml (on-demand full scan),
-│                               vulnerabilities.yml (known ones in uv.lock, weekly)
+│                               vulnerabilities.yml (known ones in uv.lock, daily)
 ├── docs/                     ← project-level documentation
 ├── packages/
 │   ├── gomoku/               ← core game engine
