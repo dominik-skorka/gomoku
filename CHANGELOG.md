@@ -2,6 +2,18 @@
 
 What changes for users of the engines, the CLI and the REST API, newest version first. A version has a section `## X.Y.Z - YYYY-MM-DD`, written by the pull request that releases it; its text becomes the text of the [GitHub Release](https://github.com/dominik-skorka/gomoku/releases). Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.7.1 - 2026-12-26
+
+Engines play as in 0.7.0, and requests and replies of the REST API are the same.
+
+Fixed:
+
+- Known vulnerabilities in packages that the server uses. A small crafted upload to `POST /v1/analyze` could keep the server busy for over a second; the website does not offer this route to the public (starlette, [GHSA-g2cf-gvmv-xqv6](https://github.com/Kludex/starlette/security/advisories/GHSA-g2cf-gvmv-xqv6)). Fixed versions of Logfire, urllib3, python-multipart and python-dotenv come with it, and the container image has Python 3.14.11 instead of 3.14.6 ([#295](https://github.com/dominik-skorka/gomoku/pull/295), [#297](https://github.com/dominik-skorka/gomoku/pull/297)).
+
+If you install the server without `uv.lock`, it now needs at least FastAPI 0.168.3, Logfire 6.3.0, starlette 1.11.2, python-multipart 0.0.37 and uvicorn 0.58.0. The OpenAPI description of the upload has one more line, `"format": "binary"` ([#295](https://github.com/dominik-skorka/gomoku/pull/295), [#297](https://github.com/dominik-skorka/gomoku/pull/297)).
+
+Internal: other packages updated, and a link to the whole project in the README ([#297](https://github.com/dominik-skorka/gomoku/pull/297), [#293](https://github.com/dominik-skorka/gomoku/pull/293)).
+
 ## 0.7.0 - 2026-12-25
 
 Engines play differently in the REST API:
