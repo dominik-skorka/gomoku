@@ -29,6 +29,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dominik-skorka/gomoku-deploy/actions/known-vulnerabilities@41436b43308f9375a02c729d8842049b9555978b # main
+      - uses: dominik-skorka/gomoku-deploy/actions/known-vulnerabilities@837539acf56d6cd5318c151c20929c5da5819aef # main
         with:
           lockfiles: uv.lock
