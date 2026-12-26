@@ -7,10 +7,10 @@ license = "MIT"
 dependencies = [
     "gomoku",
     "gomoku-brain",
-    "fastapi>=0.165.0",
+    "fastapi>=0.168.3",
     "uvicorn[standard]>=0.54.0",
     "python-multipart>=0.0.34",
-    "logfire[fastapi]>=6.0.0",
+    "logfire[fastapi]>=6.3.0",
     "slowapi>=0.1.10",
 ]
 
