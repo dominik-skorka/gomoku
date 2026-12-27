@@ -582,3 +582,11 @@ docs/                       ← project documentation
 ## License
 
 Released under the [MIT License](LICENSE).
+
+## AI diligence statement
+
+This project is developed with AI assistance. See the
+[AI diligence statement of the project](https://github.com/dominik-skorka/gomoku-deploy#ai-diligence-statement).
+
+The original design and the earlier code were written by the author without AI
+assistance.
