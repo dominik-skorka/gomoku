@@ -588,5 +588,5 @@ Released under the [MIT License](LICENSE).
 This project is developed with AI assistance. See the
 [AI diligence statement of the project](https://github.com/dominik-skorka/gomoku-deploy#ai-diligence-statement).
 
-The original design and the earlier code were written by the author without AI
-assistance.
+The original Python project was designed and written by the author many years
+ago without AI assistance. AI assistance has been used since 2025.
