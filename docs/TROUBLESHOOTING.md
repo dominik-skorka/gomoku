@@ -491,5 +491,5 @@ pns_nodes = 100_000  # larger PNS budget
 depth = 6            # deeper alpha-beta fallback
 ```
 
-Measure such a change with `gomoku review` and `gomoku match` (see the
-main README) before adopting it.
+Measure such a change with `gomoku review` and `gomoku match` (see
+[CLI.md](CLI.md#match--measure-which-engine-is-stronger)) before adopting it.
