@@ -1,7 +1,7 @@
 name: Speed benchmark
 
 # Times the PR's brains against its base branch on a fixed set of positions
-# (see `gomoku bench` in the README).  Base and PR alternate on every
+# (see `gomoku bench` in docs/CLI.md).  Base and PR alternate on every
 # position, so runner noise affects both alike.  Fails when a brain thinks
 # more than 25% slower; the run summary shows timings by phase, the largest
 # slowdowns, changed moves and a profile of the PR's brain.

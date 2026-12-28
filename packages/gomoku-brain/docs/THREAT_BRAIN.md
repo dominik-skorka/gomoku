@@ -765,7 +765,7 @@ Both metrics exceeded the 10% limit in all four comparisons. The
 screening stopped before a rating match, so the effect on Elo at
 these budgets remains unknown.
 
-Before a long match, `gomoku review` (see the main README) tells whether
+Before a long match, `gomoku review` (see [CLI.md](../../../docs/CLI.md)) tells whether
 the brain's mistakes come from too small a budget or from bugs.  It
 replays each blunder with larger settings and names the one that fixes
 it.
@@ -996,7 +996,7 @@ Strongest ───────────────────────�
 
 ## Timeout diagnostics
 
-[Run both review profiles](../../../README.md#threat-review-in-ci) before
+[Run both review profiles](../../../docs/DEVELOPMENT.md#threat-review-in-ci) before
 drawing conclusions about move quality under a deadline. An explicit
 `threat_timeout` indicates that Threat caught a search timeout and used
 an emergency move before fallback. Review also counts

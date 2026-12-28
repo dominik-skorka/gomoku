@@ -712,7 +712,7 @@ The initial screen and engine thinking time are separate. A scoped negative
 is evidence about the searched threats only.
 
 CI runs `review` on every pull request that touches the engine and `match`
-on demand (the `match` label); see the main README.
+on demand (the `match` label); see [DEVELOPMENT.md](DEVELOPMENT.md#threat-review-in-ci).
 
 ### Independent search oracle
 
