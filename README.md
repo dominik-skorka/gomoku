@@ -72,7 +72,6 @@ let them play each other.
 | **Game recording** | Incremental JSON with MD5 checksums |
 | **Diagnostics** | Per-move brain internals (`.diag.jsonl`) + `gomoku analyze` blunder/time-spike reporter |
 | **Opening book** | Hardcoded + file-based with 8-fold symmetry |
-| **Configuration** | TOML + environment variables + CLI flags |
 | **Observability** | Pydantic Logfire instrumentation |
 | **JIT acceleration** | Optional Numba-compiled evaluation and bitboard |
 
@@ -94,8 +93,7 @@ gomoku-fastapi ─┘       AI brains          Board, rules, models
 - **gomoku-fastapi** — Versioned HTTP API over the engine and brains (see its
   [README](packages/gomoku-fastapi/README.md)).
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full architecture
-description.
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## AI Brains
 
@@ -159,7 +157,6 @@ Inside the repository, games and brains take their settings from
 ## Development
 
 ```bash
-uv sync
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
