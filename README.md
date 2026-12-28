@@ -133,7 +133,7 @@ uv run gomoku play --black threat,time_limit_s=2 --white alphabeta,depth=4
 uv run gomoku match --a brain=alphabeta,depth=3 --b brain=alphabeta,depth=4 --games 40
 ```
 
-Inside the repository, games and brains take their settings from
+Inside the repository, brains and `gomoku play` take their settings from
 [`gomoku.toml`](gomoku.toml).  All options and settings: [docs/CLI.md](docs/CLI.md).
 
 ## Documentation
