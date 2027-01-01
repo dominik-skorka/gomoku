@@ -2,7 +2,7 @@
 # (.github/workflows/labeler.yml).  Issues get theirs from the issue forms.
 "area:api":
   - changed-files:
-      - any-glob-to-any-file: ["packages/gomoku-fastapi/**", "scripts/export_openapi.py"]
+      - any-glob-to-any-file: ["packages/gomoku-fastapi/**"]
 "area:engine":
   - changed-files:
       - any-glob-to-any-file: ["packages/gomoku/**", "packages/gomoku-brain/**", "packages/gomoku-cli/**", "gomoku.toml"]
