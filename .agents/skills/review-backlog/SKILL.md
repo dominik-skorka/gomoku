@@ -16,7 +16,7 @@ Rules: AGENTS.md sections 1-3 and "Owner". The Coordinator proposes; only Domini
 3. Flag hygiene problems: duplicates, issues without size or acceptance criteria, stale issues (no activity for 30 days or more), blocked issues whose blocker is closed, open PRs without an issue (except release PRs).
 4. Score candidate issues briefly on value, risk reduction, dependencies (what they unblock) and cost (size). State the facts behind each score; mark judgements as such.
 5. Propose the next 3-5 issues in a table (issue, size, why now, depends on, risk), with one recommended next task.
-6. If asked for a roadmap: group issues into initiatives or milestones for the coming period, in dependency order, and state what is deliberately left out.
+6. If asked for a roadmap: group issues into initiatives or milestones for the coming period, in dependency order, and state what is deliberately left out. Mark the scope of a release he accepted with a milestone named after the product version, with the same name in every repository that has issues in it; an issue without a milestone has no planned release. After the release is published, close its milestones and move what is left to the next one.
 7. Report to Dominik in Polish.
 
 ## Output
@@ -26,4 +26,4 @@ Rules: AGENTS.md sections 1-3 and "Owner". The Coordinator proposes; only Domini
 
 ## Stop
 
-Do not change labels, milestones, priorities or issue state without Dominik's decision. After his decision, record it (issue comment or milestone; status `Todo` for an accepted issue, `Backlog` for a postponed one) and hand over to `draft-issue` or `plan-task`.
+Do not change labels, milestones, priorities or issue state without Dominik's decision (closing the milestones of a published release and moving what is left needs none). Do not implement in a session that plans. After his decision, record it (issue comment or milestone; status `Todo` for an accepted issue, `Backlog` for a postponed one) and hand over to `draft-issue` or `plan-task`.
