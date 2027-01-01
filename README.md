@@ -57,9 +57,10 @@ cd gomoku-deploy
 docker compose up -d
 ```
 
-Open <http://localhost:8080>.  You can play against the engines of this repository
-and of the Rust port, [gomoku-rs](https://github.com/dominik-skorka/gomoku-rs), or
-let them play each other.
+Open <http://localhost:8080>.  The website plays the engines of the Rust port,
+[gomoku-rs](https://github.com/dominik-skorka/gomoku-rs); the engines of this
+repository are their reference.  You can play against them or let them play each
+other.
 
 ![Gomoku in the browser — computer vs computer](assets/web_game.png)
 

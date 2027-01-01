@@ -33,8 +33,8 @@ The image runs the project's free-threaded interpreter (CPython 3.14t,
 installed by uv) and `uvicorn` directly, bypassing the `gomoku-api`
 console script, which deliberately binds to localhost.  It uses the
 pure-Python `h11` HTTP parser (`httptools` would re-enable the GIL) and
-trusts `X-Forwarded-For`, because on the website only the edge proxy can
-reach it; set `FORWARDED_ALLOW_IPS=127.0.0.1` where clients connect directly.  The built-in `HEALTHCHECK` polls `/healthz`; `docker ps`
+trusts `X-Forwarded-For` from any address, because it is meant to run behind a
+proxy that alone can reach it; set `FORWARDED_ALLOW_IPS=127.0.0.1` where clients connect directly.  The built-in `HEALTHCHECK` polls `/healthz`; `docker ps`
 shows the state.
 
 The image ships the repository's `gomoku.toml`, so the API serves the
@@ -62,7 +62,8 @@ report.  If not, it is a 422 whose `detail.fields` names every setting that is
 unknown here or has a value that is not allowed (`threats.own.fours` for a
 nested one).
 
-How the API fits into the website:
+The website does not run this server but that of
+[gomoku-rs](https://github.com/dominik-skorka/gomoku-rs); why:
 [ARCHITECTURE.md of gomoku-deploy](https://github.com/dominik-skorka/gomoku-deploy/blob/main/docs/ARCHITECTURE.md).
 
 ### API examples
