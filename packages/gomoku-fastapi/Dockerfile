@@ -14,7 +14,6 @@
 #
 # Build:   docker build -t gomoku-api -f packages/gomoku-fastapi/Dockerfile .
 # Run:     docker run --rm -p 8000:8000 gomoku-api
-# Website: gomoku-deploy runs the published image with the page and the Rust server.
 #
 # Behind a TLS-intercepting proxy, pass its CA to every download step:
 #   docker build --secret id=extra_ca,src=/path/to/ca.pem ...
@@ -253,9 +252,9 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
 #   importing it would switch the GIL back on (see gomoku_fastapi.main.run).
 # * --proxy-headers: behind the edge proxy, X-Forwarded-For becomes the
 #   client address, so per-IP rate limits see real clients.  Trusted from
-#   any address (FORWARDED_ALLOW_IPS) because on the website the API is
-#   reachable through the proxy alone (gomoku-deploy); set it to 127.0.0.1
-#   where clients connect directly.
+#   any address (FORWARDED_ALLOW_IPS) because the image is meant to run
+#   where only a proxy can reach it; set it to 127.0.0.1 where clients
+#   connect directly.
 ENV FORWARDED_ALLOW_IPS="*"
 CMD ["uvicorn", "gomoku_fastapi.main:app", "--host", "0.0.0.0", "--port", "8000", \
      "--http", "h11", "--proxy-headers", "--no-server-header"]

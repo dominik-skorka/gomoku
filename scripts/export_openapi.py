@@ -1,9 +1,11 @@
 """Write the OpenAPI document of one API version to a file.
 
-gomoku-web keeps a copy and generates the page's TypeScript types from it, so
-the page never needs a running server to build.  After a change of the API:
+For a client of this server that is generated from the document, without a
+running server:
 
-    uv run python scripts/export_openapi.py ../gomoku-web/openapi/v1.json
+    uv run python scripts/export_openapi.py v1.json
+
+The website does not use it: gomoku-web takes its contract from gomoku-rs.
 
 The contract itself is guarded here, by
 packages/gomoku-fastapi/tests/test_api_contract.py.

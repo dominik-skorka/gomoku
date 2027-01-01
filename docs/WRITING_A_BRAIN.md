@@ -2,8 +2,8 @@
 
 This tutorial builds a small working brain, **greedy**, and plugs it into
 every part of the project: `gomoku play`, `gomoku.toml` aliases,
-`gomoku match`, the HTTP API and the website's level settings.  The
-finished code is in [`examples/greedy-brain/`](../examples/greedy-brain).
+`gomoku match` and the HTTP API.  The finished code is in
+[`examples/greedy-brain/`](../examples/greedy-brain).
 
 The same mechanism plugs in a search strategy (an evaluator or a move
 generator for the built-in search brains) instead of a whole brain; see
@@ -18,7 +18,7 @@ generator for the built-in search brains) instead of a whole brain; see
 5. [Settings and aliases](#settings-and-aliases)
 6. [Measure it](#measure-it)
 7. [Test it](#test-it)
-8. [On the website](#on-the-website)
+8. [In the API image](#in-the-api-image)
 9. [Diagnostics (optional)](#diagnostics-optional)
 10. [A strategy instead of a brain](#a-strategy-instead-of-a-brain)
 11. [A built-in brain instead of a plug-in](#a-built-in-brain-instead-of-a-plug-in)
@@ -291,57 +291,15 @@ Call `get_move`, not `choose_move`, in tests: it is what the game calls.
 The example's tests run in the project's CI (see `pytest.pythonpath` in the
 root `pyproject.toml`), so the code in this tutorial stays working.
 
-## On the website
+## In the API image
 
-The website's engine runs in the API image
-(`packages/gomoku-fastapi/Dockerfile`), which has its own environment, so
-the plug-in must be installed in the image.  The build arg
-`PLUGINS` lists what to install: pip requirement specs separated by
-spaces.  Local packages come from the `plugins` build context, mounted at
-`/plugins` during the build.
+The image of the REST API (`packages/gomoku-fastapi/Dockerfile`) has its
+own environment, so the plug-in must be installed in the image.  The build
+arg `PLUGINS` lists what to install: pip requirement specs separated by
+spaces.  Local packages come from the `plugins` build context, a directory
+mounted at `/plugins` during the build.
 
-[gomoku-deploy](https://github.com/dominik-skorka/gomoku-deploy) runs the
-website from published images without plug-ins.  In a checkout of it, build the
-image from source instead:
-
-```bash
-export COMPOSE_FILE=compose.yaml:compose.build.yaml
-```
-
-Two variables then name the plug-ins:
-
-| Variable | Default | Meaning |
-|----------|---------|---------|
-| `GOMOKU_PLUGINS` | empty (no plug-ins) | Value of `PLUGINS` |
-| `GOMOKU_PLUGINS_DIR` | `./plugins` | Host directory mounted at `/plugins` |
-
-The example plug-in, with a checkout of this repository beside it:
-
-```bash
-GOMOKU_PLUGINS_DIR=../gomoku/examples \
-GOMOKU_PLUGINS=/plugins/greedy-brain \
-docker compose up -d --build
-```
-
-Your own packages, kept in another directory:
-
-```bash
-GOMOKU_PLUGINS_DIR=../my-brains \
-GOMOKU_PLUGINS="/plugins/brain-one /plugins/brain-two" \
-docker compose up -d --build
-```
-
-A plug-in in a git repository, or published as an archive, needs no
-directory (`#subdirectory=` points into a repository with more than the
-plug-in, `@` picks a branch, tag or commit):
-
-```bash
-GOMOKU_PLUGINS="git+https://github.com/you/my-brain.git" docker compose up -d --build
-GOMOKU_PLUGINS="git+https://github.com/you/repo.git@v1.0#subdirectory=brains/mine" docker compose up -d --build
-GOMOKU_PLUGINS="https://example.com/my-brain-1.0.tar.gz" docker compose up -d --build
-```
-
-The image without the website, from this repository:
+The example plug-in, from the repository root:
 
 ```bash
 docker build --build-context plugins=examples \
@@ -349,13 +307,39 @@ docker build --build-context plugins=examples \
   -t gomoku-api -f packages/gomoku-fastapi/Dockerfile .
 ```
 
+For your own packages, give the directory that holds them, and name several
+as `PLUGINS="/plugins/brain-one /plugins/brain-two"`.
+
+A plug-in in a git repository, or published as an archive
+(`https://…/my-brain-1.0.tar.gz`), needs no directory.  `#subdirectory=`
+points into a repository with more than the plug-in, and `@` after `.git`
+picks a branch, tag or commit:
+
+```bash
+docker build \
+  --build-arg PLUGINS="git+https://github.com/dominik-skorka/gomoku.git@master#subdirectory=examples/greedy-brain" \
+  -t gomoku-api -f packages/gomoku-fastapi/Dockerfile .
+```
+
 The build prints `plug-ins: greedy`.  **It fails if a plug-in does not
 load**, so a server never starts with a brain or a strategy quietly
-missing.  Once
-the image runs, `GET /v1/brains` lists the brain and the website's level
-settings (gear icon) offer it, with a form built from its settings model.
-Its settings can be set like any brain's: an alias in `gomoku.toml`, or
-`brain_overrides` in API requests.
+missing.  Start the image and ask for the brain and for a move:
+
+```bash
+docker run --rm -d --name gomoku-api -p 8000:8000 gomoku-api
+curl --retry 10 --retry-all-errors http://localhost:8000/v1/brains/greedy/settings
+curl -X POST http://localhost:8000/v1/move -H "Content-Type: application/json" \
+  -d '{"board": {"size": 15}, "side_to_move": 1, "brain": "greedy", "brain_overrides": {"radius": 1}}'
+docker stop gomoku-api
+```
+
+`GET /v1/brains` lists the brain with the schema of its settings.  They can
+be set like any brain's: an alias in `gomoku.toml`, or `brain_overrides` in
+API requests.
+
+The website does not offer plug-ins: it plays the engines of
+[gomoku-rs](https://github.com/dominik-skorka/gomoku-rs), not those of this
+repository.
 
 A plug-in's dependency on `gomoku-brain` is met by the copy already in
 the image; its other dependencies are installed from PyPI.
