@@ -207,14 +207,15 @@ Output: findings ordered by severity (Critical, High, Medium, Low), with file an
 
 At each gate or handoff, report briefly in Polish: issue and PR links, state, target and head revisions, work done, actual test and review results, blockers and the next decision. Ask one gate question per message. If a decision and a PR acceptance are both pending, ask for both in one line, e.g. `Odpowiedz: <opcja> + Tak/Nie`. Keep detailed evidence in GitHub.
 
-**Additional work:** when a task reveals other work worth doing outside its accepted scope (bug, debt, improvement, follow-up), never leave it inside the running text. Check for an existing issue, then end the chat message to Dominik with a separate block headed `Dodatkowe prace`: one line per item with why it matters, your recommendation, and the existing issue if there is one; close with the question which tickets to create. If there is also a gate question, this one joins it in the closing line and does not count as a second gate question, e.g. `Odpowiedz: Tak/Nie, tickety: 1,2/brak`. Record the items in a comment on the current issue starting with `Additional work:`, so another session finds them, and repeat undecided ones in the final report of the task. Create a ticket only for items Dominik chose, and record his decision in the same comment.
+**Additional work:** when a task reveals other work worth doing outside its accepted scope (bug, debt, improvement, follow-up), never leave it inside the running text. Check for an existing issue, then end the chat message to Dominik with a separate block headed `Dodatkowe prace`: one line per item with why it matters, your recommendation, and the existing issue if there is one; close with the question which tickets to create. If there is also a gate question, this one joins it in the closing line and does not count as a second gate question, e.g. `Odpowiedz: Tak/Nie, tickety: 1,2/brak`. Record the items in a comment on the current issue starting with `Additional work:`, so another session finds them, and repeat undecided ones in the final report of the task. Create a ticket only for items Dominik chose, and record his decision in the same comment. If Dominik has named a place where work is planned, pass new items there instead of asking which tickets to create.
+
+**Manual steps:** when Dominik has to do something himself, put it in a separate block headed `Twoja akcja`: what to run and what to report back.
 
 When resuming, re-read the live issue, PR and branch state first; Dominik or another agent may have moved the work on.
 
 ## 9. Agent-specific notes
 
 - Claude Code reads this file only if there is no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the repository or any parent directory (`~/.claude/CLAUDE.md` does not count). Do not create them. New project knowledge (commands, decisions, gotchas) belongs in the Project part (`agents/AGENTS.<project>.md`): change it as described at the top of this file.
-- Keep this whole file under 32 KiB (Codex default `project_doc_max_bytes`).
 
 # Project: Gomoku (`dominik-skorka/gomoku`)
 
@@ -230,7 +231,7 @@ When resuming, re-read the live issue, PR and branch state first; Dominik or ano
 | `packages/gomoku-brain/` | Search brains, evaluation, move generation, tactical solvers |
 | `packages/gomoku-cli/` | CLI, match, benchmark and review tools |
 | `packages/gomoku-fastapi/` | HTTP API |
-| `packages/gomoku-fastapi/Dockerfile` | Image of the API, run by `dominik-skorka/gomoku-deploy` |
+| `packages/gomoku-fastapi/Dockerfile` | Image of the API |
 | `CHANGELOG.md`, `scripts/version.sh` | News of each version; the version of the checkout |
 | `docs/` | Architecture, threats, API and project documentation |
 
@@ -283,7 +284,7 @@ Repeat with `UV_PYTHON=3.14`. Results on another Python version are not equivale
 
 Container builds use the existing Dockerfile and workflow build contexts, including the example plug-in build. If Docker, system packages or network are unavailable, report `NOT RUN` and rely on the GitHub Actions checks; do not attempt unapproved privileged installation.
 
-After a change of the API contract, also export it to `gomoku-web` (`scripts/export_openapi.py`) and open a PR there: the page is built from its copy. Check a change that matters to the website in `gomoku-deploy` with `COMPOSE_FILE=compose.yaml:compose.build.yaml` and `GOMOKU_CONTEXT`, after `docker compose build`.
+The website no longer runs the Python server, and `gomoku-web` takes its API contract from `gomoku-rs`; do not export the contract there. A change of the recording format still concerns `gomoku-web`.
 
 ### CI map
 
