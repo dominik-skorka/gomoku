@@ -14,7 +14,7 @@ Rules: AGENTS.md sections 1, 3 and 8.
 1. Collect the new reports: the reports Dominik passed on, and the open issues with the label `needs-triage` where a repository has it. Use only the sources he named; never search others, such as his mailbox. The open backlog is not a new report.
 2. Show Dominik the list in Polish, grouped by category. For each report: one line, its kind (bug, idea or question) and a rough priority. No details and no solutions yet.
 3. Wait for his review of the list.
-4. Only then, for each agreed report: search for duplicates. A report that already is an issue (e.g. from a report form) becomes the draft itself: rewrite it to the full template and set the status `Draft`. Otherwise create a `Draft` issue (skill `draft-issue`, steps 2-7) or update the one that exists. For a rejected report, record the reason (a comment on its issue, if it has one); close the issue only if he agreed to that.
+4. Only then, for each agreed report: search for duplicates. A report that already is an issue (e.g. from a report form) and duplicates no other becomes the draft itself: rewrite it to the full template and set the status `Draft`. For one that duplicates another issue, update that issue and propose closing the report. Otherwise create a `Draft` issue (skill `draft-issue`, steps 2-7) or update the one that exists. For a rejected report, record the reason (a comment on its issue, if it has one); close the issue only if he agreed to that.
 5. Where these labels exist: label the agreed issues `feedback`, and remove `needs-triage` from every reviewed issue, rejected ones included.
 6. Hand the issues over to where work is planned. Do not plan or implement them here.
 
